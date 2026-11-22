@@ -69,6 +69,26 @@ final class NotificationController
         redirect('/notifications#n-' . $id);
     }
 
+    /** GET /notifications/read?id= — a long notification for the bell's window (JSON: title, html, unread); it counts as read. */
+    public static function read(): void
+    {
+        Auth::requireLogin();
+        header('Cache-Control: no-store');
+
+        $item = Notifications::open((int) Auth::id(), filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?: 0);
+
+        if ($item === null) {
+            json_response(['ok' => false, 'error' => __('ui.message.invalid_input')], 404);
+        }
+
+        json_response([
+            'ok'     => true,
+            'title'  => (string) $item['title'],
+            'html'   => View::partial('notifications/read', ['item' => $item]),
+            'unread' => Notifications::unreadCount((int) Auth::id()),
+        ]);
+    }
+
     /** POST /notifications/read-all */
     public static function readAll(): void
     {
@@ -124,6 +144,25 @@ final class NotificationController
         Csrf::verify(json: true);
 
         json_response(['ok' => true, 'html' => NoteFormat::html(mb_substr((string) ($_POST['text'] ?? ''), 0, Notifications::BODY_MAX))]);
+    }
+
+    /** POST /admin/notifications/image: keeps a picture for a notification's text and answers its address. */
+    public static function image(): void
+    {
+        Auth::requireAdmin();
+        Csrf::verify(json: true);
+
+        $file = $_FILES['image'] ?? null;
+
+        if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string) $file['tmp_name'])) {
+            json_response(['ok' => false, 'error' => __('ui.message.support_image_not_image')], 422);
+        }
+
+        try {
+            json_response(['ok' => true, 'url' => NotificationImages::store((string) file_get_contents((string) $file['tmp_name']))]);
+        } catch (UserError $e) {
+            json_response(['ok' => false, 'error' => $e->getMessage()], 422);
+        }
     }
 
     public static function delete(): void

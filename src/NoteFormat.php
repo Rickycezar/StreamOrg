@@ -6,6 +6,7 @@ declare(strict_types=1);
  *
  *   **bold**  *italic*  ~~struck~~  `code`  [words](https://… or /page)
  *   ## heading     - list item     1. numbered item     > quote
+ *   ![words](/media/notifications/….jpg or https://…)  an image
  *
  * A blank line starts a new paragraph, a single one breaks the line, and
  * bare web addresses become links. Everything is escaped first, so the
@@ -43,6 +44,12 @@ final class NoteFormat
                 continue;
             }
 
+            if (preg_match('/^\s*!\[([^\]\n]*)\]\(([^)\s]+)\)\s*$/u', $line, $m) && self::imageUrl($m[2]) !== null) {
+                $flush();
+                $html[] = '<figure>' . self::image((string) self::imageUrl($m[2]), $m[1]) . '</figure>';
+                continue;
+            }
+
             if (preg_match('/^\s*#{1,6}\s+(.+)$/u', $line, $m)) {
                 $flush();
                 $html[] = '<h4>' . self::inline($m[1]) . '</h4>';
@@ -76,6 +83,7 @@ final class NoteFormat
         $text = (string) preg_replace('/^\s*(#{1,6})\s+(.*)$/mu', "\x03\$2\x03", $text);
         $text = (string) preg_replace('/^\s*(>|[-*•]|\d+[.)])\s+/mu', "\x03", $text);
         $text = (string) preg_replace('/\R\s*\R/u', "\x03", $text);
+        $text = (string) preg_replace('/!\[([^\]\n]*)\]\(([^)\s]+)\)/u', '$1', $text);
         $text = (string) preg_replace('/\[([^\]\n]+)\]\(([^)\s]+)\)/u', '$1', $text);
         $text = (string) preg_replace('/(\*\*|~~|`)(.+?)\1/u', '$2', $text);
         $text = (string) preg_replace('/(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])/u', '$1', $text);
@@ -84,6 +92,41 @@ final class NoteFormat
         $text = trim((string) preg_replace('/\s+/u', ' ', $text), " \x03");
 
         return (string) preg_replace('/\s*(\x03\s*)+/u', ' · ', $text);
+    }
+
+    /**
+     * The text without its marks but with its shape, for the plain-text
+     * part of an e-mail: headings in capitals, list items and quotes kept,
+     * links as "words (address)", pages of the site made absolute with
+     * $base, images left out.
+     */
+    public static function text(string $text, string $base): string
+    {
+        $absolute = static fn (string $url): string => str_starts_with($url, '/') ? rtrim($base, '/') . $url : $url;
+        $lines    = [];
+
+        foreach (preg_split('/\R/u', trim($text)) ?: [] as $line) {
+            if (preg_match('/^\s*!\[[^\]\n]*\]\([^)\s]+\)\s*$/u', $line)) {
+                continue;
+            }
+
+            $line = (string) preg_replace_callback('/\\\\([*~`\[\]_\\\\])/u', static fn (array $m): string => "\x01" . ord($m[1]) . "\x02", rtrim($line));
+            $line = (string) preg_replace('/!\[([^\]\n]*)\]\(([^)\s]+)\)/u', '$1', $line);
+            $line = (string) preg_replace_callback('/\[([^\]\n]+)\]\(([^)\s]+)\)/u', static fn (array $m): string => $m[1] . ' (' . $absolute($m[2]) . ')', $line);
+            $line = (string) preg_replace('/(\*\*|~~|`)(.+?)\1/u', '$2', $line);
+            $line = (string) preg_replace('/(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])/u', '$1', $line);
+            $line = (string) preg_replace_callback("/\x01(\\d+)\x02/", static fn (array $m): string => chr((int) $m[1]), $line);
+
+            if (preg_match('/^\s*#{1,6}\s+(.+)$/u', $line, $m)) {
+                $lines[] = '';
+                $lines[] = mb_strtoupper(trim($m[1]));
+                continue;
+            }
+
+            $lines[] = (string) preg_replace('/^\s*[*•]\s+/u', '- ', $line);
+        }
+
+        return trim((string) preg_replace("/\n{3,}/", "\n\n", implode("\n", $lines)));
     }
 
     /** Words put into a text (a name, a title) with their marks made harmless. */
@@ -104,6 +147,11 @@ final class NoteFormat
 
         $text = (string) preg_replace_callback('/\\\\([*~`\[\]_\\\\])/u', static fn (array $m): string => $keep(e($m[1])), $text);
         $text = (string) preg_replace_callback('/`([^`\n]+)`/u', static fn (array $m): string => $keep('<code>' . e($m[1]) . '</code>'), $text);
+        $text = (string) preg_replace_callback(
+            '/!\[([^\]\n]*)\]\(([^)\s]+)\)/u',
+            static fn (array $m): string => $keep(self::imageUrl($m[2]) === null ? e($m[0]) : self::image((string) self::imageUrl($m[2]), $m[1])),
+            $text
+        );
         $text = (string) preg_replace_callback(
             '/\[([^\]\n]+)\]\(([^)\s]+)\)/u',
             static fn (array $m): string => self::safeUrl($m[2]) === null
@@ -139,6 +187,21 @@ final class NoteFormat
         }
 
         return null;
+    }
+
+    /** An image's address: one uploaded for notifications, or any https one. */
+    private static function imageUrl(string $url): ?string
+    {
+        if (preg_match('~^/media/notifications/[a-f0-9]{16,64}\.(?:jpg|png)$~', $url) || preg_match('~^https://[^\s"<>]+$~iu', $url)) {
+            return $url;
+        }
+
+        return null;
+    }
+
+    private static function image(string $url, string $alt): string
+    {
+        return '<img src="' . e(str_starts_with($url, '/') ? url($url) : $url) . '" alt="' . e($alt) . '" loading="lazy">';
     }
 
     private static function link(string $url, string $inner): string

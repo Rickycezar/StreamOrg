@@ -15,7 +15,7 @@ $level = isset($icons[$item['level']]) ? $item['level'] : 'info';
 $body  = (string) $item['body'];
 $text  = $full
     ? NoteFormat::html($body)
-    : e(mb_strimwidth(NoteFormat::plain($body), 0, 110, '…'));
+    : e(mb_strimwidth(NoteFormat::plain($body), 0, Notifications::BELL_CHARS, '…'));
 ?>
 <span class="note-icon level-<?= e($level) ?>">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="<?= e($icons[$level]) ?>"/></svg>

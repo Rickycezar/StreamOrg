@@ -1,7 +1,8 @@
 <?php
 /**
  * The bell's dropdown: the latest notifications, a way to mark them all
- * read, and the full list.
+ * read, and the full list. A long one opens in a window to be read
+ * (data-note-read), with its link there; a short one follows its link.
  *
  * @var list<array> $items @var int $unread
  */
@@ -22,6 +23,7 @@
         <?php foreach ($items as $item): ?>
             <li>
                 <a class="note<?= $item['unread'] ? ' unread' : '' ?>" href="<?= e(url('/notifications/open?id=' . (int) $item['id'])) ?>"
+                   <?= Notifications::isLong((string) $item['body']) ? 'data-note-read="' . (int) $item['id'] . '"' : '' ?>
                    <?= !empty($item['link_url']) && !str_starts_with((string) $item['link_url'], '/') ? 'data-turbo="false"' : '' ?>>
                     <?= View::partial('notifications/item', ['item' => $item, 'full' => false]) ?>
                 </a>

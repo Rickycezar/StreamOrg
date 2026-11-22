@@ -57,4 +57,19 @@ final class NoteFormatTest extends TestCase
         $this->assertSame('Title · one · **two** · see docs · quote', NoteFormat::plain("## Title\n- one\n- \\*\\*two\\*\\*\n\nsee [docs](https://x.y)\n> quote"));
         $this->assertSame('bold and italic', NoteFormat::plain('**bold** and *italic*'));
     }
+
+    public function testImages(): void
+    {
+        $this->assertSame('<figure><img src="/media/notifications/0123456789abcdef.jpg" alt="banner" loading="lazy"></figure>', NoteFormat::html('![banner](/media/notifications/0123456789abcdef.jpg)'));
+        $this->assertSame('<p>see <img src="https://x.y/a.png" alt="" loading="lazy"></p>', NoteFormat::html('see ![](https://x.y/a.png)'));
+        $this->assertSame('<p>![x](http://x.y/a.png) ![x](/media/other.jpg)</p>', NoteFormat::html('![x](http://x.y/a.png) ![x](/media/other.jpg)'));
+        $this->assertSame('a · banner · b', NoteFormat::plain("a\n\n![banner](/media/notifications/0123456789abcdef.jpg)\n\nb"));
+    }
+
+    public function testTextKeepsTheShape(): void
+    {
+        $text = "Hi **all**! \\*not bold\\*\n\n![banner](/media/notifications/0123456789abcdef.jpg)\n\n## News\n- one [page](/me/game)\n* two\n1. three\n> quote";
+
+        $this->assertSame("Hi all! *not bold*\n\nNEWS\n- one page (https://x.y/me/game)\n- two\n1. three\n> quote", NoteFormat::text($text, 'https://x.y'));
+    }
 }

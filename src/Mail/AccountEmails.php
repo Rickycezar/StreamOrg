@@ -106,7 +106,7 @@ final class AccountEmails
 
             Mailer::queue('notification', ['user' => $user, 'locale' => (string) $user['locale']], [
                 'title' => (string) $text['title'],
-                'text'  => NoteFormat::plain((string) $text['body']),
+                'text'  => (string) $text['body'],
             ], self::link($user, $link !== null && str_starts_with($link, '/') ? $link : '/notifications'));
         }
     }

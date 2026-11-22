@@ -15,7 +15,10 @@ declare(strict_types=1);
  * fine print under a thin line.
  *
  * Texts are plain: placeholders are filled and escaped, **words** become
- * bold, blank lines start a new paragraph. Values never carry HTML.
+ * bold, blank lines start a new paragraph. Values never carry HTML, but
+ * a notification's {text} is written in NoteFormat and keeps its
+ * headings, lists, quotes, links and images, styled inline for mail
+ * clients (and shaped as plain text in the text part).
  */
 final class EmailRenderer
 {
@@ -27,6 +30,9 @@ final class EmailRenderer
     private const LINE = '#e6e8ee';
     private const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
+    /** Where a notification's formatted text goes in the body, as its own paragraph. */
+    private const RICH = '%%STREAMORG_RICH_TEXT%%';
+
     /**
      * @param array<string, string|int> $values the placeholders' values
      * @param ?string $link where the button goes (absolute https URL)
@@ -37,8 +43,18 @@ final class EmailRenderer
     {
         $texts  = $texts ?? EmailTemplates::texts($code, $locale);
         $values = ['site' => 'StreamOrg'] + array_map('strval', $values);
-        $plain  = static fn (string $text): string => self::fill($text, $values);
         $base   = rtrim(public_base_url($locale), '/');
+        $rich   = $code === 'notification' && isset($values['text']) ? $values['text'] : null;
+        $plain  = static fn (string $text): string => self::fill($text, $values);
+        $shaped = $plain;
+
+        if ($rich !== null) {
+            $marked = ['text' => "\n\n" . self::RICH . "\n\n"] + $values;
+            $plain  = static fn (string $text): string => self::fill($text, $marked);
+            $loose  = ['text' => NoteFormat::text($rich, $base)] + $values;
+            $shaped = static fn (string $text): string => self::fill($text, $loose);
+        }
+
         $button = EmailTemplates::CODES[$code]['button'] && $link !== null && $texts['button'] !== '';
 
         $subject = $plain($texts['subject']);
@@ -49,13 +65,13 @@ final class EmailRenderer
             'signoff'   => $signoff,
             'preheader' => $plain($texts['preheader']),
             'heading'   => $plain($texts['heading']),
-            'body'      => self::paragraphs($plain($texts['body'])),
+            'body'      => self::paragraphs($plain($texts['body']), $rich === null ? '' : self::rich($rich, $base)),
             'button'    => $button ? $plain($texts['button']) : '',
             'link'      => $button ? $link : '',
             'note'      => self::inline($plain($texts['note'])),
         ], $base, $unsubscribe);
 
-        $text = trim($plain($texts['heading'])) . "\n\n" . str_replace('**', '', trim($plain($texts['body'])));
+        $text = trim($plain($texts['heading'])) . "\n\n" . ($rich === null ? str_replace('**', '', trim($plain($texts['body']))) : trim($shaped($texts['body'])));
 
         if ($button) {
             $text .= "\n\n" . $plain($texts['button']) . ":\n" . $link;
@@ -91,12 +107,39 @@ final class EmailRenderer
         return nl2br($html, false);
     }
 
-    /** @return list<string> the body's paragraphs, each as inline HTML */
-    private static function paragraphs(string $text): array
+    /** @return list<string> the body's paragraphs, each as inline HTML (the formatted text as its blocks, whole) */
+    private static function paragraphs(string $text, string $rich = ''): array
     {
         $paragraphs = preg_split('/\n\s*\n/', trim(str_replace("\r\n", "\n", $text))) ?: [];
 
-        return array_values(array_filter(array_map(static fn (string $p): string => self::inline($p), $paragraphs), static fn (string $p): bool => $p !== ''));
+        return array_values(array_filter(array_map(static fn (string $p): string => trim($p) === self::RICH ? "\x00" . $rich : self::inline($p), $paragraphs), static fn (string $p): bool => $p !== '' && $p !== "\x00"));
+    }
+
+    /** A NoteFormat text as e-mail HTML: every block styled inline, the site's own links and images made absolute. */
+    private static function rich(string $source, string $base): string
+    {
+        $font   = 'font-family:' . self::FONT . ';';
+        $text   = 'font-size:16px;line-height:26px;color:' . self::TEXT . ';';
+        $styles = [
+            'p'          => 'margin:0 0 16px;' . $font . $text,
+            'h4'         => 'margin:26px 0 10px;' . $font . 'font-size:18px;line-height:25px;font-weight:700;color:' . self::INK . ';',
+            'ul'         => 'margin:0 0 16px;padding:0 0 0 22px;' . $font . $text,
+            'ol'         => 'margin:0 0 16px;padding:0 0 0 22px;' . $font . $text,
+            'li'         => 'margin:0 0 6px;' . $font . $text,
+            'blockquote' => 'margin:0 0 16px;padding:4px 0 4px 14px;border-left:3px solid ' . self::LINE . ';' . $font . $text . 'color:' . self::MUTED . ';',
+            'figure'     => 'margin:0 0 18px;',
+            'strong'     => 'color:' . self::INK . ';font-weight:700;',
+            'em'         => 'font-style:italic;',
+            's'          => 'text-decoration:line-through;',
+            'code'       => 'padding:1px 5px;border-radius:4px;background:' . self::PAGE . ';font-family:Consolas, Menlo, monospace;font-size:14px;',
+        ];
+        $html = NoteFormat::html($source);
+        $html = (string) preg_replace_callback('/<(p|h4|ul|ol|li|blockquote|figure|strong|em|s|code)>/', static fn (array $m): string => '<' . $m[1] . ' style="' . $styles[$m[1]] . '">', $html);
+        $html = str_replace('<a href=', '<a style="color:' . self::ACCENT . ';text-decoration:underline;" href=', $html);
+        $html = str_replace('<img ', '<img width="478" style="display:block;width:100%;max-width:478px;height:auto;border:0;border-radius:8px;" ', $html);
+        $path = rtrim(url('/'), '/');
+
+        return (string) preg_replace_callback('/(href|src)="\/(?!\/)([^"]*)"/', static fn (array $m): string => $m[1] . '="' . $base . '/' . ltrim(substr('/' . $m[2], strlen($path)), '/') . '"', $html);
     }
 
     /** @param array{kind:string, preheader:string, heading:string, body:list<string>, button:string, link:string, note:string, signoff:string} $c */
@@ -108,7 +151,9 @@ final class EmailRenderer
         $body = '';
 
         foreach ($c['body'] as $paragraph) {
-            $body .= '<p style="margin:0 0 16px;' . $font . 'font-size:16px;line-height:26px;color:' . self::TEXT . ';">' . $paragraph . '</p>';
+            $body .= str_starts_with($paragraph, "\x00")
+                ? substr($paragraph, 1)
+                : '<p style="margin:0 0 16px;' . $font . 'font-size:16px;line-height:26px;color:' . self::TEXT . ';">' . $paragraph . '</p>';
         }
 
         $button = $c['button'] === '' ? '' : '<table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:10px 0 6px;"><tr>'

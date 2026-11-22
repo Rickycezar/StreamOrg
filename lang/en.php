@@ -1109,6 +1109,7 @@ return [
             'italic_words' => 'italic text',
             'strike_words' => 'struck text',
             'link_words' => 'link text',
+            'image' => 'Image',
         ],
         'bug_status' => [
             'new' => 'New',
@@ -2665,7 +2666,7 @@ return [
             'prize_removed_returned' => 'Key taken back and returned to the streamer\'s vault.',
             'prize_removed_revoked' => 'Key taken back and marked revoked.',
             'prize_removed_none' => 'Winner removed: their link no longer works.',
-            'format_hint' => '**bold**  *italic*  [link](https://…)  - list  1. list  ## heading  > highlight. A blank line starts a new paragraph.',
+            'format_hint' => '**bold**  *italic*  [link](https://…)  - list  1. list  ## heading  > highlight  ![](image address). A blank line starts a new paragraph.',
             'together_intro' => 'Everyone plans their own content for this collab: title, games, keys and sponsors are each person\'s own. The time is shared, and only changes when everyone taking part agrees.',
             'together_invite_title' => '%s invites you to plan this collab together',
             'together_invite_text' => 'Joining adds the stream to your content at the shared time. You write your own title and settings, and can propose another time later.',

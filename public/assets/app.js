@@ -4719,6 +4719,29 @@
             return;
         }
 
+        const reader = event.target.closest('[data-note-read]');
+
+        if (reader && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {
+            event.preventDefault();
+            notifyMenu(false);
+            const body = openModal('', true);
+            if (!body) return;
+
+            body.innerHTML = '<div class="notify-loading"><span class="spinner"></span></div>';
+            const response = await fetch(url('/notifications/read?id=' + encodeURIComponent(reader.dataset.noteRead)), { headers: { 'Accept': 'application/json' } }).catch(function () { return null; });
+            const result = response ? await response.json().catch(function () { return { ok: false }; }) : { ok: false };
+
+            if (!result.ok) {
+                window.location.href = reader.href;
+                return;
+            }
+
+            modal.querySelector('#modal-title').textContent = result.title;
+            body.innerHTML = result.html;
+            setNotifyCount(result.unread);
+            return;
+        }
+
         const readAll = event.target.closest('[data-notify-read-all]');
 
         if (readAll) {
@@ -4845,8 +4868,50 @@
         richReplace(area, start, end, text, words.length + 3, text.length - 1);
     }
 
+    /** Uploads a picture and puts it in the text on a line of its own. */
+    function richImage(area) {
+        const picker = document.createElement('input');
+        picker.type = 'file';
+        picker.accept = 'image/png,image/jpeg,image/webp,image/gif';
+
+        picker.addEventListener('change', async function () {
+            const file = picker.files[0];
+            const error = area.closest('[data-rich-editor]').querySelector('[data-rich-error]');
+            if (!file) return;
+
+            error.hidden = true;
+            area.classList.add('uploading');
+            const body = new FormData();
+            body.append('image', file);
+            body.append('_token', csrf());
+
+            let result;
+            try {
+                const response = await fetch(url('/admin/notifications/image'), { method: 'POST', headers: { 'X-CSRF-Token': csrf(), 'Accept': 'application/json' }, body: body });
+                result = await response.json();
+            } catch (e) {
+                result = { ok: false, error: e.message };
+            }
+            area.classList.remove('uploading');
+
+            if (!result.ok) {
+                error.textContent = result.error || '';
+                error.hidden = false;
+                return;
+            }
+
+            const start = area.selectionStart;
+            const before = start > 0 && area.value[start - 1] !== '\n' ? '\n\n' : '';
+            const text = before + '![](' + result.url + ')\n';
+            richReplace(area, start, area.selectionEnd, text, text.length, text.length);
+        });
+
+        picker.click();
+    }
+
     function richFormat(area, tool) {
-        if (tool === 'bold') richWrap(area, '**', area.dataset.boldWords || 'bold');
+        if (tool === 'image') richImage(area);
+        else if (tool === 'bold') richWrap(area, '**', area.dataset.boldWords || 'bold');
         else if (tool === 'italic') richWrap(area, '*', area.dataset.italicWords || 'italic');
         else if (tool === 'strike') richWrap(area, '~~', area.dataset.strikeWords || 'text');
         else if (tool === 'code') richWrap(area, '`', 'code');

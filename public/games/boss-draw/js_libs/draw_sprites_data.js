@@ -2729,6 +2729,402 @@ const DRAW_DATA = {
     }
    }
   },
+  "santa": {
+   "url": "imagens/game/heroes/santa/sheet.png",
+   "w": 96,
+   "h": 96,
+   "faces": "right",
+   "anchor": [
+    13.5,
+    64
+   ],
+   "anims": {
+    "idle": {
+     "row": 0,
+     "count": 5,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      3,
+      35,
+      26,
+      29
+     ],
+     "loop": true
+    },
+    "walk": {
+     "row": 1,
+     "count": 8,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      2,
+      31,
+      27,
+      33
+     ],
+     "loop": true
+    },
+    "death": {
+     "row": 10,
+     "count": 7,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      3,
+      35,
+      27,
+      29
+     ],
+     "loop": false
+    },
+    "hurt": {
+     "row": 9,
+     "count": 4,
+     "durations": [
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      3,
+      35,
+      26,
+      29
+     ],
+     "loop": false
+    },
+    "attack_attack": {
+     "row": 2,
+     "count": 5,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      2,
+      35,
+      33,
+      29
+     ],
+     "loop": false
+    },
+    "attack_attack_2": {
+     "row": 3,
+     "count": 5,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      2,
+      35,
+      30,
+      29
+     ],
+     "loop": false
+    },
+    "attack_kick": {
+     "row": 4,
+     "count": 6,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      3,
+      31,
+      37,
+      33
+     ],
+     "loop": false
+    },
+    "attack_throw": {
+     "row": 8,
+     "count": 5,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      2,
+      24,
+      34,
+      40
+     ],
+     "loop": false
+    }
+   },
+   "attacks": {
+    "melee": [
+     "attack_attack",
+     "attack_attack_2",
+     "attack_kick"
+    ],
+    "ranged": [
+     "attack_throw"
+    ]
+   },
+   "aura": {
+    "size": "g",
+    "anims": {
+     "idle": {
+      "on": true,
+      "anchors": [
+       [
+        13.5,
+        64
+       ],
+       [
+        13.5,
+        64
+       ],
+       [
+        13.5,
+        64
+       ],
+       [
+        13.5,
+        64
+       ],
+       [
+        13.5,
+        64
+       ]
+      ]
+     },
+     "walk": {
+      "on": true,
+      "anchors": [
+       [
+        13.5,
+        63
+       ],
+       [
+        14.5,
+        60
+       ],
+       [
+        13.5,
+        63
+       ],
+       [
+        13.5,
+        64
+       ],
+       [
+        13.5,
+        64
+       ],
+       [
+        13.5,
+        61
+       ],
+       [
+        13.5,
+        63
+       ],
+       [
+        13.5,
+        64
+       ]
+      ]
+     },
+     "death": {
+      "on": false,
+      "anchors": [
+       [
+        13.5,
+        64
+       ],
+       [
+        13.5,
+        64
+       ],
+       [
+        14.5,
+        64
+       ],
+       [
+        17.5,
+        64
+       ],
+       [
+        17.5,
+        64
+       ],
+       [
+        17.5,
+        64
+       ],
+       [
+        17.5,
+        64
+       ]
+      ]
+     },
+     "hurt": {
+      "on": true,
+      "anchors": [
+       [
+        13.5,
+        64
+       ],
+       [
+        13.5,
+        64
+       ],
+       [
+        13.5,
+        64
+       ],
+       [
+        13.5,
+        64
+       ]
+      ]
+     },
+     "attack_attack": {
+      "on": true,
+      "anchors": [
+       [
+        13.5,
+        64
+       ],
+       [
+        15.5,
+        64
+       ],
+       [
+        15.5,
+        64
+       ],
+       [
+        15.5,
+        64
+       ],
+       [
+        13.5,
+        64
+       ]
+      ]
+     },
+     "attack_attack_2": {
+      "on": true,
+      "anchors": [
+       [
+        13.5,
+        64
+       ],
+       [
+        14.5,
+        64
+       ],
+       [
+        15.5,
+        64
+       ],
+       [
+        14.5,
+        64
+       ],
+       [
+        13.5,
+        64
+       ]
+      ]
+     },
+     "attack_kick": {
+      "on": true,
+      "anchors": [
+       [
+        13.5,
+        64
+       ],
+       [
+        15.5,
+        64
+       ],
+       [
+        18.5,
+        61
+       ],
+       [
+        21.5,
+        63
+       ],
+       [
+        22.5,
+        64
+       ],
+       [
+        24.5,
+        64
+       ]
+      ]
+     },
+     "attack_throw": {
+      "on": true,
+      "anchors": [
+       [
+        15.5,
+        64
+       ],
+       [
+        13.5,
+        64
+       ],
+       [
+        14.5,
+        64
+       ],
+       [
+        14.5,
+        64
+       ],
+       [
+        13.5,
+        64
+       ]
+      ]
+     }
+    }
+   }
+  },
   "adventurer_female": {
    "url": "imagens/game/heroes/adventurer_female/sheet.png",
    "w": 32,
@@ -12099,6 +12495,7 @@ const DRAW_DATA = {
    "shadow_blade",
    "elven_druid",
    "adventurer_naked",
+   "santa",
    "adventurer_female",
    "dwarf_berserker",
    "elite_knight",
@@ -12120,6 +12517,7 @@ const DRAW_DATA = {
    "battle_mage",
    "elven_druid_of_the_raven",
    "adventurer_naked",
+   "santa",
    "elite_mage",
    "elven_archeress",
    "elven_wizard",

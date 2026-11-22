@@ -23,6 +23,9 @@ final class Notifications
     /** Notifications per page on the notifications page. */
     public const PAGE = 30;
 
+    /** How much of a text the bell shows; longer ones (and any with pictures) open to be read in a window. */
+    public const BELL_CHARS = 110;
+
     private const FALLBACK = 'en';
 
     /**
@@ -301,6 +304,12 @@ final class Notifications
         )->execute([$id, $userId]);
 
         return $row;
+    }
+
+    /** Whether a text is too long for the bell's line (or has pictures), so it opens to be read whole. */
+    public static function isLong(string $body): bool
+    {
+        return mb_strlen(NoteFormat::plain($body)) > self::BELL_CHARS || preg_match('/!\[[^\]\n]*\]\(/u', $body) === 1;
     }
 
     /** Marks these notifications read (they were just shown to the user). */

@@ -4092,3 +4092,9 @@ td .game-name { max-width: 20rem; }
 .cos-history li { display: grid; grid-template-columns: 9.5rem 1fr; gap: .8rem; padding: .45rem 0; border-bottom: 1px solid var(--border-soft); }
 .cos-history time { color: var(--muted); font-size: .85rem; }
 .cos-chip span { margin: 0; text-transform: none; letter-spacing: normal; font-size: .88rem; }
+.note-body.rich figure { margin: .3rem 0 .7rem; }
+.note-body.rich img { display: block; max-width: 100%; height: auto; border-radius: 10px; }
+.note-read .note-body.rich { font-size: .98rem; line-height: 1.6; color: var(--text); }
+.note-read-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-top: 1.2rem; padding-top: .9rem; border-top: 1px solid var(--border); }
+.note-read-foot time { color: var(--muted); font-size: .85rem; }
+textarea.uploading { opacity: .6; cursor: progress; }

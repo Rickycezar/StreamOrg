@@ -5,6 +5,26 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.13.2 — 2026-11-22
+
+### Added
+- Battle draw 1.6.1 rebuilt with a new hero, Santa (melee and ranged),
+  not free: given, redeemed or bought.
+- Pictures in notifications: the composer's image button uploads one
+  (kept as JPEG, or PNG when it has see-through parts, at most 1200
+  pixels wide) and puts it in the text on a line of its own;
+  `![words](address)` also takes any https picture.
+
+### Changed
+- Long notifications (and any with pictures) open from the bell in a
+  window to be read whole, with their link as a button there; short ones
+  still follow their link.
+
+### Fixed
+- E-mail copies of notifications keep their formatting (headings, lists,
+  bold, links, quotes, pictures) instead of one long paragraph, and
+  their plain-text part keeps the same shape.
+
 ## 0.13.1 — 2026-11-22
 
 ### Changed

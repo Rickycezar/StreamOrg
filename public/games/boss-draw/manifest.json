@@ -7,8 +7,8 @@
     "pt-BR",
     "en"
   ],
-  "built": "2026-11-22T05:52:25Z",
-  "changes": "1.6.1: 31 new heroes (granted by StreamOrg, not free); catalog items carry free (true for what every viewer has: the original seven heroes, the classic finale and the five scenes); scenes in the catalog for StreamOrg's profile cards (backdrop and hero spots per side); finale icons (preview); numbers follow the page language (HP, damage, counts in texts); a player without a hero of their own is always the default hero (no random heroes left); aura placement adjusted by hand for 14 heroes.",
+  "built": "2026-11-22T06:36:18Z",
+  "changes": "1.6.1: 32 new heroes (granted by StreamOrg, not free), Santa among them; catalog items carry free (true for what every viewer has: the original seven heroes, the classic finale and the five scenes); scenes in the catalog for StreamOrg's profile cards (backdrop and hero spots per side); finale icons (preview); numbers follow the page language (HP, damage, counts in texts); a player without a hero of their own is always the default hero (no random heroes left); aura placement adjusted by hand for 14 heroes.",
   "options": [
     {
       "key": "hearts",
@@ -929,6 +929,186 @@
             ],
             "ranged": [
               "attack_bow"
+            ]
+          }
+        }
+      },
+      {
+        "id": "santa",
+        "name": "cosmetic.hero.santa",
+        "preview": "imagens/previews/hero_santa.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/santa/sheet.png",
+          "frame": {
+            "w": 96,
+            "h": 96
+          },
+          "anchor": [
+            13.5,
+            64
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                3,
+                35,
+                26,
+                29
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                2,
+                31,
+                27,
+                33
+              ]
+            },
+            "death": {
+              "row": 10,
+              "count": 7,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                3,
+                35,
+                27,
+                29
+              ]
+            },
+            "hurt": {
+              "row": 9,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                3,
+                35,
+                26,
+                29
+              ]
+            },
+            "attack_attack": {
+              "row": 2,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                2,
+                35,
+                33,
+                29
+              ]
+            },
+            "attack_attack_2": {
+              "row": 3,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                2,
+                35,
+                30,
+                29
+              ]
+            },
+            "attack_kick": {
+              "row": 4,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                3,
+                31,
+                37,
+                33
+              ]
+            },
+            "attack_throw": {
+              "row": 8,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                2,
+                24,
+                34,
+                40
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack",
+              "attack_attack_2",
+              "attack_kick"
+            ],
+            "ranged": [
+              "attack_throw"
             ]
           }
         }
@@ -3584,6 +3764,186 @@
             ],
             "ranged": [
               "attack_bow"
+            ]
+          }
+        }
+      },
+      {
+        "id": "santa",
+        "name": "cosmetic.hero.santa",
+        "preview": "imagens/previews/hero_santa.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/santa/sheet.png",
+          "frame": {
+            "w": 96,
+            "h": 96
+          },
+          "anchor": [
+            13.5,
+            64
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                3,
+                35,
+                26,
+                29
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                2,
+                31,
+                27,
+                33
+              ]
+            },
+            "death": {
+              "row": 10,
+              "count": 7,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                3,
+                35,
+                27,
+                29
+              ]
+            },
+            "hurt": {
+              "row": 9,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                3,
+                35,
+                26,
+                29
+              ]
+            },
+            "attack_attack": {
+              "row": 2,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                2,
+                35,
+                33,
+                29
+              ]
+            },
+            "attack_attack_2": {
+              "row": 3,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                2,
+                35,
+                30,
+                29
+              ]
+            },
+            "attack_kick": {
+              "row": 4,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                3,
+                31,
+                37,
+                33
+              ]
+            },
+            "attack_throw": {
+              "row": 8,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                2,
+                24,
+                34,
+                40
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack",
+              "attack_attack_2",
+              "attack_kick"
+            ],
+            "ranged": [
+              "attack_throw"
             ]
           }
         }

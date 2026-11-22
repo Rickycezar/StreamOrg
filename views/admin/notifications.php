@@ -1,7 +1,7 @@
 <?php
 /**
  * Administration → Notifications: write one (a title and text per
- * language, its kind, an optional link) for everyone or chosen users, and
+ * language, with pictures, its kind, an optional link) for everyone or chosen users, and
  * see what was sent, who it was for and how many read it.
  *
  * @var list<string> $locales @var list<array> $sent
@@ -18,6 +18,7 @@ $tools   = [
     'numbers' => $icon('M10 6h10M10 12h10M10 18h10M4 5l1.5-1v5M3.5 14.5a1.5 1.5 0 1 1 2.5 1.2L3.5 19H6'),
     'quote'   => $icon('M7 7h3v4c0 3-1.5 5-4 6M15 7h3v4c0 3-1.5 5-4 6'),
     'code'    => $icon('M9 8l-4 4 4 4M15 8l4 4-4 4'),
+    'image'   => $icon('M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01'),
 ];
 ?>
 <h1><?= e(__('ui.nav.notifications')) ?></h1>
@@ -62,6 +63,7 @@ $tools   = [
                               data-bold-words="<?= e(__('ui.format.bold_words')) ?>" data-italic-words="<?= e(__('ui.format.italic_words')) ?>"
                               data-strike-words="<?= e(__('ui.format.strike_words')) ?>" data-link-words="<?= e(__('ui.format.link_words')) ?>"></textarea>
                     <div class="rich-preview note-body rich" data-rich-preview data-empty="<?= e(__('ui.format.empty')) ?>" hidden></div>
+                    <small class="error" data-rich-error hidden></small>
                     <small class="muted rich-hint"><?= e(__('ui.message.format_hint')) ?></small>
                 </div>
             </div>

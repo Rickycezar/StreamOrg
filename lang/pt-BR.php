@@ -1108,6 +1108,7 @@ return [
             'italic_words' => 'texto em itálico',
             'strike_words' => 'texto riscado',
             'link_words' => 'texto do link',
+            'image' => 'Imagem',
         ],
         'bug_status' => [
             'new' => 'Novo',
@@ -2664,7 +2665,7 @@ return [
             'prize_removed_returned' => 'Chave retirada e devolvida ao cofre do streamer.',
             'prize_removed_revoked' => 'Chave retirada e marcada como revogada.',
             'prize_removed_none' => 'Ganhador removido: o link dele não funciona mais.',
-            'format_hint' => '**negrito**  *itálico*  [link](https://…)  - lista  1. lista  ## título  > destaque. Uma linha em branco começa um novo parágrafo.',
+            'format_hint' => '**negrito**  *itálico*  [link](https://…)  - lista  1. lista  ## título  > destaque  ![](endereço da imagem). Uma linha em branco começa um novo parágrafo.',
             'together_intro' => 'Cada pessoa planeja o próprio conteúdo para esta collab: título, jogos, chaves e patrocinadores são de cada um. O horário é compartilhado e só muda quando todos que participam concordam.',
             'together_invite_title' => '%s convida você para planejar esta collab junto',
             'together_invite_text' => 'Entrar adiciona a live aos seus conteúdos no horário combinado. Você escreve o seu próprio título e configurações, e pode propor outro horário depois.',
