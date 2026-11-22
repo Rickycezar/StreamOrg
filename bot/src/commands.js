@@ -11,7 +11,7 @@
  */
 
 /** Every built-in behaviour the bot knows. */
-export const CODES = ['heartbeat', 'giveaway', 'join', 'prizes', 'today', 'week', 'watchtime'];
+export const CODES = ['heartbeat', 'giveaway', 'join', 'prizes', 'today', 'week', 'watchtime', 'profile'];
 
 /**
  * Built-ins not offered yet (the site lists them nowhere): never loaded,

@@ -504,6 +504,28 @@ export class Store {
     }
 
     /** @returns {Promise<Object<string, string>>} the public prize page address per language, kept by the site */
+    /** @returns {Promise<?{login: string, name: string}>} a viewer with a public page turned on, by Twitch login */
+    async publicProfile(login) {
+        const { rows } = await this.pool.query(
+            `SELECT twitch_login, coalesce(nullif(name, ''), display_name, twitch_login) AS name FROM viewers
+              WHERE lower(twitch_login) = $1 AND public_profile ORDER BY last_login_at DESC NULLS LAST LIMIT 1`,
+            [login]
+        );
+
+        return rows[0] ? { login: String(rows[0].twitch_login).toLowerCase(), name: rows[0].name } : null;
+    }
+
+    /** @returns {Promise<Object<string, string>>} the address of viewers' public pages, by language */
+    async profilePageUrls() {
+        const { rows } = await this.pool.query("SELECT value FROM app_settings WHERE key = 'bot.profile_page_urls'");
+
+        try {
+            return rows[0] ? JSON.parse(rows[0].value) : {};
+        } catch {
+            return {};
+        }
+    }
+
     async prizePageUrls() {
         const { rows } = await this.pool.query("SELECT value FROM app_settings WHERE key = 'bot.prize_page_urls'");
 

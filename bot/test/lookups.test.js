@@ -107,6 +107,17 @@ test('watch time: their own, or someone else\'s by name; nothing recorded says s
     assert.deepEqual(await runLookup('watchtime', ctx('watchtime', '!tempo', watch)), ['@Viewer sem tempo de Viewer.']);
 });
 
+test('profile: the sender\'s page, or a named viewer\'s; no public page says so', async () => {
+    const pages = { viewer: { login: 'viewer', name: 'Viewer' }, fan: { login: 'fan', name: 'Super Fan' } };
+    const extra = { store: store({ publicProfile: async (login) => pages[login] || null }), profileUrl: 'https://streamorg.com.br/player' };
+    const cmd = command('profile', 'Página de {target}: {link}', { none: '@{user} {target} não tem página.' }, 'perfil');
+
+    assert.deepEqual(await runLookup('profile', ctx('profile', '!perfil', cmd, extra)), ['Página de Viewer: https://streamorg.com.br/player?u=viewer']);
+    assert.deepEqual(await runLookup('profile', ctx('profile', '!perfil @Fan', cmd, extra)), ['Página de Super Fan: https://streamorg.com.br/player?u=fan']);
+    assert.deepEqual(await runLookup('profile', ctx('profile', '!perfil ninguem', cmd, extra)), ['@Viewer ninguem não tem página.']);
+    assert.deepEqual(await runLookup('profile', ctx('profile', '!perfil', cmd, { ...extra, profileUrl: null })), ['@Viewer Viewer não tem página.']);
+});
+
 test('long lists go in more messages, each under the chat limit', () => {
     const items = Array.from({ length: 40 }, (_, i) => `seg 14/10 19:00 Uma live com um título comprido número ${i + 1}`);
     const parts = splitList('📅 Semana: {list}', {}, items, { maxParts: 10 });

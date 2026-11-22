@@ -10,6 +10,16 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
+## 0.6.0 — 2026-11-22
+
+Needs StreamOrg migration 070 (StreamOrg 0.13.0, released first).
+
+- `!profile` (`!perfil` in Portuguese): the link to someone's public
+  StreamOrg page, the sender's or the viewer named after the command
+  (`!perfil @name`); when that viewer has not turned a public page on, the
+  command's "none" message says so. Streamers rename or turn it off like
+  the other built-ins.
+
 ## 0.5.3 — 2026-10-14
 - `!today` and `!week` name each content by its games, in order ("Hades +
   Celeste"), or by its Twitch category when it has none; the title only

@@ -1,7 +1,8 @@
 /**
  * The built-in commands that look things up in StreamOrg: the channel's
  * giveaways (list them, enter one by chat, link a giveaway's prize page),
- * its planned content (today, the next 7 days) and someone's watch time.
+ * its planned content (today, the next 7 days), someone's watch time and
+ * the link to someone's public page.
  *
  * The schedule names each content by its games (or its Twitch category).
  *
@@ -12,16 +13,16 @@
 import { render, splitList, formatUptime, targetOf } from './commands.js';
 
 /** Codes answered here; the others fill their reply in commands.js. */
-export const LOOKUPS = ['giveaway', 'join', 'prizes', 'today', 'week', 'watchtime'];
+export const LOOKUPS = ['giveaway', 'join', 'prizes', 'today', 'week', 'watchtime', 'profile'];
 
 /**
  * @param {string} code
  * @param {{store: object, channel: {userId: number, locale: string, timezone: string}, user: {id: string, login: string, displayName: string},
- *          text: string, command: object, prefix: string, builtins: Map<string, object>, prizeUrl: ?string, now?: Date}} ctx
+ *          text: string, command: object, prefix: string, builtins: Map<string, object>, prizeUrl: ?string, profileUrl?: ?string, now?: Date}} ctx
  * @returns {Promise<string[]>}
  */
 export async function runLookup(code, ctx) {
-    const run = { giveaway, join, prizes, today: (c) => schedule(c, 1), week: (c) => schedule(c, 7), watchtime }[code];
+    const run = { giveaway, join, prizes, today: (c) => schedule(c, 1), week: (c) => schedule(c, 7), watchtime, profile }[code];
     return run ? run({ now: new Date(), ...ctx }) : [];
 }
 
@@ -167,4 +168,20 @@ async function watchtime(ctx) {
         .format(new Date(stats.since));
 
     return say(ctx.command.response, { user, target: shown, time: formatUptime(stats.seconds * 1000), since });
+}
+
+/**
+ * The link to someone's public StreamOrg page: the sender's, or the
+ * viewer named after the command; "none" when they have not turned one on.
+ */
+async function profile(ctx) {
+    const user = ctx.user.displayName;
+    const target = targetOf(ctx.text, '');
+    const login = (target || ctx.user.login || '').toLowerCase();
+    const page = ctx.profileUrl && /^[a-z0-9_]{1,25}$/.test(login) ? await ctx.store.publicProfile(login) : null;
+    const shown = page?.name || target || user;
+
+    if (!page) return say(message(ctx.command, 'none'), { user, target: shown });
+
+    return say(ctx.command.response, { user, target: shown, link: `${ctx.profileUrl}?u=${encodeURIComponent(page.login)}` });
 }
