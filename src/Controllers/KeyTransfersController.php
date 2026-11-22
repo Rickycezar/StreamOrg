@@ -19,7 +19,7 @@ final class KeyTransfersController
 
         View::render('keys/transfers', [
             'transfers'   => KeyTransfers::forUser($userId),
-            'sendable'    => KeyTransfers::sendable($userId),
+            'sendable'    => KeyPicker::rows($userId, 'transfer'),
             'picked'      => $pick,
             'vaultLocked' => !Vault::isUnlocked($userId),
             'myHandle'    => KeyTransfers::handleOf($userId),

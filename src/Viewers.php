@@ -7,8 +7,10 @@ declare(strict_types=1);
  *
  * A viewer is not a user. Their sign-in lives under its own session key,
  * so Auth never treats them as signed in and no page of the app is reachable
- * with it. Creators cannot sign in through Twitch: their password also opens
- * a private key vault, so it stays their only way in.
+ * with it. The first sign-in is always with Twitch; a viewer who confirmed
+ * an e-mail may then set a password too (ViewerAccounts). A Twitch account
+ * a creator connected signs that creator in instead (see
+ * ViewerController::callback).
  *
  * The Twitch sign-in asks for no scope at all — only who the person is —
  * and the token is revoked as soon as the identity is known.
@@ -140,11 +142,37 @@ final class Viewers
 
         self::linkMatchingUser($identity['user_id']);
 
+        $creator = Auth::creatorForTwitch($identity['user_id']);
+
+        if ($creator !== null && $creator['twitch_signin'] !== true) {
+            $_SESSION['twitch_first'] = ['user' => $creator['id'], 'username' => $creator['username'], 'off' => $creator['twitch_signin'] === false];
+
+            return '/login/twitch';
+        }
+
+        if (Auth::attemptTwitch($identity['user_id']) !== null) {
+            unset($_SESSION[self::SESSION]);
+            self::$current = null;
+
+            return $back === '/prizes' ? '/dashboard' : $back;
+        }
+
         session_regenerate_id(true);
         $_SESSION[self::SESSION] = $viewerId;
         self::$current = null;
 
         return $back;
+    }
+
+    /** Signs a viewer in (after their password was checked: ViewerAccounts::check). */
+    public static function signIn(int $viewerId): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
+        $_SESSION[self::SESSION] = $viewerId;
+        self::$current = null;
+        Database::connection()->prepare('UPDATE viewers SET last_login_at = now() WHERE id = ?')->execute([$viewerId]);
     }
 
     public static function logout(): void
@@ -187,6 +215,8 @@ final class Viewers
         $pdo->prepare('DELETE FROM channel_events WHERE actor_id = ?')->execute([$viewer['twitch_user_id']]);
         $pdo->prepare('DELETE FROM viewers WHERE id = ?')->execute([$viewer['id']]);
         });
+
+        ViewerBackgrounds::deleteFiles((int) $viewer['id']);
 
         unset($_SESSION[self::SESSION]);
         self::$current = null;

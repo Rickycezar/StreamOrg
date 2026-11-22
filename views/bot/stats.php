@@ -16,6 +16,6 @@
     <dd><?= (int) $stats['viewers'] ?></dd>
     <?php if ($stats['bytes'] !== null): ?>
         <dt><?= e(__('ui.label.bot_storage')) ?></dt>
-        <dd><?= e(sprintf(__('ui.label.bot_storage_value'), number_format($stats['rows'], 0, ',', '.'), number_format($stats['bytes'] / 1048576, 1, ',', '.'))) ?></dd>
+        <dd><?= e(sprintf(__('ui.label.bot_storage_value'), local_number($stats['rows']), local_number($stats['bytes'] / 1048576, 1))) ?></dd>
     <?php endif; ?>
 </dl>

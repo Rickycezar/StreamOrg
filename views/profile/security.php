@@ -1,7 +1,23 @@
 <?php
 /** @var array $user @var bool $vaultLocked @var array $sessions @var array $recent
- *  @var ?int $currentId @var int $idleMinutes */
+ *  @var ?int $currentId @var int $idleMinutes @var array{connected:bool, on:bool} $twitchSignin */
 ?>
+<section class="card" id="twitch-signin">
+    <div class="card-head">
+        <h2><?= e(__('ui.label.twitch_signin_title')) ?></h2>
+        <?php if ($twitchSignin['connected']): ?>
+            <form method="post" action="<?= e(url('/profile/twitch-signin')) ?>">
+                <?= Csrf::field() ?>
+                <input type="hidden" name="twitch_signin" value="<?= $twitchSignin['on'] ? 'off' : 'on' ?>">
+                <button type="submit" class="btn small<?= $twitchSignin['on'] ? '' : ' primary' ?>"><?= e(__($twitchSignin['on'] ? 'ui.action.twitch_signin_disable' : 'ui.action.twitch_signin_enable')) ?></button>
+            </form>
+        <?php endif; ?>
+    </div>
+    <p class="muted small"><?= e(__($twitchSignin['connected']
+        ? ($twitchSignin['on'] ? 'ui.message.twitch_signin_explain_on' : 'ui.message.twitch_signin_explain_off')
+        : 'ui.message.twitch_signin_not_connected')) ?></p>
+</section>
+
 <section class="card">
     <div class="card-head">
         <h2><?= e(__('ui.label.active_sessions')) ?> (<?= count($sessions) ?>)</h2>

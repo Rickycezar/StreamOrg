@@ -47,7 +47,7 @@ $state = static function (string $icon, string $title, string $text, string $ton
 
         <?php if ($w['removed_at'] !== null): ?>
             <?php $state('link', __('ui.viewer.removed_title'), __('ui.viewer.removed'), 'muted'); ?>
-        <?php elseif (!empty($claim['claimed'])): $prize = $claim['claimed']; $redeem = $prize['code'] ? Giveaways::redeemUrl($prize['platform_code'], $prize['code']) : null; ?>
+        <?php elseif (!empty($claim['claimed'])): $prize = $claim['claimed']; ?>
             <div class="pub-card pub-reveal<?= $celebrate ? ' celebrate' : '' ?>">
                 <?php if ($celebrate): ?>
                     <div class="confetti" aria-hidden="true"><?php for ($i = 0; $i < 24; $i++): ?><i style="--i: <?= $i ?>"></i><?php endfor; ?></div>
@@ -56,19 +56,16 @@ $state = static function (string $icon, string $title, string $text, string $ton
                     <?= View::partial('viewer/_art', ['art' => $art((int) $prize['game_id']), 'class' => 'pub-reveal-art']) ?>
                     <div>
                         <span class="lp-eyebrow"><?= e(__($celebrate ? 'ui.viewer.you_won' : 'ui.viewer.your_key')) ?></span>
-                        <h2><?= e($prize['title']) ?></h2>
+                        <h2><?= game_name($prize['title']) ?></h2>
                         <small><?= e(code_label('game_platform', $prize['platform_code'])) ?><?= $prize['expires_at'] ? ' · ' . e(sprintf(__('ui.label.redeem_by_date'), fmt_date($prize['expires_at']))) : '' ?></small>
                     </div>
                 </div>
                 <?php if ($prize['code']): ?>
-                    <div class="pub-code">
-                        <input type="text" id="claim-code" value="<?= e($prize['code']) ?>" readonly aria-label="<?= e(__('ui.viewer.your_key')) ?>">
-                        <button type="button" class="lp-btn ghost small" data-copy="#claim-code" data-copied="<?= e(__('ui.viewer.copied')) ?>"><?= e(__('ui.action.copy')) ?></button>
-                    </div>
+                    <?= View::partial('viewer/_codes', ['codes' => array_merge(
+                        [['title' => $prize['key_title'], 'platform_code' => $prize['platform_code'], 'code' => $prize['code']]],
+                        $prize['extras']
+                    )]) ?>
                     <div class="pub-actions">
-                        <?php if ($redeem): ?>
-                            <a class="lp-btn primary" href="<?= e($redeem) ?>" target="_blank" rel="noopener noreferrer"><?= e(sprintf(__('ui.viewer.redeem_on'), (string) Giveaways::redeemStore($prize['platform_code']))) ?></a>
-                        <?php endif; ?>
                         <a class="lp-btn ghost" href="<?= e(url('/prizes')) ?>"><?= e(__('ui.viewer.prizes_title')) ?></a>
                     </div>
                     <p class="pub-note"><?= e(__('ui.viewer.key_saved_note')) ?></p>

@@ -143,12 +143,14 @@ final class GameImages
     }
 
     /**
-     * The wide art of several games at once, for lists that cannot join it.
+     * The wide art of several games at once, for lists that cannot join it
+     * ($kinds in order of preference; the header first by default).
      *
      * @param list<int> $gameIds
+     * @param list<string> $kinds
      * @return array<int, array{path:string, updated_at:string}>
      */
-    public static function artFor(PDO $pdo, array $gameIds): array
+    public static function artFor(PDO $pdo, array $gameIds, array $kinds = ['header', 'capsule']): array
     {
         $gameIds = array_values(array_unique(array_filter(array_map('intval', $gameIds))));
         if ($gameIds === []) {
@@ -156,11 +158,12 @@ final class GameImages
         }
 
         $stmt = $pdo->prepare(
-            "SELECT DISTINCT ON (game_id) game_id, path, updated_at FROM game_images
-              WHERE game_id = ANY(?::int[]) AND kind IN ('header', 'capsule')
-           ORDER BY game_id, kind = 'header' DESC"
+            'SELECT DISTINCT ON (game_id) game_id, path, updated_at FROM game_images
+              WHERE game_id = ANY(?::int[]) AND kind = ANY(?::text[])
+           ORDER BY game_id, array_position(?::text[], kind)'
         );
-        $stmt->execute(['{' . implode(',', $gameIds) . '}']);
+        $list = '{' . implode(',', array_filter($kinds, static fn ($k): bool => is_string($k) && preg_match('/^[a-z]+$/', $k) === 1)) . '}';
+        $stmt->execute(['{' . implode(',', $gameIds) . '}', $list, $list]);
 
         $art = [];
         foreach ($stmt->fetchAll() as $row) {

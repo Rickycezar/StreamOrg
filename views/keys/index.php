@@ -1,7 +1,8 @@
 <?php
 /** @var array $keys @var array $counts @var array $filters @var array $statuses @var array $listStatuses
  *  @var array $platforms @var array $sources @var int $transfersWaiting
- *  @var bool $vaultLocked @var list<array> $giftable @var bool $twitchReady */
+ *  @var bool $vaultLocked @var list<array> $giftable @var bool $twitchReady
+ *  @var array<int, array> $cosmetic Cosmetics::keyStates() of the cosmetic keys listed */
 $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfers::SENDABLE, true) && !$key['prize_id'] && !$key['is_placeholder'] && !$key['transfer_item_id'];
 ?>
 <div class="page-head">
@@ -61,6 +62,7 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
     <div class="card-head">
         <h2><?= e(__('ui.label.keys_shown')) ?> (<?= count($keys) ?>)</h2>
         <div class="card-actions">
+            <a class="btn" href="<?= e(url('/keys/bundles')) ?>"><?= e(__('ui.nav.key_bundles')) ?></a>
             <a class="btn" href="<?= e(url('/keys/batch')) ?>"><?= e(__('ui.batch.open')) ?></a>
             <button type="button" class="btn primary" data-new data-modal-form="#add-key"
                     data-modal-title="<?= e(__('ui.action.add_key')) ?>"><?= e(__('ui.action.add_key')) ?></button>
@@ -199,6 +201,10 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
                         <img class="card-cover" loading="lazy" alt=""
                              src="<?= e($key['cover_path'] ? GameImages::publicUrl($key['cover_path'], (string) $key['cover_version']) : url('/assets/game-missing.svg')) ?>">
                         <?= game_name($key['game_title']) ?>
+                        <?php if ($key['bundle_id']): [$bundleTitle, $bundleSize] = explode('|', (string) $key['bundle_info']) + ['', '0']; ?>
+                            <a class="badge bundle-badge" href="<?= e(url('/keys/bundles#bundle-' . (int) $key['bundle_id'])) ?>"
+                               title="<?= e(sprintf(__('ui.bundle.in_bundle'), $bundleTitle !== '' ? $bundleTitle : sprintf(__('ui.key_pick.keys'), (int) $bundleSize))) ?>">📦 <?= e(__('ui.bundle.badge')) ?> · <?= (int) $bundleSize ?></a>
+                        <?php endif; ?>
                         <?php if ($key['under_embargo']): ?>
                             <span class="badge danger"
                                   title="<?= e(sprintf(__('ui.label.under_embargo_until'), fmt_datetime($key['embargo_until']))) ?>">
@@ -223,6 +229,9 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
                             <small class="muted" title="<?= e(__('ui.label.redeem_by_hint')) ?>">
                                 <?= e(__('ui.label.redeem_by')) ?> <?= e(fmt_date($key['expires_at'])) ?>
                             </small>
+                            <?php if (in_array($key['status'], ['available', 'for_giveaway', 'reserved'], true) && ($soon = expiry_warning($key['expires_at'])) !== null): ?>
+                                <span class="badge warn key-expiry"><?= e($soon) ?></span>
+                            <?php endif; ?>
                         <?php else: ?>
                             <span class="muted">—</span>
                         <?php endif; ?>
@@ -234,6 +243,9 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
                         <?php elseif ($key['transfer_item_id']): ?>
                             <span class="badge transfer-pending"><?= e(__('ui.transfer.on_the_way')) ?></span>
                             <small class="muted block"><?= e(sprintf(__('ui.transfer.to_handle'), '@' . $key['sending_to'])) ?></small>
+                        <?php elseif (($spent = $cosmetic[(int) $key['id']] ?? null) !== null && ($spent['redeemed'] || $spent['disabled'])): ?>
+                            <span class="badge <?= $spent['redeemed'] ? 'ok' : 'muted' ?>"><?= e(__($spent['redeemed'] ? 'ui.cosmetics.key_redeemed' : 'ui.cosmetics.disabled')) ?></span>
+                            <?php if ($spent['redeemed'] && $spent['by'] && Auth::isAdmin()): ?><small class="muted block"><?= e(sprintf(__('ui.cosmetics.redeemed_by'), '@' . $spent['by'], fmt_date($spent['at']))) ?></small><?php endif; ?>
                         <?php else: ?>
                         <select class="status-select status-<?= e($key['status']) ?>" data-id="<?= (int) $key['id'] ?>"
                                 <?= $key['under_embargo'] ? 'data-embargo="' . e(fmt_datetime($key['embargo_until'])) . '" data-game="' . e($key['game_title']) . '"' : '' ?>>
@@ -243,6 +255,9 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
                                 </option>
                             <?php endforeach; ?>
                         </select>
+                        <?php if ($key['cosmetic_code_id'] !== null && in_array($key['status'], ['available', 'for_giveaway'], true) && !$key['prize_id'] && !$key['bundle_id']): ?>
+                            <a class="btn small key-use" href="<?= e(url('/me/game/redeem?key=' . (int) $key['id'])) ?>"><?= e(__('ui.cosmetics.use')) ?></a>
+                        <?php endif; ?>
                         <?php endif; ?>
                     </td>
                     <td data-col="winner" data-label="<?= e(__('ui.field.winner')) ?>">
@@ -273,6 +288,10 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
                             <span class="keystate muted"><?= e(__('ui.transfer.code_gone')) ?></span>
                         <?php elseif ($key['transfer_item_id']): ?>
                             <span class="keystate"><span class="badge transfer-pending">🔒 <?= e(__('ui.transfer.locked_in_transfer')) ?></span></span>
+                        <?php elseif (isset($cosmetic[(int) $key['id']]) && ($cosmetic[(int) $key['id']]['redeemed'] || $cosmetic[(int) $key['id']]['disabled'])): ?>
+                            <span class="keystate muted"><?= e(__('ui.cosmetics.code_record')) ?></span>
+                        <?php elseif ($key['cosmetic_code_id'] !== null): ?>
+                            <span class="keystate" title="<?= e(__('ui.cosmetics.key_sealed')) ?>"><span class="badge ok">🔒 <?= e(__('ui.cosmetics.sealed_badge')) ?></span></span>
                         <?php else: ?>
                         <?php if (!$key['code_seen']): ?>
                             <span class="keystate keyseal">

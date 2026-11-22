@@ -16,7 +16,7 @@
         <dt><?= e(__('ui.label.unfollows_checked')) ?></dt>
         <dd>
             <?php if (!empty($tracking['checked_at']) && $tracking['follower_count'] !== null): ?>
-                <?= e(fmt_datetime($tracking['checked_at'])) ?> · <?= e(sprintf(__('ui.label.unfollows_followers'), number_format((int) $tracking['follower_count'], 0, ',', '.'))) ?>
+                <?= e(fmt_datetime($tracking['checked_at'])) ?> · <?= e(sprintf(__('ui.label.unfollows_followers'), local_number((int) $tracking['follower_count']))) ?>
             <?php else: ?>
                 <span class="muted"><?= e(__('ui.message.unfollows_first')) ?></span>
             <?php endif; ?>

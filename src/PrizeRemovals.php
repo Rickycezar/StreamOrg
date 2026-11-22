@@ -134,14 +134,19 @@ final class PrizeRemovals
                 $outcome = in_array($outcome, self::OUTCOMES, true) ? $outcome : 'revoked';
                 $ended   = in_array($winner['giveaway_status'], Giveaways::ENDED, true);
 
-                $pdo->prepare('UPDATE game_keys SET status = ?, updated_at = now() WHERE id = ?')
-                    ->execute([$outcome === 'returned' ? 'for_giveaway' : 'revoked', $prize['game_key_id']]);
+                $pdo->prepare('UPDATE game_keys SET status = ?, updated_at = now()
+                                WHERE id = ? OR id IN (SELECT game_key_id FROM giveaway_prize_extras WHERE prize_id = ?)')
+                    ->execute([$outcome === 'returned' ? 'for_giveaway' : 'revoked', $prize['game_key_id'], $prize['id']]);
 
                 if ($outcome === 'returned' && !$ended) {
                     $keepCopy = Giveaways::needsCopies((int) $winner['streamer_id']);
                     $pdo->prepare('UPDATE giveaway_prizes SET winner_id = NULL, claimed_at = NULL, updated_at = now()'
                                   . ($keepCopy ? '' : ', sealed_code = NULL') . ' WHERE id = ?')
                         ->execute([$prize['id']]);
+
+                    if (!$keepCopy) {
+                        $pdo->prepare('UPDATE giveaway_prize_extras SET sealed_code = NULL WHERE prize_id = ?')->execute([$prize['id']]);
+                    }
                 } else {
                     $pdo->prepare('DELETE FROM giveaway_prizes WHERE id = ?')->execute([$prize['id']]);
                 }

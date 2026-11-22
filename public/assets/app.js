@@ -2977,6 +2977,76 @@
     });
 
     /**
+     * Key pickers ([data-key-pick], views/partials/key_pick.php): the
+     * search (accents and case ignored, every word must match), the
+     * filters, "only chosen", "all" per game, "clear" and the count.
+     */
+    function pickText(text) {
+        return String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    }
+
+    function refreshKeyPick(box) {
+        const words = pickText(box.querySelector('[data-key-pick-search]').value).split(' ').filter(Boolean);
+        const only = box.querySelector('[data-key-pick-only]').checked;
+        const filters = Array.prototype.slice.call(box.querySelectorAll('[data-key-pick-filter]'))
+            .filter(function (f) { return f.value; })
+            .map(function (f) { return [f.dataset.keyPickFilter, f.value]; });
+        let shown = 0;
+
+        box.querySelectorAll('[data-key-pick-item]').forEach(function (item) {
+            item.dataset.plain = item.dataset.plain || pickText(item.dataset.search);
+            const checked = item.querySelector('input[type="checkbox"]').checked;
+            const match = (!only || checked)
+                && words.every(function (w) { return item.dataset.plain.indexOf(w) !== -1; })
+                && filters.every(function (f) { return (' ' + (item.getAttribute('data-' + f[0]) || '') + ' ').indexOf(' ' + f[1] + ' ') !== -1; });
+            item.hidden = !match;
+            if (match) shown++;
+        });
+
+        box.querySelectorAll('[data-key-pick-group]').forEach(function (group) {
+            group.hidden = !group.querySelector('[data-key-pick-item]:not([hidden])');
+        });
+
+        box.querySelector('[data-key-pick-none]').hidden = shown > 0;
+
+        const count = box.querySelector('[data-key-pick-count]');
+        const picked = box.querySelectorAll('[data-key-pick-item] input[type="checkbox"]:checked').length;
+        count.textContent = count.dataset.template.replace('%d', picked);
+        box.querySelector('[data-key-pick-clear]').hidden = picked === 0;
+    }
+
+    onPage(function () {
+        document.querySelectorAll('[data-key-pick]').forEach(function (box) {
+            box.addEventListener('input', function () { refreshKeyPick(box); });
+            box.addEventListener('change', function () { refreshKeyPick(box); });
+            box.querySelector('[data-key-pick-search]').addEventListener('keydown', function (event) {
+                if (event.key === 'Enter') event.preventDefault();
+            });
+
+            box.addEventListener('click', function (event) {
+                const all = event.target.closest('[data-key-pick-all]');
+                const clear = event.target.closest('[data-key-pick-clear]');
+
+                if (all) {
+                    const inputs = all.closest('[data-key-pick-group]').querySelectorAll('[data-key-pick-item]:not([hidden]) input[type="checkbox"]');
+                    const every = Array.prototype.every.call(inputs, function (i) { return i.checked; });
+                    inputs.forEach(function (i) { i.checked = !every; });
+                    refreshKeyPick(box);
+                    box.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (clear) {
+                    box.querySelectorAll('[data-key-pick-item] input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+                    refreshKeyPick(box);
+                    box.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
+
+            refreshKeyPick(box);
+        });
+    });
+
+    /**
      * Keys → Add in batch: rows of games, each with its codes. A new row
      * copies the previous row's choices (not the game or the codes); the
      * batch is saved in one request, an embargo is confirmed first, and
@@ -3295,23 +3365,24 @@
     });
 
     /**
-     * Keys → Transfers: the key list's search, how many are picked, and the
-     * confirmation naming the creator and the count before sending.
+     * Keys → Transfers: the confirmation naming the creator and how many
+     * keys go (a bundle counts all its keys) before sending. The key list
+     * is a key picker ([data-key-pick]).
      */
     onPage(function () {
         const form = document.querySelector('[data-transfer-form]');
         if (!form) return;
 
-        const count = form.querySelector('[data-transfer-count]');
         const handle = form.querySelector('[data-transfer-handle]');
         const submit = form.querySelector('[data-confirm-template]');
-        const filter = form.querySelector('[data-transfer-filter]');
 
         function refresh() {
-            const picked = form.querySelectorAll('input[name="key_ids[]"]:checked').length;
+            let picked = 0;
+            form.querySelectorAll('input[name="key_ids[]"]:checked').forEach(function (input) {
+                picked += parseInt(input.dataset.keyCount || '1', 10);
+            });
             const who = handle.value.trim().replace(/^@+/, '');
 
-            count.textContent = picked ? count.dataset.template.replace('%d', picked) : '';
             submit.disabled = picked === 0;
             submit.dataset.confirm = submit.dataset.confirmTemplate.replace('%1$d', picked).replace('%2$s', '@' + who);
         }
@@ -3320,17 +3391,6 @@
         form.addEventListener('click', refresh);
         form.addEventListener('submit', refresh);
         handle.addEventListener('input', refresh);
-
-        filter.addEventListener('input', function () {
-            const term = filter.value.trim().toLowerCase();
-            form.querySelectorAll('.transfer-pick-list li').forEach(function (item) {
-                item.hidden = term !== '' && item.dataset.title.indexOf(term) === -1 && !item.querySelector('input:checked');
-            });
-        });
-
-        filter.addEventListener('keydown', function (event) {
-            if (event.key === 'Enter') event.preventDefault();
-        });
 
         refresh();
 
@@ -7374,4 +7434,21 @@
     } else {
         runPageInits();
     }
+
+    /**
+     * Profile → Personal data: changing the e-mail asks for the current
+     * password, so its field shows (and is required) only once the e-mail
+     * differs from the saved one.
+     */
+    document.addEventListener('input', function (event) {
+        const email = event.target.closest && event.target.closest('[data-email-was]');
+        if (!email) return;
+
+        const box = email.form && email.form.querySelector('[data-email-password]');
+        if (!box) return;
+
+        const changed = email.value.trim().toLowerCase() !== email.dataset.emailWas.trim().toLowerCase();
+        box.hidden = !changed;
+        box.querySelector('input').required = changed;
+    });
 })();

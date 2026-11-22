@@ -7,7 +7,9 @@
     <link rel="stylesheet" href="js_libs/vendor/fonts/fonts.css">
     <link rel="stylesheet" href="js_libs/draw.css">
     <script src="js_libs/draw_meta.js"></script>
+    <script src="js_libs/engine/clock.js"></script>
     <script src="js_libs/img_sprites.js"></script>
+    <script src="js_libs/engine/sprite.js"></script>
     <script src="js_libs/draw_sim.js"></script>
     <script src="js_libs/draw_sprites_data.js"></script>
     <script src="js_libs/draw_lang.js"></script>
@@ -376,6 +378,11 @@
             <input id="boss-name" class="grow" type="text" maxlength="40" spellcheck="false" data-t-title="option.boss_name">
         </div>
         <small class="hint-text" data-t="option.boss_custom.hint"></small>
+        <label class="field">
+            <span data-t="option.scene"></span>
+            <select id="scene-select" data-option="scene"></select>
+            <small data-t="option.scene.hint"></small>
+        </label>
         <div class="row">
             <label class="check grow"><input id="showdown-on" type="checkbox"> <span data-t="draw.showdown"></span></label>
             <label class="check"><input id="showdown-seconds" type="number" min="10" max="300" step="5" style="width: 70px"> <span data-t="draw.showdown_seconds"></span></label>

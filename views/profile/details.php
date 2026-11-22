@@ -117,10 +117,15 @@ $twitchSource = $twitch !== null || (($user['channel_handle'] ?? '') !== '' && T
 
         <label>
             <span><?= e(__('ui.field.email')) ?></span>
-            <input type="email" name="email" class="pii" value="<?= e($user['email']) ?>" required>
+            <input type="email" name="email" class="pii" value="<?= e($user['email']) ?>" required data-email-was="<?= e((string) $user['email']) ?>">
             <?php if (Mailer::ready()): ?>
                 <small class="email-status <?= $user['email_verified_at'] ? 'ok' : 'warn' ?>"><?= e(__($user['email_verified_at'] ? 'ui.label.email_verified' : 'ui.label.email_unverified')) ?></small>
             <?php endif; ?>
+        </label>
+        <label class="email-password" data-email-password hidden>
+            <span><?= e(__('ui.field.current_password')) ?></span>
+            <input type="password" name="current_password" autocomplete="current-password">
+            <small class="muted"><?= e(__('ui.message.email_change_password')) ?></small>
         </label>
         <?php if (Mailer::ready() && !$user['email_verified_at']): ?>
             <p class="email-verify-row">

@@ -159,7 +159,7 @@ $kindLabel = [
                     <li>
                         <span class="upcoming-when">
                             <b><?= e(__('ui.weekday_short.' . $at->format('N'))) ?></b>
-                            <?= e($at->format('d/m')) ?>
+                            <?= e($at->format(local_date_format('d/m'))) ?>
                         </span>
                         <span class="upcoming-what"><?= e(mb_strimwidth((string) $row['label'], 0, 60, '…')) ?></span>
                         <span class="badge kind-<?= e($row['kind']) ?>"><?= e($kindLabel[$row['kind']] ?? $row['kind']) ?></span>

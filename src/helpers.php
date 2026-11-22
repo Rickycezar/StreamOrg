@@ -109,7 +109,27 @@ function take_flashes(): array
     return is_array($flashes) ? $flashes : [];
 }
 
-/** Formats a timestamp in the signed-in user's timezone. */
+/**
+ * A date format for a language: written day first (d/m), it turns month
+ * first (m/d) in English. Without a language, the one shown now.
+ */
+function local_date_format(string $format, ?string $locale = null): string
+{
+    return str_starts_with($locale ?? Lang::locale(), 'en') ? str_replace('d/m', 'm/d', $format) : $format;
+}
+
+/**
+ * A number for people, in the language's style: 1,234.5 in English,
+ * 1.234,5 in Portuguese. Without a language, the one shown now.
+ */
+function local_number(int|float $value, int $decimals = 0, ?string $locale = null): string
+{
+    return str_starts_with($locale ?? Lang::locale(), 'en')
+        ? number_format($value, $decimals, '.', ',')
+        : number_format($value, $decimals, ',', '.');
+}
+
+/** Formats a timestamp in the signed-in user's timezone, in the language's date order. */
 function fmt_datetime(?string $value, string $format = 'd/m/Y H:i'): string
 {
     if ($value === null || $value === '') {
@@ -121,7 +141,7 @@ function fmt_datetime(?string $value, string $format = 'd/m/Y H:i'): string
     try {
         return (new DateTimeImmutable($value))
             ->setTimezone(new DateTimeZone((string) $tz))
-            ->format($format);
+            ->format(local_date_format($format));
     } catch (Throwable) {
         return $value;
     }
@@ -422,3 +442,54 @@ function game_name(?string $title, bool $inline = false): string
 
     return '<span class="game-name' . ($inline ? ' inline' : '') . '" title="' . e($title) . '">' . e($title) . '</span>';
 }
+
+/**
+ * A key code shown partly hidden on viewers' pages: the first four and the
+ * last two letters or digits stay, every other one becomes "*", and the
+ * dashes stay where they are ("J3FT8-DFW7Z-HNEPM" -> "J3FT*-*****-***PM").
+ */
+function mask_code(string $code): string
+{
+    $total = (int) preg_match_all('/[A-Za-z0-9]/', $code);
+    $seen  = 0;
+
+    return (string) preg_replace_callback('/[A-Za-z0-9]/', static function (array $m) use (&$seen, $total): string {
+        $seen++;
+
+        return $seen <= 4 || $seen > $total - 2 ? $m[0] : '*';
+    }, $code);
+}
+
+/**
+ * Whole days from today until a date (0 today, negative once past), in
+ * the signed-in user's timezone; null without a date.
+ */
+function days_until(?string $at): ?int
+{
+    if ($at === null || $at === '') {
+        return null;
+    }
+
+    $tz    = new DateTimeZone((string) (Auth::user()['timezone'] ?? Config::get('app.timezone', 'UTC')));
+    $today = new DateTimeImmutable('today', $tz);
+    $day   = (new DateTimeImmutable($at))->setTimezone($tz)->setTime(0, 0);
+
+    return (int) $today->diff($day)->format('%r%a');
+}
+
+/**
+ * How close a key's "redeem by" is, for a warning: "Expires in N days"
+ * within $soon days, "Expired" once past; null otherwise.
+ */
+function expiry_warning(?string $at, int $soon = 7): ?string
+{
+    $days = days_until($at);
+
+    return match (true) {
+        $days === null || $days > $soon => null,
+        $days < 0                       => __('ui.label.expired_warning'),
+        $days === 0                     => __('ui.label.expires_today'),
+        default                         => sprintf(__($days === 1 ? 'ui.label.expires_in_day' : 'ui.label.expires_in_days'), $days),
+    };
+}
+

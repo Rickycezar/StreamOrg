@@ -409,7 +409,7 @@ final class CollabController
             'mine'   => (int) $row['user_id'] === (int) Auth::id(),
             'name'   => $row['name'],
             'avatar' => View::partial('partials/avatar', ['avatarUser' => $user, 'avatarSize' => 'sm']),
-            'at'     => $at->format($at->format('Y-m-d') === (new DateTimeImmutable('today'))->format('Y-m-d') ? 'H:i' : 'd/m H:i'),
+            'at'     => $at->format($at->format('Y-m-d') === (new DateTimeImmutable('today'))->format('Y-m-d') ? 'H:i' : local_date_format('d/m H:i')),
             'body'   => $row['body'],
         ];
     }

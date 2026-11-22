@@ -131,6 +131,9 @@
 
 .draw-flip { transform: scaleX(-1); }
 
+/* one frame after a hidden tab's catch-up: the new state shows at once, nothing slides into it */
+.draw-snap, .draw-snap * { transition: none !important; }
+
 .draw-targeted .draw-clip { filter: drop-shadow(0 0 3px #ff3b30); }
 .draw-facing-left .draw-clip { transform: scaleX(-1); }
 .draw-walking { z-index: 2; }
@@ -257,11 +260,11 @@
 .draw-scenery > div, .draw-hp, .draw-hp div, .draw-boss, .draw-player { image-rendering: pixelated; }
 .draw-wall { position: absolute; left: 0; right: 0; bottom: 54%; background-repeat: repeat-x; }
 .draw-floor { position: absolute; left: 0; right: 0; top: 46%; bottom: 0; background-repeat: repeat; }
+.draw-shade { position: absolute; inset: 0; }
+.draw-wall-foot { position: absolute; left: 0; right: 0; top: 46%; background-repeat: repeat-x; }
 .draw-deco { position: absolute; background-repeat: no-repeat; }
-.draw-deco-lantern { bottom: calc(54% + 96px); }
-.draw-deco-gargoyle { bottom: calc(54% - 66px); }
-.draw-deco-bush { bottom: calc(54% - 30px); }
-.draw-deco-rock { bottom: 3%; }
+/* animated scene decorations: a strip of frames slid frame by frame (--strip-end = minus the strip's width) */
+@keyframes draw-strip { from { background-position-x: 0; } to { background-position-x: var(--strip-end); } }
 .draw-toasts, .draw-army, .draw-boss-zone { position: relative; z-index: 1; }
 .draw-toasts { z-index: 3; }
 .draw-army { grid-column: 1; grid-row: 2; }
@@ -575,6 +578,120 @@
 .draw-charging { animation: draw-charge-swell 1.4s cubic-bezier(.4, 0, .6, 1) forwards; }
 .draw-charging .draw-sprite { animation: draw-charge-glow .18s steps(2) infinite; }
 .draw-release { animation: draw-release .35s ease-out; }
+/* The spectral sword finale: holy light, the hero's blue glow, the sword and its white slash. */
+.draw-holy {
+    position: absolute;
+    width: 0;
+    height: 0;
+    z-index: 2;
+    pointer-events: none;
+    mix-blend-mode: screen;
+}
+.draw-holy > * { position: absolute; pointer-events: none; }
+/* a soft beam pouring from above the screen onto the hero, fading towards the top */
+.draw-holy-beam {
+    left: -130px;
+    bottom: -20px;
+    width: 260px;
+    height: 1000px;
+    background: linear-gradient(90deg, rgba(255, 244, 214, 0), rgba(255, 244, 214, .16) 22%, rgba(255, 248, 228, .5) 50%, rgba(255, 244, 214, .16) 78%, rgba(255, 244, 214, 0));
+    -webkit-mask-image: linear-gradient(to top, #000, #000 35%, transparent);
+    mask-image: linear-gradient(to top, #000, #000 35%, transparent);
+    filter: blur(10px);
+    transform-origin: 50% 0;
+    animation: draw-holy-pour .9s cubic-bezier(.2, .7, .3, 1) both, draw-holy-breathe 3.2s ease-in-out .9s infinite;
+}
+.draw-holy-core {
+    left: -34px;
+    bottom: -10px;
+    width: 68px;
+    height: 1000px;
+    background: linear-gradient(90deg, rgba(255, 255, 245, 0), rgba(255, 255, 245, .75), rgba(255, 255, 245, 0));
+    -webkit-mask-image: linear-gradient(to top, #000, #000 25%, transparent 90%);
+    mask-image: linear-gradient(to top, #000, #000 25%, transparent 90%);
+    filter: blur(5px);
+    transform-origin: 50% 0;
+    animation: draw-holy-pour .8s cubic-bezier(.2, .7, .3, 1) .1s both, draw-holy-flicker 1.7s ease-in-out 1s infinite;
+}
+/* faint shafts drifting inside the beam */
+.draw-holy-shafts {
+    left: -110px;
+    bottom: 0;
+    width: 220px;
+    height: 900px;
+    background: repeating-linear-gradient(90deg, rgba(255, 250, 230, 0) 0 14px, rgba(255, 250, 230, .2) 19px, rgba(255, 250, 230, 0) 26px 40px);
+    -webkit-mask-image: linear-gradient(to top, #000, rgba(0, 0, 0, .8) 30%, transparent);
+    mask-image: linear-gradient(to top, #000, rgba(0, 0, 0, .8) 30%, transparent);
+    filter: blur(3px);
+    transform-origin: 50% 0;
+    animation: draw-holy-pour 1s cubic-bezier(.2, .7, .3, 1) .15s both, draw-holy-shimmer 5s linear infinite;
+}
+/* the glow behind the hero, and the light pooling on the ground */
+.draw-holy-bloom {
+    left: -150px;
+    top: calc(-1 * var(--hero-h) - 70px);
+    width: 300px;
+    height: calc(var(--hero-h) + 140px);
+    background: radial-gradient(ellipse at 50% 58%, rgba(255, 250, 232, .6), rgba(255, 236, 170, .22) 42%, rgba(255, 230, 150, 0) 70%);
+    filter: blur(6px);
+    animation: draw-holy-bloom-in .8s ease-out .2s both, draw-holy-breathe 2.4s ease-in-out 1s infinite;
+}
+.draw-holy-halo {
+    left: -140px;
+    top: -26px;
+    width: 280px;
+    height: 52px;
+    background: radial-gradient(ellipse at 50% 50%, rgba(255, 252, 235, .85), rgba(255, 236, 170, .38) 42%, rgba(255, 220, 130, 0) 72%);
+    filter: blur(3px);
+    animation: draw-holy-halo-in .7s ease-out .3s both, draw-holy-breathe 2s ease-in-out 1s infinite;
+}
+.draw-holy-motes { left: 0; top: 0; }
+.draw-holy-motes i {
+    position: absolute;
+    top: -12px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #fffbe8;
+    box-shadow: 0 0 6px 2px rgba(255, 236, 170, .9);
+    opacity: 0;
+    animation: draw-holy-mote 2.2s ease-in infinite;
+}
+.draw-holy-brief { animation: draw-holy-out .8s ease-in .7s forwards; }
+@keyframes draw-holy-pour { from { opacity: 0; transform: scaleY(0); } to { opacity: 1; transform: scaleY(1); } }
+@keyframes draw-holy-breathe { 50% { opacity: .78; } }
+@keyframes draw-holy-flicker { 0%, 100% { opacity: 1; } 40% { opacity: .8; } 70% { opacity: .95; } }
+@keyframes draw-holy-shimmer { to { background-position: 40px 0; } }
+@keyframes draw-holy-bloom-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+@keyframes draw-holy-halo-in { from { opacity: 0; transform: scaleX(.3); } to { opacity: 1; transform: none; } }
+@keyframes draw-holy-mote {
+    0% { opacity: 0; transform: translate(0, 0) scale(.6); }
+    20% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--drift), -260px) scale(1); }
+}
+@keyframes draw-holy-out { to { opacity: 0; } }
+.draw-holy-glow .draw-sprite { filter: drop-shadow(0 0 4px #9be7ff) drop-shadow(0 0 12px #3b9bff); }
+.draw-swordfx { position: absolute; width: 0; height: 0; z-index: 4; pointer-events: none; }
+.draw-swordfx-turn { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.draw-swordfx .draw-sprite { filter: drop-shadow(0 0 6px #8fe3ff) drop-shadow(0 0 16px #2f8fff); }
+.draw-swordfx-charged .draw-sprite { filter: brightness(1.6) drop-shadow(0 0 10px #c8f4ff) drop-shadow(0 0 26px #3fa0ff); }
+/* a boss struck by a heavy blow: a pure white silhouette for the hit and its freeze */
+.draw-lane-white .draw-sprite { filter: brightness(0) invert(1) drop-shadow(0 0 6px #fff) !important; }
+.draw-impact { position: absolute; width: 0; height: 0; z-index: 5; pointer-events: none; }
+.draw-impact .draw-sprite { filter: brightness(1.2) drop-shadow(0 0 6px #fff) drop-shadow(0 0 14px #6fd0ff); }
+.draw-converge.draw-converge-blue { filter: brightness(.5) sepia(1) saturate(12) hue-rotate(165deg) brightness(1.9) drop-shadow(0 0 5px #4fc8ff); }
+.draw-slash {
+    position: absolute;
+    width: 3200px;
+    height: 6px;
+    margin: 0;
+    background: #fff;
+    box-shadow: 0 0 16px 6px rgba(200, 240, 255, .9);
+    pointer-events: none;
+    z-index: 30;
+}
+.draw-slash-small { width: 220px; height: 5px; z-index: 5; animation: draw-holy-out .4s ease-in forwards; }
+
 .draw-converge {
     position: absolute;
     line-height: 0;
@@ -619,17 +736,6 @@
 
 /* Added effects from a player's profile (cosmetic). */
 .draw-effect { position: absolute; left: 50%; top: 96px; width: 0; height: 0; pointer-events: none; z-index: 1; }
-.draw-effect-spark {
-    position: absolute;
-    line-height: 0;
-    text-align: left;
-    opacity: 0;
-    filter: sepia(1) saturate(7) hue-rotate(-14deg) brightness(1.3) drop-shadow(0 0 2px rgba(255, 210, 70, .9));
-    animation: draw-effect-twinkle 2.1s ease-in-out infinite;
-}
-@keyframes draw-effect-twinkle {
-    0%, 100% { opacity: 0; transform: translateY(6px) scale(.7); }
-    40% { opacity: 1; }
-    70% { opacity: .8; transform: translateY(-8px) scale(1); }
-}
+/* its filter and twinkle come from DRAW_GAME.cosmetics.effectLooks (drawEffectLook) */
+.draw-effect-spark { position: absolute; line-height: 0; text-align: left; opacity: 0; }
 .draw-dead .draw-effect { display: none; }

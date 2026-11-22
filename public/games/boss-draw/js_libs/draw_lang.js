@@ -29,8 +29,43 @@ const DRAW_LANG = {
         'cosmetic.hero.archaeologist': 'Arqueólogo',
         'cosmetic.hero.battle_mage': 'Mago de Batalha',
         'cosmetic.hero.elven_druid_of_the_raven': 'Druida do Corvo',
+        'cosmetic.hero.adventurer_female': 'Aventureira',
+        'cosmetic.hero.adventurer_naked': 'Aventureiro (Sem Roupa)',
+        'cosmetic.hero.dwarf_berserker': 'Anão Berserker',
+        'cosmetic.hero.elite_knight': 'Cavaleiro de Elite',
+        'cosmetic.hero.elven_assassin': 'Assassino Élfico',
+        'cosmetic.hero.gladiator': 'Gladiador',
+        'cosmetic.hero.monk': 'Monge',
+        'cosmetic.hero.royal_spearman': 'Lanceiro Real',
+        'cosmetic.hero.royal_knight': 'Cavaleiro Real',
+        'cosmetic.hero.royal_knight_alternate': 'Cavaleiro Real (Alternativo)',
+        'cosmetic.hero.royal_knight_alternate_2': 'Cavaleiro Real (Alternativo 2)',
+        'cosmetic.hero.royal_knight_green': 'Cavaleiro Real (Verde)',
+        'cosmetic.hero.royal_knight_poor': 'Cavaleiro Real (Humilde)',
+        'cosmetic.hero.royal_knight_red': 'Cavaleiro Real (Vermelho)',
+        'cosmetic.hero.ravenfolk_adventurer': 'Aventureiro Corvino',
+        'cosmetic.hero.elite_mage': 'Mago de Elite',
+        'cosmetic.hero.elven_archeress': 'Arqueira Élfica',
+        'cosmetic.hero.elven_wizard': 'Feiticeiro Élfico',
+        'cosmetic.hero.hooded_gunner': 'Atirador Encapuzado',
+        'cosmetic.hero.space_soldier': 'Soldado Espacial',
+        'cosmetic.hero.elite_archer': 'Arqueiro de Elite',
+        'cosmetic.hero.elite_archer_alternate': 'Arqueiro de Elite (Alternativo)',
+        'cosmetic.hero.elite_archer_alternate_2': 'Arqueiro de Elite (Alternativo 2)',
+        'cosmetic.hero.elite_archer_green': 'Arqueiro de Elite (Verde)',
+        'cosmetic.hero.elite_archer_purple': 'Arqueiro de Elite (Roxo)',
+        'cosmetic.hero.elite_archer_red': 'Arqueiro de Elite (Vermelho)',
+        'cosmetic.hero.royal_arbalest': 'Besteiro Real',
+        'cosmetic.hero.royal_arbalest_alternate': 'Besteiro Real (Alternativo)',
+        'cosmetic.hero.royal_arbalest_green': 'Besteiro Real (Verde)',
+        'cosmetic.hero.royal_arbalest_red': 'Besteiro Real (Vermelho)',
+        'cosmetic.hero.witch': 'Bruxa',
         'cosmetic.effect.sparkles': 'Brilhos',
+        'cosmetic.effect.sparkles.hint': 'Um brilho dourado envolve o herói, pulsando suavemente.',
         'cosmetic.finale.classic': 'Clássico',
+        'cosmetic.finale.classic.hint': 'O herói brilha em dourado, carrega o golpe com a tela tremendo e dispara um raio de luz que explode no chefão e clareia a tela.',
+        'cosmetic.finale.sword': 'Espada Espectral',
+        'cosmetic.finale.sword.hint': 'Uma luz sagrada envolve o herói e uma espada espectral surge sobre ele, mira o chefão, junta poder e dispara num corte branco que toma a tela.',
         'boss.label': 'Chefão {n}: {name}',
         'boss.waiting': 'Aguardando heróis',
         'boss.appears': 'Chefão {n}: {name} apareceu!',
@@ -40,6 +75,8 @@ const DRAW_LANG = {
         'player.kick': '✕ Remover',
         'player.kick_cancel': 'Cancelar',
         'result.winner': 'Vencedor',
+        'preview.you': 'Você',
+        'preview.replay': '↻ Repetir',
         'result.winners': 'Vencedores',
         'result.nobody': 'Ninguém',
         'result.meta': 'Chefões alcançados: {bosses} · {seconds} s',
@@ -55,6 +92,7 @@ const DRAW_LANG = {
         'entries.open': 'Inscrições abertas!',
         'entries.open_pick': 'Digite {command} melee (corpo a corpo) ou {command} ranged (à distância) — só {command} cai no lado menor',
         'entries.open_phrase': 'Digite "{phrase}" no chat para entrar',
+        'entries.leave': '!sair para sair',
         'entries.closed': 'Inscrições fechadas',
         'entries.closed_wait': 'Aguarde o streamer abrir',
         'entries.only_subs': 'Só inscritos podem entrar',
@@ -139,6 +177,14 @@ const DRAW_LANG = {
         'option.boss_custom': 'Nome personalizado para o chefão',
         'option.boss_custom.hint': 'Cada chefão recebe um número: Nome (1), Nome (2)…',
         'option.boss_name': 'Nome do chefão',
+        'option.scene': 'Cenário',
+        'option.scene.hint': 'Onde acontece a luta. "Aleatório" sorteia um a cada sorteio.',
+        'option.scene.royal': 'Arena real',
+        'option.scene.volcano': 'Vulcão',
+        'option.scene.graveyard': 'Cemitério',
+        'option.scene.dungeon': 'Masmorra',
+        'option.scene.swamp': 'Pântano',
+        'option.scene.random': 'Aleatório',
         'option.boss_name.hint': 'Vazio = o nome do canal.',
         'entries.title': 'Inscrições',
         'entries.counts': '{total} inscritos · {ranged} à distância · {melee} corpo a corpo',
@@ -236,8 +282,43 @@ const DRAW_LANG = {
         'cosmetic.hero.archaeologist': 'Archaeologist',
         'cosmetic.hero.battle_mage': 'Battle Mage',
         'cosmetic.hero.elven_druid_of_the_raven': 'Raven Druid',
+        'cosmetic.hero.adventurer_female': 'Adventuress',
+        'cosmetic.hero.adventurer_naked': 'Adventurer (Naked)',
+        'cosmetic.hero.dwarf_berserker': 'Dwarf Berserker',
+        'cosmetic.hero.elite_knight': 'Elite Knight',
+        'cosmetic.hero.elven_assassin': 'Elven Assassin',
+        'cosmetic.hero.gladiator': 'Gladiator',
+        'cosmetic.hero.monk': 'Monk',
+        'cosmetic.hero.royal_spearman': 'Royal Spearman',
+        'cosmetic.hero.royal_knight': 'Royal Knight',
+        'cosmetic.hero.royal_knight_alternate': 'Royal Knight (Alternate)',
+        'cosmetic.hero.royal_knight_alternate_2': 'Royal Knight (Alternate 2)',
+        'cosmetic.hero.royal_knight_green': 'Royal Knight (Green)',
+        'cosmetic.hero.royal_knight_poor': 'Royal Knight (Poor)',
+        'cosmetic.hero.royal_knight_red': 'Royal Knight (Red)',
+        'cosmetic.hero.ravenfolk_adventurer': 'Ravenfolk Adventurer',
+        'cosmetic.hero.elite_mage': 'Elite Mage',
+        'cosmetic.hero.elven_archeress': 'Elven Archeress',
+        'cosmetic.hero.elven_wizard': 'Elven Wizard',
+        'cosmetic.hero.hooded_gunner': 'Hooded Gunner',
+        'cosmetic.hero.space_soldier': 'Space Soldier',
+        'cosmetic.hero.elite_archer': 'Elite Archer',
+        'cosmetic.hero.elite_archer_alternate': 'Elite Archer (Alternate)',
+        'cosmetic.hero.elite_archer_alternate_2': 'Elite Archer (Alternate 2)',
+        'cosmetic.hero.elite_archer_green': 'Elite Archer (Green)',
+        'cosmetic.hero.elite_archer_purple': 'Elite Archer (Purple)',
+        'cosmetic.hero.elite_archer_red': 'Elite Archer (Red)',
+        'cosmetic.hero.royal_arbalest': 'Royal Arbalest',
+        'cosmetic.hero.royal_arbalest_alternate': 'Royal Arbalest (Alternate)',
+        'cosmetic.hero.royal_arbalest_green': 'Royal Arbalest (Green)',
+        'cosmetic.hero.royal_arbalest_red': 'Royal Arbalest (Red)',
+        'cosmetic.hero.witch': 'Witch',
         'cosmetic.effect.sparkles': 'Sparkles',
+        'cosmetic.effect.sparkles.hint': 'A golden sparkle wraps the hero, gently pulsing.',
         'cosmetic.finale.classic': 'Classic',
+        'cosmetic.finale.classic.hint': 'The hero glows gold, charges the blow as the screen shakes, and fires a light bolt that explodes on the boss and floods the screen white.',
+        'cosmetic.finale.sword': 'Spectral Sword',
+        'cosmetic.finale.sword.hint': 'A holy light surrounds the hero and a spectral sword rises over them, aims at the boss, gathers power and darts in a white slash that takes the screen.',
         'boss.label': 'Boss {n}: {name}',
         'boss.waiting': 'Waiting for heroes',
         'boss.appears': 'Boss {n}: {name} appears!',
@@ -247,6 +328,8 @@ const DRAW_LANG = {
         'player.kick': '✕ Remove',
         'player.kick_cancel': 'Cancel',
         'result.winner': 'Winner',
+        'preview.you': 'You',
+        'preview.replay': '↻ Replay',
         'result.winners': 'Winners',
         'result.nobody': 'Nobody',
         'result.meta': 'Bosses reached: {bosses} · {seconds} s',
@@ -262,6 +345,7 @@ const DRAW_LANG = {
         'entries.open': 'Entries open!',
         'entries.open_pick': 'Type {command} melee or {command} ranged (plain {command} goes to the smaller side)',
         'entries.open_phrase': 'Type "{phrase}" in chat to join',
+        'entries.leave': '!leave to leave',
         'entries.closed': 'Entries closed',
         'entries.closed_wait': 'Waiting for the streamer to open them',
         'entries.only_subs': 'Subscribers only',
@@ -346,6 +430,14 @@ const DRAW_LANG = {
         'option.boss_custom': 'Custom boss name',
         'option.boss_custom.hint': 'Each boss gets a number: Name (1), Name (2)…',
         'option.boss_name': 'Boss name',
+        'option.scene': 'Scene',
+        'option.scene.hint': 'Where the fight happens. "Random" picks one for each draw.',
+        'option.scene.royal': 'Royal arena',
+        'option.scene.volcano': 'Volcano',
+        'option.scene.graveyard': 'Graveyard',
+        'option.scene.dungeon': 'Dungeon',
+        'option.scene.swamp': 'Swamp',
+        'option.scene.random': 'Random',
         'option.boss_name.hint': 'Empty = the channel name.',
         'entries.title': 'Entries',
         'entries.counts': '{total} entrants · {ranged} ranged · {melee} melee',
@@ -564,7 +656,24 @@ async function drawFetchLanguages() {
 }
 
 /**
- * A text by key, with {placeholders} filled in.
+ * A number written the way the current language writes it (1,234 in
+ * English, 1.234 in Portuguese).
+ *
+ * @param {number} n
+ * @returns {string}
+ */
+function drawNumber(n) {
+    try {
+        return n.toLocaleString(drawTexts.lang);
+    } catch (e) {
+        // a language tag the browser doesn't know (published overrides)
+        return n.toLocaleString('en');
+    }
+}
+
+/**
+ * A text by key, with {placeholders} filled in (numbers written in the
+ * current language).
  *
  * @param {string} key
  * @param {Object<string, *>} [vars]
@@ -573,7 +682,7 @@ async function drawFetchLanguages() {
 function drawT(key, vars = {}) {
     const local = DRAW_LANG[drawTexts.lang] || {};
     const text = drawTexts.overrides[key] ?? local[key] ?? DRAW_LANG.en[key] ?? key;
-    return text.replace(/\{(\w+)\}/g, (m, name) => (name in vars ? String(vars[name]) : m));
+    return text.replace(/\{(\w+)\}/g, (m, name) => (!(name in vars) ? m : typeof vars[name] === 'number' ? drawNumber(vars[name]) : String(vars[name])));
 }
 
 /**
@@ -594,5 +703,5 @@ function drawTranslatePage(root = document) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { DRAW_LANG, drawT, drawSetLanguage, drawCleanTexts, drawPickLanguage };
+    module.exports = { DRAW_LANG, drawT, drawNumber, drawSetLanguage, drawCleanTexts, drawPickLanguage };
 }

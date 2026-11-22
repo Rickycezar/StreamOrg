@@ -148,12 +148,30 @@ final class ProfileController
         $userId = (int) Auth::id();
 
         self::tab('/profile/security', 'profile/security', [
+            'twitchSignin' => [
+                'connected' => TwitchUser::connection($userId) !== null,
+                'on'        => (Auth::user()['twitch_signin'] ?? null) === true,
+            ],
             'vaultLocked' => !Vault::isUnlocked($userId),
             'sessions'    => UserSessions::active($userId),
             'recent'      => UserSessions::recent($userId),
             'currentId'   => UserSessions::currentId($userId),
             'idleMinutes' => UserSessions::idleMinutes(),
         ]);
+    }
+
+    /** POST /profile/twitch-signin — allows or stops signing in with the connected Twitch account. */
+    public static function twitchSignin(): void
+    {
+        Auth::requireLogin();
+        Csrf::verify();
+
+        $on = ($_POST['twitch_signin'] ?? '') === 'on';
+        Database::connection()->prepare('UPDATE users SET twitch_signin = ?, updated_at = now() WHERE id = ?')
+            ->execute([$on ? 'true' : 'false', Auth::id()]);
+
+        flash('success', __($on ? 'ui.message.twitch_signin_on' : 'ui.message.twitch_signin_off'));
+        redirect('/profile/security#twitch-signin');
     }
 
     /**
@@ -348,6 +366,10 @@ final class ProfileController
         $before  = Auth::user();
         $changed = mb_strtolower($email) !== mb_strtolower((string) $before['email']);
 
+        if ($changed) {
+            self::confirmPassword('password', (string) ($_POST['current_password'] ?? ''), '/profile');
+        }
+
         $stmt = $pdo->prepare(
             'UPDATE users
                 SET display_name = :name, email = :email, locale = :locale,
@@ -541,6 +563,11 @@ final class ProfileController
         $result = TwitchUser::complete((int) Auth::id(), $code, $state);
 
         if ($result === null) {
+            if (TwitchUser::lastError() === 'taken') {
+                flash('error', __('ui.message.twitch_taken'));
+                redirect('/profile');
+            }
+
             ErrorLog::note('Twitch connect: ' . TwitchUser::lastError());
             flash('error', __('ui.message.twitch_connect_failed'));
             redirect('/profile');

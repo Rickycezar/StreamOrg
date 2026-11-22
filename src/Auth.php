@@ -107,6 +107,67 @@ final class Auth
         return true;
     }
 
+    /**
+     * Signs in the creator who connected this Twitch account, when they
+     * turned Twitch sign-in on (users.twitch_signin) and the account is
+     * active. A private vault stays locked: its password is asked before
+     * any code is read.
+     *
+     * @return ?int the creator signed in, or null
+     */
+    public static function attemptTwitch(string $twitchUserId): ?int
+    {
+        $stmt = Database::connection()->prepare(
+            'SELECT u.id FROM twitch_connections tc JOIN users u ON u.id = tc.user_id
+              WHERE tc.twitch_user_id = ? AND u.is_active AND u.signup_status IS NULL AND u.twitch_signin IS TRUE'
+        );
+        $stmt->execute([$twitchUserId]);
+        $userId = $stmt->fetchColumn();
+
+        if ($userId === false) {
+            return null;
+        }
+
+        Database::connection()->prepare('UPDATE users SET last_login_at = now() WHERE id = ?')->execute([$userId]);
+
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
+        $_SESSION[self::SESSION_KEY] = (int) $userId;
+        self::$user = null;
+
+        Csrf::rotate();
+        UserSessions::begin((int) $userId);
+        Vault::forget();
+
+        return (int) $userId;
+    }
+
+    /**
+     * The creator who connected this Twitch account (active, signed up),
+     * whatever their Twitch sign-in choice: null (not decided), true or
+     * false. Null when there is none.
+     *
+     * @return ?array{id: int, username: string, twitch_signin: ?bool}
+     */
+    public static function creatorForTwitch(string $twitchUserId): ?array
+    {
+        $stmt = Database::connection()->prepare(
+            'SELECT u.id, u.username, u.twitch_signin FROM twitch_connections tc JOIN users u ON u.id = tc.user_id
+              WHERE tc.twitch_user_id = ? AND u.is_active AND u.signup_status IS NULL'
+        );
+        $stmt->execute([$twitchUserId]);
+        $row = $stmt->fetch();
+
+        return $row === false ? null : ['id' => (int) $row['id'], 'username' => (string) $row['username'], 'twitch_signin' => $row['twitch_signin'] === null ? null : (bool) $row['twitch_signin']];
+    }
+
+    /** Spends the time of a password check, so a missing account answers as slowly as a wrong password. */
+    public static function wasteCheck(#[\SensitiveParameter] string $password): void
+    {
+        password_verify($password, defined('PASSWORD_ARGON2ID') ? self::DUMMY_ARGON2ID : self::DUMMY_BCRYPT);
+    }
+
     public static function logout(): void
     {
         UserSessions::endCurrent('logout');

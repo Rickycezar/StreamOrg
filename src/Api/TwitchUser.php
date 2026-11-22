@@ -148,6 +148,14 @@ final class TwitchUser
             return null;
         }
 
+        $taken = Database::connection()->prepare('SELECT 1 FROM twitch_connections WHERE twitch_user_id = ? AND user_id <> ?');
+        $taken->execute([(string) $who['user_id'], $userId]);
+
+        if ($taken->fetchColumn() !== false) {
+            self::$lastError = 'taken';
+            return null;
+        }
+
         Database::connection()->prepare(
             'INSERT INTO twitch_connections
                  (user_id, twitch_user_id, twitch_login, access_token, refresh_token, expires_at, scopes)

@@ -108,23 +108,7 @@ $keyLine = static fn (array $item): string => implode(' · ', array_filter([
                 </div>
             </div>
             <div class="transfer-pick">
-                <div class="transfer-pick-head">
-                    <span><?= e(__('ui.transfer.keys')) ?> <small class="muted" data-transfer-count data-template="<?= e(__('ui.transfer.selected')) ?>"></small></span>
-                    <input type="search" placeholder="<?= e(__('ui.label.search_games')) ?>" data-transfer-filter>
-                </div>
-                <ul class="transfer-pick-list">
-                    <?php foreach ($sendable as $key): ?>
-                        <li data-title="<?= e(mb_strtolower((string) $key['title'])) ?>">
-                            <label>
-                                <input type="checkbox" name="key_ids[]" value="<?= (int) $key['id'] ?>" <?= in_array((int) $key['id'], $picked, true) ? 'checked' : '' ?>>
-                                <span><strong><?= game_name($key['title']) ?></strong>
-                                    <small class="muted"><?= e($keyLine($key)) ?><?= $key['status'] === 'for_giveaway' ? ' · ' . e(code_label('key_status', 'for_giveaway')) : '' ?></small>
-                                    <?php if (!$key['code_seen']): ?><span class="badge ok"><?= e(__('ui.transfer.sealed')) ?></span><?php endif; ?>
-                                </span>
-                            </label>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
+                <?= View::partial('partials/key_pick', ['rows' => $sendable, 'name' => 'key_ids[]', 'picked' => $picked]) ?>
             </div>
         </form>
     <?php endif; ?>

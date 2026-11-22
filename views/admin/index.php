@@ -7,7 +7,7 @@
  *
  * @var array $attention @var array $activity @var list<array> $accounts @var list<array> $latest @var array<string,Provider> $providers
  */
-$mb = static fn (int $bytes): string => number_format($bytes / 1048576, 1);
+$mb = static fn (int $bytes): string => local_number($bytes / 1048576, 1);
 $botLabel = __('ui.admin_overview.bot_' . (in_array($attention['bot'], ['none', 'off', 'offline', 'connected'], true) ? $attention['bot'] : 'other'));
 $tile = static function (string $href, int|string $value, string $label, string $level = '') {
     return '<a class="tile' . ($level !== '' ? ' tile-' . $level : '') . (is_string($value) && !preg_match('/^[\d.\/]+$/', $value) ? ' tile-text' : '') . '" href="' . e(url($href)) . '"><span class="tile-value">' . e((string) $value) . '</span><span class="tile-label">' . e($label) . '</span></a>';

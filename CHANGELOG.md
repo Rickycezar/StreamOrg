@@ -5,6 +5,107 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.13.0 — 2026-11-22
+
+This release has database migrations (064: key bundles; 065: viewer
+accounts and Twitch sign-in; 066: game profiles; 067: owning game looks;
+068: game looks as keys; 069: scenes and backgrounds; 070: the bot's
+!profile). Release the chat bot 0.6.0 after it.
+
+### Added
+- Key bundles (Sponsorships → Bundles): group keys already in the vault
+  (a game and its DLCs, the games of a pack, any platforms) to hand them
+  out as one item. A bundle is one prize in a giveaway or one gift (its
+  winner gets every code, each with its copy and redeem buttons, also
+  from a private vault), travels whole in a transfer and arrives as the
+  same bundle, and a status set on one of its keys is set on all. Prize
+  lists show it as "Game + N"; the vault marks its keys.
+- Viewer area: a profile (/me) with a name of their own, an e-mail
+  confirmed through a link (a few confirmation e-mails an hour per viewer
+  and per network; an address someone only typed does not block its
+  owner, who takes it by confirming it) and, once it is confirmed, a
+  username and password to sign in without Twitch ("Sign in with a
+  password" on the viewer login; the first sign-in is always with
+  Twitch). Deleting the viewer profile moved there. A creator's viewer
+  side points to their creator profile.
+- Game profile (/me/game): how the viewer looks in the battle draw. A
+  stage shows their melee and ranged heroes, each in its own square of
+  their scene, and tabs pick the heroes, each side's victory finale, the
+  effect and the scene, every option animated; changes show at once and
+  are kept with "Save" (or go back to the default).
+- Owning game looks: only the game's free looks are everybody's (the 7
+  original heroes, the "Classic" finale and the battle scenes); the other
+  heroes, effects (Sparkles) and finales (Spectral Sword) are only seen
+  and used by viewers who were given them. Each look's "free" follows the
+  game unless an administrator decides otherwise. Administration → Game
+  looks sets that and how to get each look (Portuguese and English),
+  gives looks to a viewer or takes them back, and creates redeemable
+  codes (several looks per code, uses per code, optional end date; shown
+  once). Viewers redeem codes on their game profile.
+- Game looks as keys: Administration → Game looks can deliver single-use
+  codes as keys into an account's vault (e.g. the streamorg account), each
+  for one look, with its own catalog entry and card art drawn from the
+  game's sprites. They are transferred, gifted, given away and bundled
+  like any key; "Use" redeems one for the creator's own viewer side. In a
+  vault their code is never shown: they only go on through StreamOrg
+  (gift, giveaway, transfer, bundle, "Use"); a winner gets the code. Once
+  redeemed, by anyone, the key stays only as a record ("Redeemed"); who
+  redeemed it, and the whole path of the code, is in an administrators'
+  history per code. A code's end date also ends its key.
+- Redeeming a code always goes through a check page first: whether it is
+  valid (or already redeemed, expired, disabled) and what it gives, with
+  art, descriptions and finale previews, before "Confirm and redeem".
+  Anyone can check a code; redeeming needs a viewer profile made with
+  Twitch. "Activate on StreamOrg" on prize pages opens it.
+- A victory finale per side (melee and ranged); a finale tied to some
+  heroes is only offered with them. Finales can be previewed with the
+  game's own scene (in the dungeon).
+- Scenes are looks too: the battle's scenes (royal arena, volcano,
+  graveyard, dungeon, swamp) are free; new ones are given, bought or
+  unlocked.
+- Public page (/player?u=login, off until the viewer turns it on), a
+  player card: their name, highlights, each hero in its own square of
+  their scene (with their effect, and the finale of that side to
+  preview), and the characters they own with how each is had. Viewers set
+  it up in their area's "Public page" tab: on or off with a link to copy,
+  and a background image of their own, dragged and zoomed into place
+  before saving and shown faded behind the page. Administrators can take
+  a background down.
+- Games can read players' looks from /games/<name>/profiles?logins=…
+  (every login answered, defaults included, cached for a minute).
+- Creators can sign in with the Twitch account connected to their
+  profile, once they turned it on: the first time they try, a plain screen
+  asks for their username and password this once, and Twitch sign-in is
+  on from then (Profile → Security turns it on or off; turned off, Twitch
+  only points to the password). A private vault still asks for the
+  password before showing any code. A Twitch account can be connected to
+  one creator only.
+
+### Changed
+- My prizes: prizes and prizes still waiting to be claimed as cards of
+  the same size with the games' art (a bundle shows a slice of each
+  game's art), a search, "claimed / pending" and a chip per channel
+  (the channels won from most, the rest in a searchable list). A claimed
+  card opens its codes in a window, each as a ticket with the game's art,
+  hidden but for its first and last characters until the eye is clicked,
+  with copy and the store's activate button.
+- Choosing keys for giveaway prizes, transfers and bundles uses one
+  picker: search that ignores accents and case (game, platform, source,
+  bundle name), filters by status, platform, source, type and content,
+  keys grouped by game with its picture and "all", how many are chosen,
+  "only chosen" and "clear".
+- Keys close to their "redeem by" date say so ("Expires in 3 days",
+  "Expired") in the vault and on winners' prize cards.
+- Changing a creator's e-mail asks for the current password.
+- In English, dates are written month first (11/21/2026) and numbers with
+  English separators (1,234.5); Portuguese keeps 21/11/2026 and 1.234,5.
+- Battle draw 1.6.1: 31 new heroes (not free: given, redeemed or
+  bought), players join already wearing their StreamOrg look (the
+  Adventurer when they have none), a "scene" option picks where the
+  battle happens (royal arena, volcano, graveyard, dungeon, swamp or
+  random), sending the options again after a draw keeps the players, and
+  numbers follow the game's language.
+
 ## 0.12.4 — 2026-11-18
 
 This release has a database migration (063: counters that count days).

@@ -73,6 +73,7 @@ $asset = static fn (string $path): string => url($path) . '?v=' . (@filemtime(di
                     '/keys'         => __('ui.nav.vault'),
                     '/keys/given'   => __('ui.nav.given_keys'),
                     '/keys/transfers' => __('ui.nav.key_transfers'),
+                    '/keys/bundles' => __('ui.nav.key_bundles'),
                     '/giveaways'    => __('ui.nav.giveaways'),
                     '/negotiations' => __('ui.nav.negotiations'),
                 ],
@@ -108,6 +109,7 @@ $asset = static fn (string $path): string => url($path) . '?v=' . (@filemtime(di
                     __('ui.nav.admin_community') => [
                         '/admin/notifications' => __('ui.nav.notifications'),
                         '/admin/winners'       => __('ui.nav.winners'),
+                        '/admin/cosmetics'     => __('ui.cosmetics.title'),
                         '/admin/testimonials'  => __('ui.nav.testimonials'),
                     ],
                     __('ui.nav.stream_tools') => [

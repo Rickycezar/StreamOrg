@@ -23,11 +23,12 @@ final class AuthController
 
         $username = trim((string) ($_POST['username'] ?? ''));
         $password = (string) ($_POST['password'] ?? '');
+        $back     = isset($_SESSION['twitch_first']) ? '/login/twitch' : '/login';
 
         if ($username === '' || $password === '') {
             flash('error', __('ui.message.login_required_fields'));
             $_SESSION['login_username'] = $username;
-            redirect('/login');
+            redirect($back);
         }
 
         $subject = AuthThrottle::loginSubject($username);
@@ -36,7 +37,7 @@ final class AuthController
         if ($wait > 0) {
             flash('error', AuthThrottle::message($wait));
             $_SESSION['login_username'] = $username;
-            redirect('/login');
+            redirect($back);
         }
 
         $ok = Auth::attempt($username, $password);
@@ -45,11 +46,38 @@ final class AuthController
         if (!$ok) {
             flash('error', Signups::waitingMessage($username, $password) ?? __('ui.message.login_failed'));
             $_SESSION['login_username'] = $username;
-            redirect('/login');
+            redirect($back);
         }
 
         unset($_SESSION['login_username']);
+
+        $first = $_SESSION['twitch_first'] ?? null;
+        unset($_SESSION['twitch_first']);
+
+        if (is_array($first) && (int) $first['user'] === (int) Auth::id() && empty($first['off'])) {
+            Database::connection()->prepare('UPDATE users SET twitch_signin = true, updated_at = now() WHERE id = ?')->execute([Auth::id()]);
+            flash('success', __('ui.twitch_first.enabled'));
+        }
         redirect('/dashboard');
+    }
+
+    /**
+     * GET /login/twitch — a creator signed in with Twitch before turning
+     * Twitch sign-in on: this once, their username and password; it turns
+     * on right after (unless they had turned it off on purpose).
+     */
+    public static function twitchFirst(): void
+    {
+        $first = $_SESSION['twitch_first'] ?? null;
+
+        if (!is_array($first)) {
+            redirect('/login');
+        }
+
+        View::authPage('auth/twitch_first', [
+            'username' => (string) $first['username'],
+            'off'      => !empty($first['off']),
+        ], __('ui.twitch_first.title'));
     }
 
     public static function logout(): void

@@ -3,7 +3,7 @@
  * One giveaway: its rules, prizes, winners and chat entries (while
  * entering by chat is offered, see Giveaways::chatEntries).
  *
- * @var array $giveaway @var array $prizes @var array $available @var array $winners
+ * @var array $giveaway @var array $prizes @var array $available @var list<array> $pickRows @var array $winners
  * @var array $entries @var array $content @var bool $vaultLocked @var bool $twitchReady @var bool $needsCopies
  * @var array{waiting:int, locked:int} $waitingWinners @var bool $nudge @var bool $takeBackWarn
  * @var ?string $joinCommand what viewers type to enter, null while the join command is hidden @var bool $canPost whether the bot can post it in chat
@@ -184,21 +184,7 @@ $orderable = $open && count($prizes) > 1;
         <?= Csrf::field() ?>
         <input type="hidden" name="id" value="<?= $id ?>">
         <p class="muted small"><?= e(__('ui.message.giveaway_prizes_explain')) ?></p>
-        <div class="prize-pick">
-            <?php $group = null;
-            foreach ($available as $key):
-                if ($group !== $key['status']): $group = $key['status']; ?>
-                    <p class="prize-group"><?= e(__($group === 'for_giveaway' ? 'ui.label.prize_group_marked' : 'ui.label.prize_group_available')) ?></p>
-                <?php endif; ?>
-                <label class="inline prize-option<?= $key['status'] === 'for_giveaway' ? ' is-marked' : '' ?>">
-                    <input type="checkbox" name="keys[]" value="<?= (int) $key['id'] ?>">
-                    <span>
-                        <?= e($key['title']) ?>
-                        <small class="muted"><?= e(code_label('game_platform', $key['platform_code'])) ?><?= $key['expires_at'] ? ' · ' . e(sprintf(__('ui.label.redeem_by_date'), fmt_date($key['expires_at']))) : '' ?></small>
-                    </span>
-                </label>
-            <?php endforeach; ?>
-        </div>
+        <?= View::partial('partials/key_pick', ['rows' => $pickRows, 'name' => 'keys[]']) ?>
         <div class="card-actions">
             <button type="submit" class="btn primary"><?= e(__('ui.action.add_prizes')) ?></button>
             <button type="button" class="btn row-cancel"><?= e(__('ui.action.cancel')) ?></button>

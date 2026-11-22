@@ -1,9 +1,14 @@
 /**
  * SpriteAnimator
  *
- * A lightweight JavaScript library for managing spritesheet animations,
- * featuring frame control, perfect square scaling without anti-aliasing,
- * method chaining, hardware-synced playback, and per-call event hooks.
+ * Plays spritesheet animations in a DOM element: frame control, perfect
+ * square scaling without anti-aliasing, method chaining, a queue of
+ * animations and per-call event hooks.
+ *
+ * Every animator is driven by one shared EngineClock (engine/clock.js,
+ * loaded first) instead of a loop of its own, so a crowd of sprites costs
+ * one requestAnimationFrame callback per frame and no allocation. Part of
+ * the sprite engine (see ENGINE.md).
  *
  * @author Henrique Cezar
  * @date July 20, 2026
@@ -16,23 +21,24 @@ class SpriteAnimator {
      * @param {object} defaultSize - Default size of each frame { w: width, h: height }.
      * @param {Array} frames - Array containing frame positions { x, y, w? (optional), h? (optional) }.
      * @param {number} scale - Integer number for scale multiplier. 1 (100%), 2 (400%), 3 (900%). Default is 1.
+     * @param {object} [options]
+     * @param {EngineClock} [options.clock] - Clock driving it (default: the shared ENGINE_CLOCK).
      */
-    constructor(container, imageUrl, defaultSize, frames, scale = 1) {
+    constructor(container, imageUrl, defaultSize, frames, scale = 1, options = {}) {
         this.scaleMultiplier = parseInt(scale, 10) || 1;
         this.container = typeof container === 'string' ? document.querySelector(container) : container;
         this.defaultSize = defaultSize;
         this.frames = frames;
         this.animations = {};
-        this.currentAnimationId = 0;
+        this.clock = options.clock || ENGINE_CLOCK;
 
         this.queue = [];
-        this.isProcessingQueue = false;
-
         this.playbackRate = 1.0;
-        this.isPaused = false;
-
-        this._currentResolve = null;
-        this._rafId = null;
+        /** The animation playing: { name, anim, step, elapsed, onFrame, onSequenceEnd }, or null. */
+        this.current = null;
+        /** Called on every frame an animation shows, whatever the call: (frameIndex, animationName, step). */
+        this.onFrameChange = null;
+        this._ticking = false;
 
         this.spriteElement = document.createElement('div');
         this.spriteElement.style.backgroundImage = `url('${imageUrl}')`;
@@ -45,11 +51,6 @@ class SpriteAnimator {
 
         this.setFrame(0);
         this.container.appendChild(this.spriteElement);
-
-        this._handleVisibilityChange = () => {
-            this.isPaused = document.hidden;
-        };
-        document.addEventListener('visibilitychange', this._handleVisibilityChange);
     }
 
     /**
@@ -92,6 +93,9 @@ class SpriteAnimator {
 
     /**
      * Adds an animation to the playback queue. Returns the instance to allow method chaining.
+     * It starts at once when nothing plays; after a non-looping animation it
+     * starts when that one ends; after a looping one, at the end of its
+     * current round.
      * @param {string} name - Animation name.
      * @param {object} [options] - Optional configuration for this specific animation call.
      * @param {Function} [options.onFrame] - Triggered on every frame change. Passes (frameIndex, animationName).
@@ -105,129 +109,137 @@ class SpriteAnimator {
             onSequenceEnd: options.onSequenceEnd || null
         });
 
-        if (!this.isProcessingQueue) {
-            this._processQueue();
+        if (!this.current) {
+            this._next();
         }
         return this;
     }
 
     /**
-     * Internal method that processes the animation queue asynchronously.
-     * @returns {Promise<void>}
-     */
-    async _processQueue() {
-        this.isProcessingQueue = true;
-
-        while (this.queue.length > 0) {
-            const queueItem = this.queue.shift();
-            const anim = this.animations[queueItem.name];
-
-            if (!anim) {
-                continue;
-            }
-
-            const finishedNaturally = await this.play(anim.sequence, anim.loop, queueItem.name, queueItem.onFrame);
-
-            if (finishedNaturally && queueItem.onSequenceEnd) {
-                queueItem.onSequenceEnd(queueItem.name);
-            }
-        }
-
-        this.isProcessingQueue = false;
-    }
-
-    /**
-     * Main frame loop function tied to requestAnimationFrame.
-     * @param {Array} sequence - Array of objects { frameIndex, duration }.
-     * @param {boolean} loop - If true, repeats the animation infinitely.
-     * @param {string} animationName - The name of the animation playing.
-     * @param {Function|null} onFrame - Specific callback for this queue item.
-     * @returns {Promise<boolean>} Returns true if the animation finished naturally, and false if it was interrupted.
-     */
-    async play(sequence, loop = false, animationName = '', onFrame = null) {
-        const animationId = ++this.currentAnimationId;
-
-        do {
-            for (const step of sequence) {
-                if (this.currentAnimationId !== animationId) {
-                    return false;
-                }
-
-                this.setFrame(step.frameIndex);
-
-                if (onFrame) {
-                    onFrame(step.frameIndex, animationName);
-                }
-
-                await this._sleep(step.duration);
-            }
-        } while (loop && this.currentAnimationId === animationId && this.queue.length === 0);
-
-        return true;
-    }
-
-    /**
-     * Instantly stops the current animation, clears the queue, and breaks the current frame loop.
+     * Instantly stops the current animation and clears the queue; the frame on screen stays.
      * @returns {SpriteAnimator} The current instance to allow chaining.
      */
     stop() {
         this.queue = [];
-        this.currentAnimationId++;
-        this._cancelCurrentFrame();
+        this.current = null;
+        this._setTicking(false);
         return this;
     }
 
     /**
-     * Completely removes the sprite from the DOM and clears event listeners to prevent memory leaks.
+     * Completely removes the sprite from the DOM and stops it.
      */
     destroy() {
         this.stop();
-        document.removeEventListener('visibilitychange', this._handleVisibilityChange);
         if (this.spriteElement && this.spriteElement.parentNode) {
             this.spriteElement.parentNode.removeChild(this.spriteElement);
         }
     }
 
     /**
-     * Asynchronous hardware-synced pause helper function utilizing requestAnimationFrame and playbackRate.
-     * @param {number} ms - Target duration in milliseconds.
-     * @returns {Promise<void>}
+     * Advances the animation by the clock's elapsed time (called by the clock).
+     * @param {number} ms - Time since the last update.
      */
-    _sleep(ms) {
-        return new Promise(resolve => {
-            this._currentResolve = resolve;
-
-            let accumulatedTime = 0;
-            let lastTimestamp = performance.now();
-
-            const tick = (currentTimestamp) => {
-                const deltaTime = currentTimestamp - lastTimestamp;
-                lastTimestamp = currentTimestamp;
-
-                if (!this.isPaused) {
-                    accumulatedTime += deltaTime * this.playbackRate;
+    update(ms) {
+        const current = this.current;
+        if (!current) {
+            return;
+        }
+        current.elapsed += ms * this.playbackRate;
+        if (current.anim.loop && this.queue.length === 0) {
+            // a long jump (back from a hidden tab) skips whole rounds of a loop at once
+            const round = this._roundLength(current.anim);
+            const left = round - this._doneInRound(current);
+            if (current.elapsed > left + round) {
+                current.elapsed = left + (current.elapsed - left) % round;
+            }
+        }
+        while (this.current === current) {
+            const duration = Math.max(1, current.anim.sequence[current.step].duration);
+            if (current.elapsed < duration) {
+                return;
+            }
+            current.elapsed -= duration;
+            if (current.step + 1 < current.anim.sequence.length) {
+                current.step++;
+                this._show(current);
+            }
+            else if (current.anim.loop && this.queue.length === 0) {
+                current.step = 0;
+                this._show(current);
+            }
+            else {
+                // finished naturally (a loop ends its round when something is queued)
+                this.current = null;
+                if (current.onSequenceEnd) {
+                    current.onSequenceEnd(current.name);
                 }
-
-                if (accumulatedTime >= ms) {
-                    this._currentResolve = null;
-                    resolve();
-                } else {
-                    this._rafId = requestAnimationFrame(tick);
+                if (!this.current) {
+                    this._next();
                 }
-            };
-
-            this._rafId = requestAnimationFrame(tick);
-        });
-    }
-
-    /**
-     * Cancels the currently running animation frame loop, allowing instant visual interruptions.
-     */
-    _cancelCurrentFrame() {
-        if (this._currentResolve) {
-            cancelAnimationFrame(this._rafId);
-            this._currentResolve();
-            this._currentResolve = null;
+                return;
+            }
         }
     }
+
+    /** Length of one round of an animation, in ms (cached). */
+    _roundLength(anim) {
+        if (anim.round === undefined) {
+            anim.round = anim.sequence.reduce((sum, step) => sum + Math.max(1, step.duration), 0);
+        }
+        return anim.round;
+    }
+
+    /** Time already played of the current round, up to the current frame. */
+    _doneInRound(current) {
+        let done = 0;
+        for (let i = 0; i < current.step; i++) {
+            done += Math.max(1, current.anim.sequence[i].duration);
+        }
+        return done;
+    }
+
+    /** Starts the next queued animation (skipping unknown names), or goes idle. */
+    _next() {
+        while (this.queue.length > 0) {
+            const item = this.queue.shift();
+            const anim = this.animations[item.name];
+            if (!anim || !anim.sequence.length) {
+                continue;
+            }
+            this.current = { name: item.name, anim, step: 0, elapsed: 0, onFrame: item.onFrame, onSequenceEnd: item.onSequenceEnd };
+            this._show(this.current);
+            this._setTicking(true);
+            return;
+        }
+        this.current = null;
+        this._setTicking(false);
+    }
+
+    /** Shows the current step's frame and tells onFrame. */
+    _show(current) {
+        const frameIndex = current.anim.sequence[current.step].frameIndex;
+        this.setFrame(frameIndex);
+        if (this.onFrameChange) {
+            this.onFrameChange(frameIndex, current.name, current.step);
+        }
+        if (current.onFrame) {
+            current.onFrame(frameIndex, current.name);
+        }
+    }
+
+    /** Subscribes to the clock while something plays, and leaves it when idle. */
+    _setTicking(on) {
+        if (on && !this._ticking) {
+            this.clock.add(this);
+        }
+        else if (!on && this._ticking) {
+            this.clock.remove(this);
+        }
+        this._ticking = on;
+    }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { SpriteAnimator };
 }

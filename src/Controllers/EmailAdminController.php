@@ -271,7 +271,7 @@ final class EmailAdminController
             'hours'     => $code === 'welcome' ? AccountEmails::WELCOME_HOURS : AccountEmails::VERIFY_HOURS,
             'minutes'   => AccountEmails::RESET_MINUTES,
             'new_email' => AccountEmails::masked((string) $user['email']),
-            'time'      => (new DateTimeImmutable('now', new DateTimeZone((string) ($user['timezone'] ?: 'UTC'))))->format('d/m/Y H:i T'),
+            'time'      => (new DateTimeImmutable('now', new DateTimeZone((string) ($user['timezone'] ?: 'UTC'))))->format(local_date_format('d/m/Y H:i T', $locale)),
             'title'     => Lang::t('ui.email_admin.sample_title', $locale),
             'text'      => Lang::t('ui.email_admin.sample_text', $locale),
         ];

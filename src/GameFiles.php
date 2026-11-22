@@ -11,7 +11,8 @@ declare(strict_types=1);
  *
  * Also the only dynamic addresses inside a game's folder: its text
  * changes from Administration → Game texts, texts/overrides/<locale>.json
- * and texts/overrides/index.json (the languages it can show).
+ * and texts/overrides/index.json (the languages it can show), and the
+ * players' looks, profiles?logins=… (GameProfiles).
  */
 final class GameFiles
 {
@@ -42,6 +43,23 @@ final class GameFiles
      */
     public static function handle(string $path): bool
     {
+        if (preg_match('#^/games/([a-z0-9-]{2,40})/profiles$#', $path, $m) && GameProfiles::catalog($m[1]) !== null) {
+            self::headers();
+            header('Content-Type: application/json; charset=utf-8');
+            $answer = GameProfiles::answer($m[1], is_string($_GET['logins'] ?? null) ? $_GET['logins'] : '');
+
+            if ($answer === null) {
+                http_response_code(400);
+                header('Cache-Control: no-store');
+                echo '{}';
+                return true;
+            }
+
+            header('Cache-Control: public, max-age=60');
+            echo json_encode(['profiles' => $answer]);
+            return true;
+        }
+
         if (!preg_match('#^/games/([a-z0-9-]{2,40})/texts/overrides/([A-Za-z0-9-]{2,12})\.json$#', $path, $m) || Games::manifest($m[1]) === null) {
             return false;
         }

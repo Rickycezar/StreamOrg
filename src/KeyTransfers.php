@@ -19,6 +19,9 @@ declare(strict_types=1);
  * sender can no longer read it here. Declining, cancelling or expiry
  * deletes the sealed copies and frees the sender's keys.
  *
+ * A bundled key goes with its whole bundle, and the receiver gets the
+ * same bundle (same name) once they accept.
+ *
  * Who has seen a code is kept per lineage in key_reveals (append-only):
  * whoever entered it, every explicit reveal, and the viewer who claimed
  * it as a prize. People are always shown by handle: their Twitch channel,
@@ -146,8 +149,9 @@ final class KeyTransfers
                JOIN game_platforms gp ON gp.id = k.game_platform_id
                JOIN key_platforms kp ON kp.id = k.key_platform_id
               WHERE k.user_id = ? AND k.status IN ('available', 'for_giveaway') AND NOT k.is_placeholder
+                AND NOT " . Cosmetics::redeemedSql('k') . "
                 AND k.transfer_item_id IS NULL
-                AND NOT EXISTS (SELECT 1 FROM giveaway_prizes p WHERE p.game_key_id = k.id)
+                AND NOT " . Giveaways::inPrizeSql('k') . "
            ORDER BY g.title, gp.code, k.id"
         );
         $stmt->execute([$userId]);
@@ -171,6 +175,9 @@ final class KeyTransfers
         if ($keyIds === []) {
             throw new UserError(__('ui.message.transfer_no_keys'));
         }
+
+        $keyIds = self::withBundles($fromUserId, $keyIds);
+
         if (count($keyIds) > self::MAX_KEYS) {
             throw new UserError(sprintf(__('ui.message.transfer_too_many'), self::MAX_KEYS));
         }
@@ -195,8 +202,8 @@ final class KeyTransfers
 
         $transferId = Database::transaction(static function (PDO $pdo) use ($fromUserId, $fromHandle, $to, $keyIds, $message): int {
             $stmt = $pdo->prepare(
-                'SELECT k.*, g.title, EXISTS (SELECT 1 FROM giveaway_prizes p WHERE p.game_key_id = k.id) AS in_prize
-                   FROM game_keys k JOIN games g ON g.id = k.game_id
+                'SELECT k.*, g.title, b.title AS bundle_title, ' . Giveaways::inPrizeSql('k') . ' AS in_prize, ' . Cosmetics::redeemedSql('k') . ' AS spent
+                   FROM game_keys k JOIN games g ON g.id = k.game_id LEFT JOIN key_bundles b ON b.id = k.bundle_id
                   WHERE k.user_id = ? AND k.id = ANY(CAST(? AS bigint[]))
                     FOR UPDATE OF k'
             );
@@ -210,7 +217,7 @@ final class KeyTransfers
             $codes = [];
 
             foreach ($keys as $key) {
-                if (!in_array($key['status'], self::SENDABLE, true) || $key['in_prize'] || $key['is_placeholder'] || $key['transfer_item_id'] !== null) {
+                if (!in_array($key['status'], self::SENDABLE, true) || $key['in_prize'] || $key['spent'] || $key['is_placeholder'] || $key['transfer_item_id'] !== null) {
                     throw new UserError(sprintf(__('ui.message.transfer_key_unavailable'), $key['title']));
                 }
 
@@ -233,15 +240,15 @@ final class KeyTransfers
             $transferId = (int) $stmt->fetchColumn();
 
             $item = $pdo->prepare(
-                'INSERT INTO key_transfer_items (transfer_id, from_key_id, lineage, game_id, game_platform_id, key_platform_id, key_type, content_type)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id'
+                'INSERT INTO key_transfer_items (transfer_id, from_key_id, lineage, game_id, game_platform_id, key_platform_id, key_type, content_type, bundle_ref, bundle_title)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id'
             );
             $seal  = $pdo->prepare('UPDATE key_transfer_items SET sealed_code = ? WHERE id = ?');
             $hold  = $pdo->prepare('UPDATE game_keys SET transfer_item_id = ?, updated_at = now() WHERE id = ?');
             $known = $pdo->prepare('SELECT 1 FROM key_reveals WHERE lineage = ? AND user_id = ? LIMIT 1');
 
             foreach ($keys as $key) {
-                $item->execute([$transferId, $key['id'], $key['lineage'], $key['game_id'], $key['game_platform_id'], $key['key_platform_id'], $key['key_type'], $key['content_type']]);
+                $item->execute([$transferId, $key['id'], $key['lineage'], $key['game_id'], $key['game_platform_id'], $key['key_platform_id'], $key['key_type'], $key['content_type'], $key['bundle_id'], $key['bundle_title']]);
                 $itemId = (int) $item->fetchColumn();
 
                 $seal->execute([self::seal($lock, $transferId, $itemId, $codes[(int) $key['id']]), $itemId]);
@@ -294,15 +301,16 @@ final class KeyTransfers
             $twin   = $pdo->prepare('SELECT 1 FROM game_keys WHERE user_id = ? AND game_platform_id = ? AND key_hash = ?');
             $insert = $pdo->prepare(
                 "INSERT INTO game_keys (user_id, game_id, key_platform_id, game_platform_id, key_code, key_hash, key_type, content_type,
-                                        status, region, expires_at, received_at, lineage, origin, code_seen, received_item_id)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'available', ?, ?, now(), ?, 'transfer', false, ?) RETURNING id"
+                                        status, region, expires_at, received_at, lineage, origin, code_seen, received_item_id, cosmetic_code_id)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'available', ?, ?, now(), ?, 'transfer', false, ?, ?) RETURNING id"
             );
-            $wipe   = $pdo->prepare("UPDATE game_keys SET status = 'transferred', key_code = '', transfer_item_id = NULL, updated_at = now() WHERE id = ?");
+            $wipe   = $pdo->prepare("UPDATE game_keys SET status = 'transferred', key_code = '', transfer_item_id = NULL, bundle_id = NULL, updated_at = now() WHERE id = ?");
             $free   = $pdo->prepare('UPDATE game_keys SET transfer_item_id = NULL, updated_at = now() WHERE id = ?');
             $done   = $pdo->prepare('UPDATE key_transfer_items SET to_key_id = ?, sealed_code = NULL, outcome = ? WHERE id = ?');
 
             $moved      = 0;
             $duplicates = [];
+            $bundles    = [];
 
             foreach ($items as $item) {
                 $source->execute([$item['from_key_id'], $item['id']]);
@@ -327,13 +335,34 @@ final class KeyTransfers
                 $insert->execute([
                     $toUserId, $key['game_id'], $key['key_platform_id'], $key['game_platform_id'],
                     Vault::encryptCode($toUserId, $code), $hash, $key['key_type'], $key['content_type'],
-                    $key['region'], $key['expires_at'], $key['lineage'], $item['id'],
+                    $key['region'], $key['expires_at'], $key['lineage'], $item['id'], $key['cosmetic_code_id'],
                 ]);
                 $newId = (int) $insert->fetchColumn();
 
                 $wipe->execute([$key['id']]);
                 $done->execute([$newId, 'moved', $item['id']]);
                 $moved++;
+
+                if ($item['bundle_ref'] !== null) {
+                    $bundles[(int) $item['bundle_ref']]['title'] = $item['bundle_title'];
+                    $bundles[(int) $item['bundle_ref']]['keys'][] = $newId;
+                }
+            }
+
+            $newBundle = $pdo->prepare('INSERT INTO key_bundles (user_id, title) VALUES (?, ?) RETURNING id');
+            $join      = $pdo->prepare('UPDATE game_keys SET bundle_id = ? WHERE user_id = ? AND id = ANY(CAST(? AS bigint[]))');
+
+            foreach ($bundles as $bundle) {
+                if (count($bundle['keys']) < 2) {
+                    continue;
+                }
+
+                $newBundle->execute([$toUserId, $bundle['title']]);
+                $join->execute([(int) $newBundle->fetchColumn(), $toUserId, '{' . implode(',', $bundle['keys']) . '}']);
+            }
+
+            if ($transfer['from_user_id'] !== null) {
+                KeyBundles::tidy((int) $transfer['from_user_id']);
             }
 
             $pdo->prepare("UPDATE key_transfers SET status = 'accepted', decided_at = now(), lock_key = NULL WHERE id = ?")->execute([$transferId]);
@@ -533,6 +562,26 @@ final class KeyTransfers
 
             return $plain;
         });
+    }
+
+    /**
+     * The keys asked for plus the rest of their bundles, which only travel
+     * whole.
+     *
+     * @param list<int> $keyIds
+     * @return list<int>
+     */
+    private static function withBundles(int $userId, array $keyIds): array
+    {
+        $stmt = Database::connection()->prepare(
+            'SELECT id FROM game_keys
+              WHERE user_id = ? AND (id = ANY(CAST(? AS bigint[]))
+                 OR bundle_id IN (SELECT bundle_id FROM game_keys WHERE user_id = ? AND id = ANY(CAST(? AS bigint[])) AND bundle_id IS NOT NULL))
+           ORDER BY id'
+        );
+        $list = '{' . implode(',', $keyIds) . '}';
+        $stmt->execute([$userId, $list, $userId, $list]);
+        return array_values(array_unique(array_merge($keyIds, array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)))));
     }
 
     /** Records that a viewer took a key's code as a prize. */

@@ -8,7 +8,7 @@
  *
  * @var list<array> $assets @var bool $shared @var ?int $usage @var int $quota @var int $maxSound @var int $maxImage
  */
-$mb = static fn (int $bytes): string => number_format($bytes / 1048576, 1);
+$mb = static fn (int $bytes): string => local_number($bytes / 1048576, 1);
 $strings = [
     'save'           => __('ui.action.save'),
     'saved'          => __('ui.message.saved'),

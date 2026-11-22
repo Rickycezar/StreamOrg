@@ -176,6 +176,6 @@ final class Chart
 
     private static function num(float $value): string
     {
-        return number_format($value, 0, ',', '.');
+        return local_number($value);
     }
 }

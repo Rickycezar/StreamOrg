@@ -43,7 +43,10 @@ const DRAW_PAGE = {
     profilesPath: 'profiles',
     profilesBatch: 50,
     profilesDelayMs: 400,
-    profilesTimeoutMs: 3000
+    /** Longest a new entrant waits for their profile before appearing with the default look. */
+    profilesTimeoutMs: 3000,
+    /** How long a profile request may take: a late answer still puts the player's look on (a late swap). */
+    profilesLateMs: 20000
 };
 
 /** Technical parameters shown in "Avançado", by group: input step, or choices for a select (winners and hearts live on the main tab). */
@@ -93,6 +96,9 @@ const CHAT_COMMANDS = {
     reset: ['reset', 'resetar']
 };
 
+/** What a chatter types to leave the draw while entries are open (anyone, whatever the entry command is). */
+const LEAVE_COMMANDS = ['leave', 'sair'];
+
 const $ = (id) => document.getElementById(id);
 const arenaHost = $('arena-host');
 const framed = window.parent !== window;
@@ -122,6 +128,12 @@ let phase = null;
 /** Players' profiles from StreamOrg (looks only): login → {melee, ranged, effect, finale}, or null for none. */
 const profiles = new Map();
 const profilesWanted = new Set();
+/** Whether StreamOrg answers profile requests: null until it is known (the first answer), then true or false. */
+let profilesUp = null;
+/** Entrants waiting for their profile before they appear: login → { entry, options } (their place in line already kept). */
+const pendingJoins = new Map();
+/** Logins of the profile request on its way to StreamOrg. */
+const profilesInFlight = new Set();
 let profilesTimer = null;
 let profilesBusy = false;
 
@@ -197,12 +209,22 @@ function store(key, value) {
 /** Page settings: channel, prize text, entry command, showdown, language. */
 const settings = Object.assign({ channel: '', prize: '', entry: DRAW_PAGE.defaultEntry, showdown: false, showdownSeconds: 60, lang: '',
     entryFrom: 'everyone', subBonus: 'none', subBonusHearts: 1, extraRegen: false, listDuplicates: 'ignore', listMinHearts: 1, listMaxHearts: 5,
-    bossCustom: false, bossName: '' },
+    bossCustom: false, bossName: '', scene: 'random' },
     stored(DRAW_PAGE.settingsKey, {}));
 delete settings.confirmUrl;
 const query = new URLSearchParams(location.search);
 if (query.get('canal')) {
     settings.channel = query.get('canal');
+}
+
+/** The scene of this draw (the "scene" option; "random" is drawn when the lobby opens and kept for the battle). */
+let sceneInUse = 'royal';
+
+/** Settles the scene of the next draw from the option. */
+function pickScene() {
+    const scenes = DRAW_GAME.options.find(o => o.key === 'scene').choices.filter(c => c !== 'random');
+    sceneInUse = settings.scene === 'random' ? scenes[Math.floor(Math.random() * scenes.length)]
+        : (scenes.includes(settings.scene) ? settings.scene : 'royal');
 }
 
 /** Saves the page settings (in this browser; while embedded they come from StreamOrg's config instead). */
@@ -225,7 +247,8 @@ const OPTION_FIELDS = {
     list_min_hearts: 'rule-list-min',
     list_max_hearts: 'rule-list-max',
     boss_custom: 'boss-custom',
-    boss_name: 'boss-name'
+    boss_name: 'boss-name',
+    scene: 'scene-select'
 };
 
 /** The options in use, each checked against its declaration. */
@@ -242,7 +265,8 @@ function optionValues() {
         list_min_hearts: Number(settings.listMinHearts),
         list_max_hearts: Number(settings.listMaxHearts),
         boss_custom: !!settings.bossCustom,
-        boss_name: String(settings.bossName || '')
+        boss_name: String(settings.bossName || ''),
+        scene: settings.scene
     };
     const out = {};
     for (const option of DRAW_GAME.options) {
@@ -273,8 +297,13 @@ function applyOptions(values) {
     settings.listMaxHearts = Math.max(v.list_min_hearts, v.list_max_hearts);
     settings.bossCustom = v.boss_custom;
     settings.bossName = v.boss_name;
+    settings.scene = v.scene;
     $('main-hits').value = v.hearts;
     fillRules();
+    if (lobby && !playback) {
+        pickScene();
+        lobby.arena.setScene(sceneInUse);
+    }
 }
 
 /** Fills the "Regras" tab: the choices of each select (in the current language) and the values. */
@@ -298,6 +327,7 @@ function fillRules() {
         $(id).disabled = locks.has(`options.${key}`) || settings.listDuplicates !== 'hearts';
     }
     $('boss-custom').checked = !!settings.bossCustom;
+    $('scene-select').value = settings.scene;
     $('boss-name').value = settings.bossName;
     $('boss-name').placeholder = connectedChannel || settings.channel || drawT('option.boss_name');
     $('boss-name').disabled = locks.has('options.boss_name') || !settings.bossCustom;
@@ -446,8 +476,55 @@ function joinByRules(entry, options) {
         const total = Math.min(settings.listMaxHearts, Math.max(settings.listMinHearts, base + bonus + (entry.extra || 0)));
         bonus = total - base;
     }
-    lobby.join(Object.assign({}, entry, who, { bonus }), options);
-    wantProfile((entry.login || entry.name || '').trim().toLowerCase());
+    const full = Object.assign({}, entry, who, { bonus });
+    const login = (entry.login || entry.name || '').trim().toLowerCase();
+    const waiting = pendingJoins.get(login);
+    if (waiting) {
+        // still waiting for their profile: a side pick or a colour updates the entry, their place stays
+        Object.assign(waiting.entry, full, { joined: waiting.entry.joined, side: full.side || waiting.entry.side });
+        return;
+    }
+    if (!lobby.players.has(login) && !lobby.kicked.has(login) && mustWaitProfile(login)) {
+        // they appear when StreamOrg has answered (or failed): with their own look, never swapping it
+        pendingJoins.set(login, { entry: Object.assign(full, { joined: Number.isFinite(full.joined) ? full.joined : ++lobby.joinSeq }), options });
+        wantProfile(login);
+        // never wait long to show someone: after this they appear with the default look, and swap if their profile comes later
+        setTimeout(() => admitPending([login]), DRAW_PAGE.profilesTimeoutMs);
+        return;
+    }
+    lobby.join(full, options);
+    wantProfile(login);
+}
+
+/**
+ * Whether a new entrant waits for StreamOrg's answer before appearing: when
+ * their profile is not known yet and StreamOrg is not known to be down.
+ *
+ * @param {string} login
+ * @returns {boolean}
+ */
+function mustWaitProfile(login) {
+    return /^[a-z0-9_]{1,25}$/.test(login) && profilesUp !== false
+        && (!profiles.has(login) || profilesWanted.has(login) || profilesInFlight.has(login));
+}
+
+/**
+ * Lets waiting entrants in, with what is known of their profile (the
+ * default look when StreamOrg failed or was too slow).
+ *
+ * @param {string[]} [logins] - Only these (default: everyone waiting).
+ */
+function admitPending(logins) {
+    for (const login of logins || [...pendingJoins.keys()]) {
+        const waiting = pendingJoins.get(login);
+        if (!waiting) {
+            continue;
+        }
+        pendingJoins.delete(login);
+        if (lobby) {
+            lobby.join(waiting.entry, waiting.options);
+        }
+    }
 }
 
 /**
@@ -471,10 +548,30 @@ function cleanLook(raw) {
     if (typeof raw.effect === 'string' && DRAW_EFFECTS[raw.effect]) {
         look.effect = raw.effect;
     }
-    if (typeof raw.finale === 'string' && DRAW_FINALES[raw.finale]) {
-        look.finale = raw.finale;
+    // a finale per side (finale_melee, finale_ranged); "finale" from an older StreamOrg stands for both
+    for (const key of ['finale', 'finale_melee', 'finale_ranged']) {
+        if (typeof raw[key] === 'string' && DRAW_FINALES[raw[key]]) {
+            look[key] = raw[key];
+        }
     }
     return Object.keys(look).length ? look : null;
+}
+
+/**
+ * The looks a player wears: their StreamOrg profile, or the default hero
+ * when StreamOrg failed, was too slow, or left them out. New entrants wait
+ * for the answer before appearing (joinByRules), so a look never swaps.
+ *
+ * @param {string} id - Login.
+ * @returns {object}
+ */
+function lookOf(id) {
+    const own = profiles.get(id);
+    if (own) {
+        return own;
+    }
+    const hero = DRAW_GAME.cosmetics.defaultHero;
+    return { melee: hero, ranged: hero };
 }
 
 /**
@@ -495,10 +592,11 @@ function wantProfile(login) {
 
 /**
  * Fetches the wanted profiles from StreamOrg (profiles?logins=…, next to the
- * page; the same in public and embedded mode), one request at a time. The
- * game draws what StreamOrg sends: a player's own looks, else the answer's
- * default look, else the automatic ones. Nothing happens when it is
- * missing, slow or broken. A missing login says nothing about that person.
+ * page; the same in public and embedded mode), one request at a time.
+ * When StreamOrg answers, every player has a profile there: what a profile
+ * leaves out (or a login missing from the answer, a StreamOrg bug) gets the
+ * default hero. When it does not answer (missing, slow or broken), nothing
+ * changes: the automatic looks.
  */
 async function fetchProfiles() {
     const logins = [...profilesWanted].slice(0, DRAW_PAGE.profilesBatch);
@@ -509,23 +607,31 @@ async function fetchProfiles() {
     for (const login of logins) {
         profilesWanted.delete(login);
         profiles.set(login, null);
+        profilesInFlight.add(login);
     }
     const channel = connectedChannel || settings.channel || '';
     const query = `logins=${logins.join(',')}${channel ? `&channel=${encodeURIComponent(channel)}` : ''}`;
-    const answer = await drawFetchJson(`${DRAW_PAGE.profilesPath}?${query}`, DRAW_PAGE.profilesTimeoutMs);
+    const answer = await drawFetchJson(`${DRAW_PAGE.profilesPath}?${query}`, DRAW_PAGE.profilesLateMs);
     profilesBusy = false;
-    const found = answer && answer.profiles && typeof answer.profiles === 'object' ? answer.profiles : {};
-    const fallback = cleanLook(answer && answer.default);
-    for (const login of logins) {
-        const own = cleanLook(found[login]);
-        const look = own || fallback ? Object.assign({}, fallback, own, { own }) : null;
-        if (look) {
-            profiles.set(login, look);
+    profilesInFlight.clear();
+    const found = answer && answer.profiles && typeof answer.profiles === 'object' && !Array.isArray(answer.profiles) ? answer.profiles : null;
+    if (!found && profilesUp === null) {
+        // StreamOrg does not answer: whoever waits, and later entrants, appear at once on the default hero
+        profilesUp = false;
+        admitPending();
+    }
+    if (found) {
+        profilesUp = true;
+        const hero = DRAW_GAME.cosmetics.defaultHero;
+        for (const login of logins) {
+            const own = cleanLook(found[login]);
+            profiles.set(login, Object.assign({ melee: hero, ranged: hero }, own, { own }));
             if (lobby) {
                 lobby.restyle(login);
             }
         }
     }
+    admitPending(logins);
     if (profilesWanted.size) {
         profilesTimer = setTimeout(fetchProfiles, DRAW_PAGE.profilesDelayMs);
     }
@@ -553,8 +659,9 @@ function looksForResult(players) {
         if (look.effect) {
             used.effect = look.effect;
         }
-        if (look.finale && look.finale !== DRAW_GAME.cosmetics.finales[0]) {
-            used.finale = look.finale;
+        const finale = drawFinaleFor(look, p.kind, p.hero);
+        if (finale && finale !== DRAW_GAME.cosmetics.finales[0]) {
+            used.finale = finale;
         }
         if (Object.keys(used).length) {
             out[p.id] = used;
@@ -822,7 +929,8 @@ function refreshHint() {
         return;
     }
     const entry = entryInfo();
-    const how = entry.picksSide ? drawT('entries.open_pick', { command: entry.raw }) : drawT('entries.open_phrase', { phrase: entry.raw });
+    const how = (entry.picksSide ? drawT('entries.open_pick', { command: entry.raw }) : drawT('entries.open_phrase', { phrase: entry.raw }))
+        + ` · ${drawT('entries.leave')}`;
     const only = { subs: 'entries.only_subs', subs_vips: 'entries.only_subs_vips' }[settings.entryFrom];
     setHint(drawT('entries.open'), only ? `${drawT(only)} · ${how}` : how, requiredBadges());
 }
@@ -847,6 +955,7 @@ function clearDraw() {
  */
 function openLobby(restore = [], kicks = []) {
     stopChat();
+    pendingJoins.clear();
     if (playback) {
         playback.destroy();
         playback = null;
@@ -861,8 +970,9 @@ function openLobby(restore = [], kicks = []) {
     $('panel-toggle').textContent = drawT('page.panel');
     $('skip').disabled = true;
     $('back').disabled = true;
-    lobby = new DrawLobby(arenaHost, { hitsPerPlayer: readParams().hitsPerPlayer, sound, onChange: showCounts, bossName: bossNameInUse(),
-        lookFor: id => profiles.get(id) || null });
+    pickScene();
+    lobby = new DrawLobby(arenaHost, { hitsPerPlayer: readParams().hitsPerPlayer, sound, onChange: showCounts, bossName: bossNameInUse(), scene: sceneInUse,
+        lookFor: lookOf });
     for (const k of kicks) {
         lobby.kicked.add(k.id);
         lobby.kickedNames.set(k.id, k.name);
@@ -1053,6 +1163,8 @@ function startDraw(newSeed, replacement = false) {
         return;
     }
     if (lobby) {
+        // whoever still waits for StreamOrg fights too, with what is known of their look
+        admitPending();
         lockedEntrants = lobby.entrants().filter(e => !excluded.has(e.id));
     }
     if (!replacement) {
@@ -1094,6 +1206,7 @@ function startDraw(newSeed, replacement = false) {
         onShowdown: showShowdown,
         showdown: settings.showdown ? { seconds: settings.showdownSeconds } : null,
         bossName: bossNameInUse(),
+        scene: sceneInUse,
         hideDead: !!stored(DRAW_PAGE.viewKey, {}).hideDead,
         cosmetics: Object.fromEntries(pool.filter(e => profiles.get(e.id)).map(e => [e.id, profiles.get(e.id)]))
     });
@@ -1491,6 +1604,8 @@ function connectChat(channel) {
     }
     connectedChannel = name;
     settings.channel = name;
+    // the streamer's own profile: tells early whether StreamOrg answers, before anyone joins
+    wantProfile(name);
     $('channel').value = name;
     $('boss-name').placeholder = name;
     showBossName();
@@ -1569,6 +1684,10 @@ function onChat(user, text, flags, extra, command, args) {
     if (!lobby || !chatOpen || excluded.has(login)) {
         return;
     }
+    if (command && LEAVE_COMMANDS.includes(normalize(command))) {
+        leaveDraw(login);
+        return;
+    }
     const entry = entryInfo();
     const name = (extra && extra.displayName) || user;
     const color = extra && extra.userColor;
@@ -1584,6 +1703,21 @@ function onChat(user, text, flags, extra, command, args) {
             joinByRules(Object.assign({ login, name, color, side: null }, status));
         }
     }
+}
+
+/**
+ * A chatter leaves the draw (!leave / !sair) while entries are open: out of
+ * the field, or out of the queue if they were still waiting for their
+ * profile. They may join again.
+ *
+ * @param {string} login
+ */
+function leaveDraw(login) {
+    if (playback) {
+        return;
+    }
+    pendingJoins.delete(login);
+    lobby.remove(login);
 }
 
 /** Opens the entries to chat: on the players already there, or on a fresh field after a battle. */
@@ -1604,7 +1738,8 @@ function reopenEntries() {
         return;
     }
     if (playback) {
-        openLobby(lockedEntrants, lastKicks);
+        // whoever StreamOrg excludes now (the winners it just saved) stays out
+        openLobby(lockedEntrants.filter(e => !excluded.has(e.id)), lastKicks);
     }
     else if (!lobby) {
         openLobby();
@@ -1848,6 +1983,8 @@ function applyConfig(raw) {
     }
     const c = check.config;
     const before = embedConfig;
+    /** The first config, or another channel, starts a fresh draw; a refresh keeps the field and the last result. */
+    const fresh = !before || before.channel !== c.channel;
     const kept = before ? {
         entry: settings.entry,
         prize: settings.prize,
@@ -1899,12 +2036,24 @@ function applyConfig(raw) {
         }
     }
     fillRules();
-    chatOpen = false;
-    openLobby();
+    if (fresh) {
+        chatOpen = false;
+        openLobby();
+    }
+    else if (lobby && !playback) {
+        // entries open (or waiting): who is excluded now leaves the field
+        for (const e of lobby.entrants()) {
+            if (excluded.has(e.id)) {
+                lobby.remove(e.id);
+            }
+        }
+    }
     phase = null;
     post({ type: 'bossdraw:configured' });
     refreshHint();
-    connectChat(c.channel);
+    if (fresh) {
+        connectChat(c.channel);
+    }
 }
 
 /**
@@ -1927,7 +2076,7 @@ function onMessage(event) {
     else if (embedded && data.type === 'bossdraw:saved') {
         onSaved(data);
     }
-    else if (embedded && data.type === 'bossdraw:command' && ['open', 'start', 'reset'].includes(data.action)) {
+    else if (embedded && data.type === 'bossdraw:command' && ['open', 'start', 'reopen', 'reset'].includes(data.action)) {
         runAction(data.action);
     }
 }
@@ -2182,6 +2331,14 @@ $('boss-custom').addEventListener('change', () => {
     fillRules();
     saveSettings();
     showBossName();
+});
+$('scene-select').addEventListener('change', () => {
+    settings.scene = $('scene-select').value;
+    saveSettings();
+    pickScene();
+    if (lobby) {
+        lobby.arena.setScene(sceneInUse);
+    }
 });
 $('boss-name').addEventListener('input', () => {
     settings.bossName = $('boss-name').value.slice(0, 40);

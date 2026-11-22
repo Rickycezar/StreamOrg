@@ -1,7 +1,7 @@
 /**
  * BossDraw view
  *
- * Draws the boss-battle draw with SpriteAnimator (img_sprites.js), the
+ * Draws the boss-battle draw with the sprite engine (engine/sprite.js), the
  * sprite data of draw_sprites_data.js and the texts of draw_lang.js: a tiled arena (stone wall, sand floor,
  * decorations), a column of death toasts on the left, the two sides (ranged
  * and melee, each with its head count), the boss of the current wave with its
@@ -33,41 +33,24 @@ const DRAW_CLIP_H = 84;
 /** How long before a boss attack its target side blinks red, in battle time (ms). */
 const DRAW_WARN_MS = 1500;
 
+/** A frame gap longer than this (a hidden tab, a stalled machine) is caught up silently instead of played. */
+const DRAW_GAP_MS = 400;
+
 /** Pixel scale of the winner on the final screen. */
 const DRAW_CHAMPION_SCALE = 6;
 
 /**
- * Builds a SpriteAnimator for a character of the sprite data. Each named
- * animation (one sheet row, or several played one after the other) becomes
- * an animation of the animator, with its own frame durations;
- * animator.lastFrame tells the last frame of each (to freeze a death pose).
+ * A SpriteAnimator for sprite data (an effect drawn in an element the game
+ * sizes and places itself). Characters are engine Sprites instead (see
+ * dressPlayer), which place themselves by their pivot.
  *
  * @param {HTMLElement} holder - Element that receives the sprite.
- * @param {object} def - { url, w, h, anims: name → segment or [segments] }.
+ * @param {object} def - Sprite data: { url, w, h, anims }.
  * @param {number} [scale] - Pixel scale.
  * @returns {SpriteAnimator}
  */
 function drawCharacter(holder, def, scale = DRAW_SCALE) {
-    const frames = [];
-    const sequences = {};
-    for (const [name, anim] of Object.entries(def.anims)) {
-        const segments = Array.isArray(anim) ? anim : [anim];
-        const sequence = [];
-        for (const seg of segments) {
-            for (let c = 0; c < seg.count; c++) {
-                frames.push({ x: c * def.w, y: seg.row * def.h, w: def.w, h: def.h });
-                sequence.push({ frameIndex: frames.length - 1, duration: seg.durations[c] || 100 });
-            }
-        }
-        sequences[name] = { sequence, loop: segments.some(seg => seg.loop) };
-    }
-    const animator = new SpriteAnimator(holder, def.url, { w: def.w, h: def.h }, frames, scale);
-    animator.lastFrame = {};
-    for (const [name, { sequence, loop }] of Object.entries(sequences)) {
-        animator.defineAnimation(name, sequence, loop);
-        animator.lastFrame[name] = sequence[sequence.length - 1].frameIndex;
-    }
-    return animator;
+    return SpriteSheet.of(def).animator(holder, scale);
 }
 
 /** Starts loading every hero, boss and arena image as the page opens, so none pops in late on stream. */
@@ -89,16 +72,14 @@ function drawCharacter(holder, def, scale = DRAW_SCALE) {
 })();
 
 /**
- * A random hero for a side, different from `except` when the pool allows.
+ * The hero of a player without one of their own (no profile, or none for
+ * that side): the default hero, everyone the same (there are no random
+ * heroes).
  *
- * @param {string} kind - 'melee' or 'ranged'.
- * @param {string} [except] - Hero to avoid (the one being taken off).
  * @returns {string} Hero id.
  */
-function drawPickHero(kind, except) {
-    const pool = DRAW_DATA.pools[kind] || DRAW_DATA.pools.melee;
-    const choices = pool.length > 1 ? pool.filter(h => h !== except) : pool;
-    return choices[Math.floor(Math.random() * choices.length)];
+function drawDefaultHero() {
+    return DRAW_GAME.cosmetics.defaultHero;
 }
 
 /**
@@ -114,28 +95,96 @@ function drawLookHero(look, kind) {
 }
 
 /**
+ * The finale a profile plays for a player: the one chosen for the side they
+ * fought on (finale_melee / finale_ranged, else "finale" from an older
+ * StreamOrg), when the game has it and it may be used with that side and
+ * hero (DRAW_GAME.cosmetics.finaleRules); otherwise null (the default).
+ *
+ * @param {object|null} look - Profile.
+ * @param {string} kind - melee or ranged.
+ * @param {string} hero - The hero they fought with.
+ * @returns {string|null}
+ */
+function drawFinaleFor(look, kind, hero) {
+    const id = look && (look[`finale_${kind}`] || look.finale);
+    if (!id || !DRAW_FINALES[id]) {
+        return null;
+    }
+    const rule = (DRAW_GAME.cosmetics.finaleRules || {})[id] || {};
+    return (!rule.sides || rule.sides.includes(kind)) && (!rule.heroes || rule.heroes.includes(hero)) ? id : null;
+}
+
+/**
  * Added effects a profile can put on a player: id → builder of the effect
  * element (placed over the player's sprite).
  */
 const DRAW_EFFECTS = {
-    sparkles: () => {
-        const box = drawEl('div', 'draw-effect draw-effect-sparkles');
-        const fx = DRAW_DATA.effects.sparkle;
-        [[-34, -50, 0], [30, -66, 0.7], [-6, -88, 1.4]].forEach(([x, y, delay]) => {
-            const spark = drawEl('div', 'draw-effect-spark');
-            Object.assign(spark.style, {
-                left: `${x - fx.w}px`,
-                top: `${y - fx.h}px`,
-                width: `${fx.w * 2}px`,
-                height: `${fx.h * 2}px`,
-                animationDelay: `${delay}s`
-            });
-            box.appendChild(spark);
-            box.sparkAnimators = (box.sparkAnimators || []).concat(drawCharacter(spark, fx, 2).playAnimation('play'));
-        });
-        return box;
-    }
+    sparkles: def => drawEffectLook('sparkles', def)
 };
+
+/**
+ * Builds an added effect from its look (DRAW_GAME.cosmetics.effectLooks, the
+ * same description the manifest gives StreamOrg): one sprite per placement,
+ * centred on its point from the hero's feet, filtered and twinkling. With
+ * `fit`, each copy is sized to cover the hero's body and centred on it.
+ *
+ * @param {string} id - Effect id.
+ * @param {object} [def] - The hero's sprite data (needed by `fit`).
+ * @returns {HTMLElement} The effect element (sparkAnimators: its animators).
+ */
+function drawEffectLook(id, def) {
+    const look = DRAW_GAME.cosmetics.effectLooks[id];
+    const box = drawEl('div', `draw-effect draw-effect-${id}`);
+    const fx = DRAW_DATA.effects[look.fx];
+    const fit = look.fit && def ? drawEffectFit(look, fx, def) : null;
+    const scale = fit ? fit.scale : look.scale;
+    box.sparkAnimators = [];
+    for (const place of look.placements) {
+        // where the frame's middle goes (from the feet): with fit, the content's middle lands on the body's
+        // (the placement's x, y are the fallback for renderers without fit; only its delay counts here)
+        const [cx, cy] = fit ? [fit.x, fit.y] : [place.x, place.y];
+        const spark = drawEl('div', 'draw-effect-spark');
+        Object.assign(spark.style, {
+            left: `${Math.round(cx - fx.w * scale / 2)}px`,
+            top: `${Math.round(cy - fx.h * scale / 2)}px`,
+            width: `${fx.w * scale}px`,
+            height: `${fx.h * scale}px`,
+            filter: look.filter
+        });
+        if (spark.animate) {
+            spark.animate(look.twinkle.keyframes, { duration: look.twinkle.ms, delay: place.delayMs, easing: look.twinkle.easing,
+                iterations: Infinity, fill: 'backwards' });
+        }
+        box.appendChild(spark);
+        box.sparkAnimators.push(drawCharacter(spark, fx, scale).playAnimation('play'));
+    }
+    return box;
+}
+
+/**
+ * The size and place of a `fit: body` effect on one hero: the scale that
+ * makes the effect's drawn content cover the hero's idle box `cover` times,
+ * and where the frame's middle goes (from the feet, game pixels at
+ * heroScale) so the content's middle sits on the body's.
+ *
+ * @param {object} look - Effect look.
+ * @param {object} fx - The effect's sprite data.
+ * @param {object} def - The hero's sprite data.
+ * @returns {{scale: number, x: number, y: number}}
+ */
+function drawEffectFit(look, fx, def) {
+    const sheet = SpriteSheet.of(def);
+    const [bx, by, bw, bh] = sheet.idleBox();
+    const feet = sheet.pivot('feet');
+    const [cx, cy, cw, ch] = fx.anims.play.box || [0, 0, fx.w, fx.h];
+    const scale = Math.max(1, Math.round(look.fit.cover * Math.max(bw / cw, bh / ch) * look.heroScale));
+    const mirror = def.faces === 'left' ? -1 : 1;
+    return {
+        scale,
+        x: mirror * (bx + bw / 2 - feet.x) * look.heroScale - (cx + cw / 2 - fx.w / 2) * scale,
+        y: (by + bh / 2 - feet.y) * look.heroScale - (cy + ch / 2 - fx.h / 2) * scale
+    };
+}
 
 /**
  * The boss of a wave: the bosses take turns, and each round of turns after
@@ -182,14 +231,17 @@ const DRAW_SIDES = [['ranged'], ['melee']];
 
 /**
  * How much an element is scaled on screen (the stage is scaled to fit its
- * frame): its on-screen width over its layout width.
+ * frame): its on-screen width over its layout width; 1 while either is
+ * unknown (not laid out yet, or shown at zero size), never 0, which would
+ * turn every position computed from it into NaN.
  *
  * @param {HTMLElement} el
  * @returns {number}
  */
 function drawScreenScale(el) {
     const width = el.offsetWidth;
-    return width ? el.getBoundingClientRect().width / width : 1;
+    const shown = el.getBoundingClientRect().width;
+    return width && shown ? shown / width : 1;
 }
 
 /** Twitch's colours for users who never chose one. */
@@ -284,10 +336,14 @@ function drawEl(tag, className, text) {
 class DrawArena {
     /**
      * @param {HTMLElement} root - Element that receives the arena (emptied first).
+     * @param {string} [scene] - Scene of DRAW_DATA.scenes (default: the royal arena).
      */
-    constructor(root) {
+    constructor(root, scene) {
         this.root = root;
+        this.scene = DRAW_DATA.scenes[scene] || DRAW_DATA.scenes.royal;
         this.animators = [];
+        /** Battle speed: animators tracked later start at it (see track). */
+        this.rate = 1;
         root.textContent = '';
         this.el = drawEl('div', 'draw-arena');
         this.el.style.setProperty('--icon-heart', DRAW_ICONS.heart);
@@ -315,8 +371,7 @@ class DrawArena {
         this.bossLabel = drawEl('div', 'draw-boss-label');
         const bar = this._buildHpBar();
         this.bossBody = drawEl('div', 'draw-boss');
-        this.bossHolder = drawEl('div', 'draw-sprite');
-        this.bossBody.appendChild(this.bossHolder);
+        this.bossSprite = null;
         this.bossZone.append(this.bossLabel, bar, this.bossBody);
         this.boss = null;
         this.setBoss(drawBossFor(1));
@@ -338,8 +393,6 @@ class DrawArena {
     addPlayer(p, hitsPerPlayer) {
         const el = drawEl('div', `draw-player draw-${p.kind}`);
         const clip = drawEl('div', 'draw-clip');
-        const holder = drawEl('div', 'draw-sprite');
-        clip.appendChild(holder);
         const hearts = drawEl('div', 'draw-hearts');
         const shields = drawEl('div', 'draw-shields');
         const name = drawEl('div', 'draw-name', p.name);
@@ -349,9 +402,9 @@ class DrawArena {
         this.sides[p.kind].body.appendChild(el);
 
         const max = Math.max(1, hitsPerPlayer + Math.floor(Number(p.bonus) || 0));
-        const state = { id: p.id, name: p.name, color, el, clip, holder, hearts, shields, animator: null, kind: p.kind,
+        const state = { id: p.id, name: p.name, color, el, clip, sprite: null, hearts, shields, animator: null, kind: p.kind,
             hp: max, max, bonus: max - hitsPerPlayer, dead: false };
-        this.dressPlayer(state, DRAW_DATA.heroes[p.hero] ? p.hero : drawPickHero(p.kind));
+        this.dressPlayer(state, DRAW_DATA.heroes[p.hero] ? p.hero : drawDefaultHero());
         this.renderHearts(state);
         return state;
     }
@@ -375,42 +428,40 @@ class DrawArena {
         if (!state.effect) {
             return;
         }
-        state.effectEl = DRAW_EFFECTS[id]();
-        this.animators.push(...(state.effectEl.sparkAnimators || []));
+        state.effectEl = DRAW_EFFECTS[id](state.def);
+        for (const anim of state.effectEl.sparkAnimators || []) {
+            this.track(anim);
+        }
         state.el.appendChild(state.effectEl);
     }
 
     /**
-     * Puts a hero on a player: the sprite stands with the feet of its idle
-     * pose at the bottom centre of the player's box, mirrored when the art
-     * faces left (players face the boss, on the right).
+     * Puts a hero on a player: the sprite stands with its feet (its pivot)
+     * at the bottom centre of the player's box, mirrored when the art faces
+     * left (players face the boss, on the right).
      *
      * @param {object} state - Player state.
      * @param {string} heroId - Hero of DRAW_DATA.heroes.
      */
     dressPlayer(state, heroId) {
         const def = DRAW_DATA.heroes[heroId];
-        if (state.animator) {
-            state.animator.destroy();
+        if (state.sprite) {
+            state.sprite.destroy();
             this.animators = this.animators.filter(a => a !== state.animator);
         }
-        state.holder.textContent = '';
-        const [bx, by, bw, bh] = def.anims.idle.box || [0, 0, def.w, def.h];
-        const flip = def.faces === 'left';
-        const centre = flip ? def.w - (bx + bw / 2) : bx + bw / 2;
-        Object.assign(state.holder.style, {
-            left: `${Math.round(DRAW_PLAYER_W / 2 - centre * DRAW_SCALE)}px`,
-            top: `${Math.round(DRAW_CLIP_H - (by + bh) * DRAW_SCALE)}px`,
-            width: `${def.w * DRAW_SCALE}px`,
-            height: `${def.h * DRAW_SCALE}px`
-        });
-        state.holder.classList.toggle('draw-flip', flip);
+        const bh = (def.anims.idle.box || [0, 0, def.w, def.h])[3];
         state.el.style.setProperty('--hearts-drop', `${Math.max(0, Math.round(DRAW_CLIP_H - bh * DRAW_SCALE - 3))}px`);
-        state.animator = drawCharacter(state.holder, def);
+        state.sprite = new Sprite(state.clip, def, { scale: DRAW_SCALE, flip: def.faces === 'left', at: [DRAW_PLAYER_W / 2, DRAW_CLIP_H],
+            className: 'draw-sprite' });
+        state.animator = state.sprite.animator;
         state.animator.playAnimation('idle');
-        this.animators.push(state.animator);
+        this.track(state.animator);
         state.hero = heroId;
         state.def = def;
+        // an effect sized to the hero follows the new one
+        if (state.effect) {
+            this.setEffect(state, state.effect);
+        }
     }
 
     /**
@@ -421,28 +472,38 @@ class DrawArena {
     setBoss(which) {
         const def = DRAW_DATA.bosses[which.id];
         if (this.bossId !== which.id) {
-            if (this.boss) {
-                this.boss.destroy();
+            if (this.bossSprite) {
+                this.bossSprite.destroy();
                 this.animators = this.animators.filter(a => a !== this.boss);
             }
-            this.bossHolder.textContent = '';
-            const idle = Array.isArray(def.anims.idle) ? def.anims.idle[0] : def.anims.idle;
-            const [bx, by, bw, bh] = idle.box || [0, 0, def.w, def.h];
+            const [, , bw, bh] = SpriteSheet.of(def).idleBox();
             Object.assign(this.bossBody.style, { width: `${bw * DRAW_SCALE}px`, height: `${bh * DRAW_SCALE}px` });
-            Object.assign(this.bossHolder.style, {
-                left: `${-bx * DRAW_SCALE}px`,
-                top: `${-by * DRAW_SCALE}px`,
-                width: `${def.w * DRAW_SCALE}px`,
-                height: `${def.h * DRAW_SCALE}px`
-            });
             this.bossBody.classList.toggle('draw-flip', def.faces === 'right');
-            this.boss = drawCharacter(this.bossHolder, def);
+            // the idle pose's box fills the boss box (the boss's HP bar and hit area are sized to it)
+            this.bossSprite = new Sprite(this.bossBody, def, { scale: DRAW_SCALE, pivot: 'box', className: 'draw-sprite' });
+            this.boss = this.bossSprite.animator;
             this.boss.playAnimation('idle');
-            this.animators.push(this.boss);
+            this.track(this.boss);
             this.bossId = which.id;
             this.bossDef = def;
         }
         this.bossBody.style.filter = which.tint > 0 ? `hue-rotate(${which.tint * 70}deg) saturate(${1 + which.tint * 0.15})` : '';
+    }
+
+    /**
+     * Keeps an animator with the arena: freed with it, and playing at the
+     * battle speed, or always at 1× when it belongs to a real-time scene (the
+     * showdown, the finisher, the winner screen ignore the battle speed).
+     *
+     * @param {SpriteAnimator} animator
+     * @param {boolean} [realTime]
+     * @returns {SpriteAnimator}
+     */
+    track(animator, realTime = false) {
+        animator.realTime = realTime;
+        animator.setPlaybackRate(realTime ? 1 : this.rate);
+        this.animators.push(animator);
+        return animator;
     }
 
     /**
@@ -465,22 +526,77 @@ class DrawArena {
         return el;
     }
 
-    /** The tiled arena behind everything: stone wall with lanterns, sand floor, gargoyles, rocks and bushes. */
-    _buildScenery() {
-        const scenery = drawEl('div', 'draw-scenery');
-        const wall = this.piece('wall', 'draw-wall', { width: '' });
-        const floor = this.piece('sand', 'draw-floor', { width: '', height: '' });
-        scenery.append(wall, floor);
-        for (const left of ['6%', '34%', '62%', '90%']) {
-            scenery.appendChild(this.piece('lantern', 'draw-deco draw-deco-lantern', { left }));
+    /**
+     * Swaps the scene (when the streamer picks another in the lobby).
+     *
+     * @param {string} scene - Scene of DRAW_DATA.scenes.
+     */
+    setScene(scene) {
+        this.scene = DRAW_DATA.scenes[scene] || DRAW_DATA.scenes.royal;
+        const old = this.el.querySelector('.draw-scenery');
+        const before = old ? old.nextSibling : this.el.firstChild;
+        if (old) {
+            old.remove();
         }
-        scenery.appendChild(this.piece('gargoyle', 'draw-deco draw-deco-gargoyle', { left: '1%' }));
-        scenery.appendChild(this.piece('gargoyle', 'draw-deco draw-deco-gargoyle draw-flip', { right: '1%' }));
-        scenery.appendChild(this.piece('bush_big', 'draw-deco draw-deco-bush', { left: '18%' }));
-        scenery.appendChild(this.piece('bush_low', 'draw-deco draw-deco-bush', { left: '74%' }));
-        scenery.appendChild(this.piece('rock_big', 'draw-deco draw-deco-rock', { left: '2%' }));
-        scenery.appendChild(this.piece('rock_small', 'draw-deco draw-deco-rock', { right: '3%' }));
-        this.el.appendChild(scenery);
+        this._buildScenery(before);
+    }
+
+    /**
+     * The tiled scene behind everything (DRAW_DATA.scenes): the sky (a CSS
+     * background, or a tile repeated), decorations behind the wall, the wall
+     * strip along the back (and what hangs off it onto the floor, in step
+     * with it), the floor, and the decorations in front. A
+     * decoration stands on the line where the wall meets the floor ("line",
+     * dy pixels above it) or on the floor ("floor", y from the bottom);
+     * animated ones play their frames in a loop.
+     */
+    _buildScenery(before = null) {
+        const scene = this.scene;
+        if (scene.skyTile) {
+            const tile = DRAW_DATA.pieces[scene.skyTile];
+            this.el.style.background = `#111 url("${tile.url}") 0 0 / ${tile.w * DRAW_SCALE}px ${tile.h * DRAW_SCALE}px repeat`;
+        }
+        else {
+            this.el.style.background = scene.sky;
+        }
+        const scenery = drawEl('div', 'draw-scenery');
+        const decor = (d) => {
+            const p = DRAW_DATA.pieces[d.piece];
+            const style = { bottom: d.anchor === 'floor' ? d.y : `calc(54% + ${d.dy || 0}px)` };
+            if (d.right) {
+                style.right = d.right;
+            }
+            else {
+                style.left = d.left;
+            }
+            if (p.frames) {
+                Object.assign(style, {
+                    backgroundSize: `${p.w * p.frames * DRAW_SCALE}px ${p.h * DRAW_SCALE}px`,
+                    animation: `draw-strip ${p.frames * p.ms}ms steps(${p.frames}) infinite`
+                });
+            }
+            const el = this.piece(d.piece, `draw-deco${d.flip ? ' draw-flip' : ''}`, style);
+            if (p.frames) {
+                el.style.setProperty('--strip-end', `${-p.w * p.frames * DRAW_SCALE}px`);
+            }
+            return el;
+        };
+        for (const d of scene.decor.filter(x => x.back)) {
+            scenery.appendChild(decor(d));
+        }
+        scenery.append(this.piece(scene.wall, 'draw-wall', { width: '' }), this.piece(scene.floor, 'draw-floor', { width: '', height: '' }));
+        if (scene.wallFoot) {
+            scenery.appendChild(this.piece(scene.wallFoot, 'draw-wall-foot', { width: '' }));
+        }
+        for (const d of scene.decor.filter(x => !x.back)) {
+            scenery.appendChild(decor(d));
+        }
+        if (scene.shade) {
+            const shade = drawEl('div', 'draw-shade');
+            shade.style.background = scene.shade;
+            scenery.appendChild(shade);
+        }
+        this.el.insertBefore(scenery, before);
     }
 
     /** The boss HP bar from the UI art: gold frame, red fill inside it, horned-skull emblem, HP text. */
@@ -651,7 +767,7 @@ class DrawLobby {
      * @param {Function} [options.onChange] - Called with the counts after every change.
      */
     constructor(root, options = {}) {
-        this.arena = new DrawArena(root);
+        this.arena = new DrawArena(root, options.scene);
         this.arena.el.classList.add('draw-lobby');
         this.layer = drawEl('div', 'draw-layer');
         this.arena.army.appendChild(this.layer);
@@ -839,7 +955,7 @@ class DrawLobby {
             return;
         }
         const look = this.lookFor(id);
-        const hero = drawLookHero(look, state.kind) || (state.heroFromLook ? drawPickHero(state.kind, state.hero) : null);
+        const hero = drawLookHero(look, state.kind) || (state.heroFromLook ? drawDefaultHero() : null);
         if (hero && hero !== state.hero) {
             this.arena.dressPlayer(state, hero);
             if (state.moving) {
@@ -884,6 +1000,21 @@ class DrawLobby {
         }
         this.kicked.add(id);
         this.kickedNames.set(id, state.name);
+        this.remove(id);
+    }
+
+    /**
+     * Takes a player off the field (in a puff), without listing them as
+     * kicked: someone who can no longer enter (StreamOrg now excludes them).
+     *
+     * @param {string} id - Player id (lowercase name).
+     */
+    remove(id) {
+        const state = this.players.get(id);
+        if (!state) {
+            return;
+        }
+        this.arena.setEffect(state, null);
         this.players.delete(id);
         clearTimeout(state.switchTimer);
         this.order[state.kind] = this.order[state.kind].filter(p => p !== state);
@@ -893,7 +1024,7 @@ class DrawLobby {
             this.sound.play('switch');
         }
         setTimeout(() => {
-            state.animator.destroy();
+            state.sprite.destroy();
             this.arena.animators = this.arena.animators.filter(a => a !== state.animator);
             state.el.remove();
         }, 250);
@@ -907,8 +1038,14 @@ class DrawLobby {
     clear() {
         for (const p of this.players.values()) {
             clearTimeout(p.switchTimer);
-            p.animator.destroy();
+            p.sprite.destroy();
             p.el.remove();
+        }
+        // what goes with the players (their effects' sparks) must stop ticking on the shared clock too
+        for (const a of this.arena.animators) {
+            if (a !== this.arena.boss) {
+                a.destroy();
+            }
         }
         this.arena.animators = this.arena.animators.filter(a => a === this.arena.boss);
         this.players.clear();
@@ -960,7 +1097,7 @@ class DrawLobby {
             state.el.classList.remove('draw-melee', 'draw-ranged');
             state.el.classList.add(`draw-${kind}`);
             const lookHero = drawLookHero(this.lookFor(state.id), kind);
-            this.arena.dressPlayer(state, lookHero || drawPickHero(kind, state.hero));
+            this.arena.dressPlayer(state, lookHero || drawDefaultHero());
             state.heroFromLook = !!lookHero;
             if (state.moving) {
                 state.animator.stop().playAnimation('walk');
@@ -1054,7 +1191,9 @@ class DrawLobby {
         }
         let last = performance.now();
         const frame = (now) => {
-            const dt = Math.min(0.05, (now - last) / 1000);
+            // back from a hidden tab (a long gap): whoever was walking is already in place
+            const ms = now - last;
+            const dt = ms > DRAW_GAP_MS ? ms / 1000 : Math.min(0.05, ms / 1000);
             last = now;
             const step = this.walkPxPerSecond * dt;
             let anyMoving = false;
@@ -1105,6 +1244,10 @@ const DRAW_FINALES = {
     classic: {
         small: (playback, hero) => playback._flareSmall(hero),
         full: (playback, hero) => playback._charge(hero)
+    },
+    sword: {
+        small: (playback, hero) => playback._swordSmall(hero),
+        full: (playback, hero) => playback._swordFull(hero)
     }
 };
 
@@ -1143,12 +1286,18 @@ class DrawPlayback {
         this.index = 0;
         this.cued = new Set();
         this.warned = new Set();
-        this.timers = new Set();
+        /** Pending delayed callbacks: timeout id → { fn, cleanup } (cleanup ones still run when cancelled). */
+        this.timers = new Map();
         this.players = new Map();
         this.finished = false;
         this._rafId = null;
+        /** The end's "show the winners" step while it waits its 1.5 s (called with instant). */
+        this._pendingEnd = null;
+        this._endHeld = false;
+        this._onVisibility = () => (document.hidden ? this._onHide() : null);
+        document.addEventListener('visibilitychange', this._onVisibility);
 
-        this.arena = new DrawArena(root);
+        this.arena = new DrawArena(root, options.scene);
         this.arena.el.classList.toggle('draw-hide-dead', !!options.hideDead);
         this.arena.fitArmy({
             melee: result.players.filter(p => p.kind === 'melee').length,
@@ -1163,7 +1312,7 @@ class DrawPlayback {
         for (const [id, look] of Object.entries(this.cosmetics)) {
             const state = this.players.get(id);
             if (state) {
-                state.finale = DRAW_FINALES[look.finale] ? look.finale : null;
+                state.finale = drawFinaleFor(look, state.kind, state.hero);
                 this.arena.setEffect(state, look.effect);
             }
         }
@@ -1180,18 +1329,36 @@ class DrawPlayback {
         return this.arena.boss;
     }
 
-    /** Starts (or resumes) the playback, with the battle music. */
+    /**
+     * Starts (or resumes) the playback, with the battle music. Time keeps
+     * running while the tab is hidden (browsers stop drawing it): the first
+     * frame back catches up silently (_catchUp), so the field shows the state
+     * it would have reached, as if it had been watched all along.
+     */
     play() {
         if (this.sound) {
             this.sound.playMusic();
         }
         let last = performance.now();
         const frame = (now) => {
-            if (!document.hidden) {
-                this.clock += (now - last) * this.speed;
+            if (document.hidden) {
+                this._rafId = requestAnimationFrame(frame);
+                return;
             }
+            const ms = now - last;
             last = now;
-            this._advance();
+            if (ms > DRAW_GAP_MS) {
+                this._catchUp(this.clock + ms * this.speed);
+            }
+            else {
+                this.clock += ms * this.speed;
+                this._advance();
+            }
+            if (this._endHeld && this._pendingEnd) {
+                // the end waited for the tab: its pause before the winners plays now, in view
+                this._endHeld = false;
+                this._schedulePendingEnd();
+            }
             if (!this.finished) {
                 this._rafId = requestAnimationFrame(frame);
             }
@@ -1206,8 +1373,11 @@ class DrawPlayback {
      */
     setSpeed(speed) {
         this.speed = speed;
+        this.arena.rate = speed;
         for (const a of this.arena.animators) {
-            a.setPlaybackRate(speed);
+            if (!a.realTime) {
+                a.setPlaybackRate(speed);
+            }
         }
     }
 
@@ -1216,19 +1386,26 @@ class DrawPlayback {
         if (this.finished || this.inScene) {
             return;
         }
-        this._clearTimers();
+        this._settle();
         if (this.sound) {
-            this.sound.stop();
             this.sound.stopMusic(300);
         }
         const events = this.result.events;
         while (this.index < events.length) {
             this._apply(events[this.index++], true);
         }
+        // the end was already applied and waiting its pause: show the winners now
+        if (this._pendingEnd) {
+            const next = this._pendingEnd;
+            this._pendingEnd = null;
+            this._endHeld = false;
+            next(true);
+        }
     }
 
     /** Stops everything and frees the sprites. */
     destroy() {
+        document.removeEventListener('visibilitychange', this._onVisibility);
         clearInterval(this._celebrate);
         clearInterval(this._showdownTick);
         clearInterval(this._rumbleTimer);
@@ -1279,13 +1456,26 @@ class DrawPlayback {
      *
      * @param {Function} fn - Callback.
      * @param {number} ms - Delay at speed 1.
+     * @param {boolean} [cleanup] - Still run it when the timers are settled (see _settle).
      */
-    _later(fn, ms) {
+    _later(fn, ms, cleanup = false) {
+        this._timer(fn, ms / this.speed, cleanup);
+    }
+
+    /**
+     * Schedules a callback; a cleanup one (removing a flash, a floating
+     * text…) still runs when the timers are settled instead of fired.
+     *
+     * @param {Function} fn
+     * @param {number} ms - Real delay.
+     * @param {boolean} cleanup
+     */
+    _timer(fn, ms, cleanup) {
         const id = setTimeout(() => {
             this.timers.delete(id);
             fn();
-        }, ms / this.speed);
-        this.timers.add(id);
+        }, ms);
+        this.timers.set(id, { fn, cleanup });
     }
 
     /**
@@ -1309,10 +1499,124 @@ class DrawPlayback {
 
     /** Cancels every pending delayed callback. */
     _clearTimers() {
-        for (const id of this.timers) {
+        for (const id of this.timers.keys()) {
             clearTimeout(id);
         }
         this.timers.clear();
+    }
+
+    /**
+     * Settles what is under way, for a skip or a hidden tab: pending effects
+     * and sounds are dropped, their cleanups run now (nothing stays flashing
+     * or floating), and the end's pause is kept to be resumed.
+     */
+    _settle() {
+        const timers = [...this.timers.values()];
+        this._clearTimers();
+        for (const timer of timers) {
+            if (timer.cleanup) {
+                timer.fn();
+            }
+        }
+        for (const cls of ['draw-hit', 'draw-healed', 'draw-shake', 'draw-lane-hit', 'draw-lane-white']) {
+            this.arena.root.classList.remove(cls);
+            for (const el of this.arena.root.querySelectorAll(`.${cls}`)) {
+                el.classList.remove(cls);
+            }
+        }
+        if (this.sound) {
+            this.sound.stop();
+        }
+    }
+
+    /** Runs the end's pause again, then shows the winners (after a skip settled it, or back from a hidden tab). */
+    _schedulePendingEnd() {
+        this._later(() => {
+            const next = this._pendingEnd;
+            this._pendingEnd = null;
+            if (next) {
+                next(false);
+            }
+        }, 1500);
+    }
+
+    /**
+     * The tab is hidden. The battle keeps its time (caught up on return), so
+     * here everything under way is settled and the end, if it was waiting,
+     * waits for the tab. A finisher in progress is resolved to the winner
+     * screen; the showdown keeps running in real time (chat still counts).
+     */
+    _onHide() {
+        if (this.finished) {
+            return;
+        }
+        if (!this.inScene) {
+            this._settle();
+            if (this._pendingEnd) {
+                this._endHeld = true;
+            }
+            return;
+        }
+        if (!this.sceneTimed || this._finishing) {
+            this._resolveScene();
+            return;
+        }
+        this._settle();
+    }
+
+    /** Ends a winners' scene at once: the screen back to normal, then the winner screen. */
+    _resolveScene() {
+        this._settle();
+        clearInterval(this._showdownTick);
+        clearInterval(this._rumbleTimer);
+        this.arena.root.style.transform = '';
+        this.arena.el.getAnimations().forEach(a => a.cancel());
+        Object.assign(this.arena.el.style, { transform: '', transition: '', transformOrigin: '' });
+        for (const el of this.arena.el.querySelectorAll('.draw-whiteout, .draw-slash')) {
+            el.remove();
+        }
+        this._closeShowdown(true);
+    }
+
+    /**
+     * Back from a hidden tab (or a long stall): applies every event the
+     * clock passed, silently (no sounds, toasts or floating numbers, the
+     * same state-only way as skip), up to just before the end, so the field
+     * shows the state it would have reached; the end still plays in view.
+     *
+     * @param {number} target - Where the battle clock would be now.
+     */
+    _catchUp(target) {
+        this._settle();
+        const events = this.result.events;
+        const end = events.find(e => e.type === 'end');
+        const until = end ? Math.min(target, end.t - 1) : target;
+        while (this.index < events.length && events[this.index].t <= until) {
+            this._apply(events[this.index++], true);
+        }
+        this.clock = Math.max(this.clock, until);
+        // the next blows already under way: their warning shows, their windup is not replayed late
+        for (let i = this.index; i < events.length; i++) {
+            const e = events[i];
+            if (e.type !== 'attack') {
+                continue;
+            }
+            if (e.t - DRAW_WARN_MS > this.clock) {
+                break;
+            }
+            if (!this.warned.has(i)) {
+                this.warned.add(i);
+                this._warn(e.kind);
+            }
+            if (e.t - this.arena.bossDef.windupMs[e.kind] <= this.clock) {
+                this.cued.add(i);
+            }
+        }
+        this._countAlive();
+        this._updateMood(false);
+        // nothing slides into its new place: transitions are off for the frame that shows the new state
+        this.arena.el.classList.add('draw-snap');
+        requestAnimationFrame(() => requestAnimationFrame(() => this.arena.el.classList.remove('draw-snap')));
     }
 
     /**
@@ -1347,6 +1651,10 @@ class DrawPlayback {
             case 'start':
             case 'bossSpawn':
                 this._setBoss(e.cycle, e.bossHp, e.bossMaxHp);
+                if (e.type === 'bossSpawn' && instant) {
+                    this.bossBody.classList.remove('draw-boss-dead');
+                    this.boss.stop().playAnimation('idle');
+                }
                 if (e.type === 'bossSpawn' && !instant) {
                     this.bossBody.classList.remove('draw-boss-dead');
                     this.boss.stop().playAnimation('spawn').playAnimation('idle');
@@ -1360,7 +1668,7 @@ class DrawPlayback {
                 this._setBossHp(e.bossHp);
                 this._updateMood(instant);
                 if (!instant) {
-                    this._float(this.arena.bossZone, `-${e.damage}`, 'draw-float-damage');
+                    this._float(this.arena.bossZone, `-${drawNumber(e.damage)}`, 'draw-float-damage');
                     this._chipAnimations();
                     this._chipSounds();
                 }
@@ -1387,6 +1695,13 @@ class DrawPlayback {
                     this._sfx('heal', {}, 1100);
                     if (this.sound) {
                         this.sound.cueMusic();
+                    }
+                }
+                else {
+                    this.bossBody.classList.add('draw-boss-dead');
+                    this.boss.stop();
+                    if (this.boss.lastFrame && this.boss.lastFrame.die !== undefined) {
+                        this.boss.setFrame(this.boss.lastFrame.die);
                     }
                 }
                 this._updateMood(instant);
@@ -1433,8 +1748,7 @@ class DrawPlayback {
                     this.arena.deathToast(state);
                 }
                 else {
-                    state.animator.stop();
-                    state.animator.setFrame(state.animator.lastFrame.death);
+                    state.sprite.hold('death');
                 }
             }
             else if (!instant) {
@@ -1527,7 +1841,7 @@ class DrawPlayback {
      */
     _setBossHp(hp) {
         this.arena.bossFill.style.width = `${(hp / this.bossMaxHp) * 100}%`;
-        this.arena.bossHpText.textContent = `${hp.toLocaleString('pt-BR')} / ${this.bossMaxHp.toLocaleString('pt-BR')}`;
+        this.arena.bossHpText.textContent = `${drawNumber(hp)} / ${drawNumber(this.bossMaxHp)}`;
     }
 
     /**
@@ -1541,7 +1855,7 @@ class DrawPlayback {
         el.classList.remove(className);
         void el.offsetWidth;
         el.classList.add(className);
-        this._later(() => el.classList.remove(className), ms);
+        this._later(() => el.classList.remove(className), ms, true);
     }
 
     /**
@@ -1556,7 +1870,7 @@ class DrawPlayback {
         el.style.left = `${30 + Math.random() * 40}%`;
         el.style.animationDuration = `${900 / this.speed}ms`;
         anchor.appendChild(el);
-        this._later(() => el.remove(), 900);
+        this._later(() => el.remove(), 900, true);
     }
 
     /**
@@ -1574,24 +1888,16 @@ class DrawPlayback {
         Object.assign(stage.style, { width: `${size}px`, height: `${size}px` });
         stage.append(drawEl('div', 'draw-rays'), drawEl('div', 'draw-glow'));
         const def = state.def;
-        const [bx, by, bw, bh] = def.anims.idle.box || [0, 0, def.w, def.h];
-        const holder = drawEl('div', 'draw-sprite');
-        Object.assign(holder.style, {
-            left: `${Math.round(size / 2 - (bx + bw / 2) * scale)}px`,
-            top: `${Math.round(size * 0.82 - (by + bh) * scale)}px`,
-            width: `${def.w * scale}px`,
-            height: `${def.h * scale}px`
-        });
-        stage.appendChild(holder);
-        const animator = drawCharacter(holder, def, scale);
+        const animator = new Sprite(stage, def, { scale, at: [size / 2, size * 0.82], className: 'draw-sprite' }).animator;
         const attacks = def.attacks[state.kind] || Object.values(def.attacks)[0];
         animator.playAnimation(attacks[0]).playAnimation('idle');
-        this.arena.animators.push(animator);
+        this.arena.track(animator, true);
         this.championAnimators = (this.championAnimators || []).concat({ animator, attack: attacks[0] });
 
-        const kinds = Object.keys(DRAW_DATA.effects);
+        // the victory sparkles: Spell (a star burst) and Hit 2 (a twinkling cluster)
+        const kinds = [DRAW_DATA.showdownFx.cheer_spell, DRAW_DATA.showdownFx.cheer_hit];
         for (let i = 0; i < 12; i++) {
-            const fx = DRAW_DATA.effects[kinds[i % kinds.length]];
+            const fx = kinds[i % kinds.length];
             const angle = (i / 12) * Math.PI * 2 + Math.random() * 0.4;
             const radius = (95 + Math.random() * 60) * size / 320;
             const particle = drawEl('div', 'draw-particle');
@@ -1605,7 +1911,7 @@ class DrawPlayback {
             });
             const sparkle = drawCharacter(particle, fx, 3);
             sparkle.playAnimation('play');
-            this.arena.animators.push(sparkle);
+            this.arena.track(sparkle, true);
             stage.appendChild(particle);
         }
         card.appendChild(stage);
@@ -1622,7 +1928,7 @@ class DrawPlayback {
      * @param {boolean} instant - True when skipping.
      */
     _end(e, instant) {
-        const next = () => {
+        const next = (now) => {
             if (this.finished || this.inScene) {
                 return;
             }
@@ -1637,14 +1943,15 @@ class DrawPlayback {
                 this._startFinisher(e.winners);
             }
             else {
-                this._finale(e.winners, [], instant);
+                this._finale(e.winners, [], now);
             }
         };
         if (instant) {
-            next();
+            next(true);
         }
         else {
-            this._later(next, 1500);
+            this._pendingEnd = next;
+            this._schedulePendingEnd();
         }
     }
 
@@ -1654,18 +1961,15 @@ class DrawPlayback {
      *
      * @param {Function} fn
      * @param {number} ms
+     * @param {boolean} [cleanup] - Still run it when the timers are settled.
      */
-    _after(fn, ms) {
-        const id = setTimeout(() => {
-            this.timers.delete(id);
-            fn();
-        }, ms);
-        this.timers.add(id);
+    _after(fn, ms, cleanup = false) {
+        this._timer(fn, ms, cleanup);
     }
 
     /**
-     * A sprite standing on the showdown lane: its feet (from the idle pose) at
-     * the bottom of the returned box, its centre at the box's left edge.
+     * A sprite standing on the showdown lane: its feet (its pivot) at the
+     * top left corner of the returned box.
      *
      * @param {object} def - Hero or boss definition.
      * @param {number} scale - Pixel scale.
@@ -1673,22 +1977,10 @@ class DrawPlayback {
      * @returns {{box: HTMLElement, animator: SpriteAnimator}}
      */
     _laneSprite(def, scale, flip) {
-        const idle = Array.isArray(def.anims.idle) ? def.anims.idle[0] : def.anims.idle;
-        const [bx, by, bw, bh] = idle.box || [0, 0, def.w, def.h];
-        const centre = flip ? def.w - (bx + bw / 2) : bx + bw / 2;
         const box = drawEl('div', 'draw-lane-sprite');
-        const holder = drawEl('div', 'draw-sprite');
-        Object.assign(holder.style, {
-            left: `${Math.round(-centre * scale)}px`,
-            top: `${Math.round(-(by + bh) * scale)}px`,
-            width: `${def.w * scale}px`,
-            height: `${def.h * scale}px`
-        });
-        holder.classList.toggle('draw-flip', flip);
-        box.appendChild(holder);
-        const animator = drawCharacter(holder, def, scale);
+        const animator = new Sprite(box, def, { scale, flip, className: 'draw-sprite' }).animator;
         animator.playAnimation('idle');
-        this.arena.animators.push(animator);
+        this.arena.track(animator, true);
         return { box, animator };
     }
 
@@ -1713,7 +2005,7 @@ class DrawPlayback {
             boss.animator.stop().playAnimation('walk');
             boss.box.style.transition = `left ${seconds}s linear`;
             boss.box.style.left = `${reach}px`;
-        }, 60);
+        }, 60, true);
 
         const start = performance.now();
         this.showdownEnd = start + seconds * 1000;
@@ -1726,7 +2018,7 @@ class DrawPlayback {
                 lastShown = shown;
                 this.countdown.textContent = String(shown);
                 this.countdown.classList.toggle('draw-countdown-hurry', shown <= 10);
-                if (shown <= 10 && shown > 0) {
+                if (shown <= 10 && shown > 0 && !document.hidden) {
                     this._sfx('tick', { force: true });
                 }
             }
@@ -1737,6 +2029,16 @@ class DrawPlayback {
         if (this.onShowdown) {
             this.onShowdown(ids.slice());
         }
+    }
+
+    /**
+     * Goes straight to the finisher scene of these winners, skipping the
+     * battle (the finale preview, preview.html).
+     *
+     * @param {string[]} ids - Winners' ids.
+     */
+    playFinisher(ids) {
+        this._startFinisher(ids);
     }
 
     /**
@@ -1754,6 +2056,7 @@ class DrawPlayback {
         this.confirmed = ids.slice();
         this.showdownBoss.box.style.left = `${Math.round(width * 0.68)}px`;
         const hero = this.showdownHeroes.get(ids[0]);
+        this._finishing = true;
         this._after(() => this._finaleOf(hero).full(this, hero), 900);
     }
 
@@ -1856,9 +2159,18 @@ class DrawPlayback {
         this.confirmed.push(id);
         const hero = this.showdownHeroes.get(id);
         const finale = this._finaleOf(hero);
+        if (document.hidden) {
+            // nobody is watching: counted, shown flared, and the showdown ends when it was the last one
+            hero.box.classList.add('draw-flare');
+            if (!this.showdownLeft.size) {
+                this._resolveScene();
+            }
+            return true;
+        }
         if (!this.showdownLeft.size) {
             clearInterval(this._showdownTick);
             this.countdown.textContent = '';
+            this._finishing = true;
             finale.full(this, hero);
             return true;
         }
@@ -1889,7 +2201,7 @@ class DrawPlayback {
             });
             const anim = drawCharacter(spark, fx, 3);
             anim.playAnimation('play');
-            this.arena.animators.push(anim);
+            this.arena.track(anim, true);
             hero.box.appendChild(spark);
         }
         this._sfx('flare', { force: true });
@@ -1931,7 +2243,7 @@ class DrawPlayback {
             spark.style.setProperty('--dy', `${Math.round(Math.sin(angle) * 130)}px`);
             const anim = drawCharacter(spark, fx, 3);
             anim.playAnimation('play');
-            this.arena.animators.push(anim);
+            this.arena.track(anim, true);
             hero.box.appendChild(spark);
         }
 
@@ -1994,19 +2306,11 @@ class DrawPlayback {
         const y1 = -bossBox[3] * DRAW_SCALE * 0.5;
 
         const bolt = drawEl('div', 'draw-bolt');
-        const holder = drawEl('div', 'draw-sprite');
-        const scale = 3;
-        Object.assign(holder.style, {
-            left: `${-fx.bolt.w * scale / 2}px`,
-            top: `${-fx.bolt.h * scale / 2}px`,
-            width: `${fx.bolt.w * scale}px`,
-            height: `${fx.bolt.h * scale}px`
-        });
-        bolt.appendChild(holder);
-        const anim = drawCharacter(holder, fx.bolt, scale);
+        const anim = new Sprite(bolt, fx.bolt, { scale: 3, pivot: 'center', className: 'draw-sprite' }).animator;
         anim.playAnimation('play');
-        this.arena.animators.push(anim);
+        this.arena.track(anim, true);
         this.showdownLane.appendChild(bolt);
+        this._after(() => bolt.remove(), flight, true);
         const x1 = target() + (last ? 0 : -20);
         bolt.animate([
             { transform: `translate(${x0}px, ${y0}px) scale(.6)` },
@@ -2017,21 +2321,13 @@ class DrawPlayback {
             bolt.remove();
             const here = target();
             const blast = drawEl('div', 'draw-blast');
-            const blastHolder = drawEl('div', 'draw-sprite');
-            const blastScale = last ? 6 : 4;
             Object.assign(blast.style, { left: `${here}px`, top: `${y1}px` });
-            Object.assign(blastHolder.style, {
-                left: `${-fx.blast.w * blastScale / 2}px`,
-                top: `${-fx.blast.h * blastScale / 2}px`,
-                width: `${fx.blast.w * blastScale}px`,
-                height: `${fx.blast.h * blastScale}px`
-            });
-            blast.append(drawEl('div', 'draw-blast-flash'), blastHolder);
-            const blastAnim = drawCharacter(blastHolder, fx.blast, blastScale);
+            blast.appendChild(drawEl('div', 'draw-blast-flash'));
+            const blastAnim = new Sprite(blast, fx.blast, { scale: last ? 6 : 4, pivot: 'center', className: 'draw-sprite' }).animator;
             blastAnim.playAnimation('play');
-            this.arena.animators.push(blastAnim);
+            this.arena.track(blastAnim, true);
             this.showdownLane.appendChild(blast);
-            this._after(() => blast.remove(), fx.blast.anims.play.durations.reduce((a, b) => a + b, 0) + 200);
+            this._after(() => blast.remove(), fx.blast.anims.play.durations.reduce((a, b) => a + b, 0) + 200, true);
             this._sfx('blast', { force: true });
             this._flash(this.arena.el, 'draw-shake');
             this._flash(boss.box, 'draw-lane-hit', 300);
@@ -2040,18 +2336,384 @@ class DrawPlayback {
                 this._whiteout(blast);
                 return;
             }
-            if (!this.sceneTimed) {
-                boss.animator.stop().playAnimation('hurt').playAnimation('idle');
+            this._knockBack(here);
+        }, flight);
+    }
+
+    /**
+     * A small finale's blow lands: the boss flinches and, in the showdown, is
+     * pushed back and walks on towards the winners.
+     *
+     * @param {number} here - The boss's position when hit (lane pixels).
+     */
+    _knockBack(here) {
+        const boss = this.showdownBoss;
+        if (!this.sceneTimed) {
+            boss.animator.stop().playAnimation('hurt').playAnimation('idle');
+            return;
+        }
+        boss.animator.stop().playAnimation('hurt').playAnimation('walk');
+        const left = Math.max(0, (this.showdownEnd - performance.now()) / 1000);
+        boss.box.style.transition = 'none';
+        boss.box.style.left = `${here + 70}px`;
+        void boss.box.offsetWidth;
+        boss.box.style.transition = `left ${left.toFixed(2)}s linear`;
+        boss.box.style.left = `${this.showdownReach}px`;
+    }
+
+    /**
+     * The spectral sword over a hero: a spinning blade drawn in the lane at a
+     * point, made of two layers (the outer one moves, the inner one turns).
+     * The sprite's blade points down and to the right, so a turn of `aim`
+     * degrees minus 45 points it along `aim`.
+     *
+     * @param {number} x - Lane pixels.
+     * @param {number} y
+     * @param {number} scale - Pixel scale.
+     * @param {number} [start] - Where the blade points at first (degrees; 90 = down).
+     * @returns {{outer: HTMLElement, inner: HTMLElement, aim: Function}}
+     */
+    _spectralSword(x, y, scale, start = -90) {
+        const outer = drawEl('div', 'draw-swordfx');
+        Object.assign(outer.style, { left: `${x}px`, top: `${y}px` });
+        const inner = drawEl('div', 'draw-swordfx-turn');
+        outer.appendChild(inner);
+        const anim = new Sprite(inner, DRAW_DATA.showdownFx.sword, { scale, pivot: 'center', className: 'draw-sprite' }).animator;
+        anim.playAnimation('play');
+        this.arena.track(anim, true);
+        this.showdownLane.appendChild(outer);
+        const aim = (degrees, ms) => {
+            inner.style.transition = ms ? `transform ${ms}ms cubic-bezier(.45, 0, .2, 1)` : 'none';
+            inner.style.transform = `rotate(${degrees - 45}deg)`;
+        };
+        aim(start, 0);
+        return { outer, inner, aim };
+    }
+
+    /**
+     * Where a sword over a hero starts (above their head) and where it strikes
+     * the boss, with the angle from one to the other (lane pixels, degrees).
+     *
+     * @param {object} hero - Scene hero.
+     * @param {number} lift - Pixels above the head.
+     */
+    _swordPath(hero, lift) {
+        const heroBox = this._idleBox(hero.state.def);
+        const bossBox = this._idleBox(this.arena.bossDef);
+        const x0 = parseFloat(hero.box.style.left);
+        const y0 = hero.y - heroBox[3] * hero.scale - lift;
+        const x1 = parseFloat(getComputedStyle(this.showdownBoss.box).left) - 10;
+        const y1 = -bossBox[3] * DRAW_SCALE * 0.5;
+        return { x0, y0, x1, y1, angle: Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI };
+    }
+
+    /**
+     * The holy light on a hero: a soft beam pouring from above the screen,
+     * with a brighter core and faint shafts drifting in it, a glow behind
+     * the hero, light pooling on the ground and motes rising, all screened
+     * onto the scene. A brief one fades out after a moment.
+     *
+     * @param {object} hero - Scene hero.
+     * @param {boolean} lasting - Stays (the full finale) or fades (the small one).
+     * @returns {HTMLElement}
+     */
+    _holyLight(hero, lasting) {
+        const height = this._idleBox(hero.state.def)[3] * hero.scale;
+        const light = drawEl('div', lasting ? 'draw-holy' : 'draw-holy draw-holy-brief');
+        Object.assign(light.style, { left: hero.box.style.left, top: `${hero.y}px` });
+        light.style.setProperty('--hero-h', `${Math.round(height)}px`);
+        for (const part of ['beam', 'core', 'shafts', 'bloom', 'halo']) {
+            light.appendChild(drawEl('div', `draw-holy-${part}`));
+        }
+        const motes = drawEl('div', 'draw-holy-motes');
+        for (let i = 0; i < 16; i++) {
+            const mote = drawEl('i');
+            mote.style.left = `${Math.round((Math.random() - 0.5) * 150)}px`;
+            mote.style.animationDelay = `${(Math.random() * 2.4).toFixed(2)}s`;
+            mote.style.animationDuration = `${(1.8 + Math.random() * 1.4).toFixed(2)}s`;
+            mote.style.setProperty('--drift', `${Math.round((Math.random() - 0.5) * 40)}px`);
+            motes.appendChild(mote);
+        }
+        light.appendChild(motes);
+        this.showdownLane.insertBefore(light, hero.box);
+        return light;
+    }
+
+    /**
+     * The spectral sword finale, full (about 6 s): a holy light and a chorus
+     * rise around the hero (who keeps idling, glowing blue) as the camera
+     * slowly closes in; the big spinning sword appears blade down and rises
+     * high over them, slowly turns to the boss while the music swells, draws
+     * power in, pulls back and darts at the boss with a ringing "shin", and
+     * its white slash across the screen widens into the winner screen.
+     *
+     * @param {object} hero - Scene hero.
+     */
+    _swordFull(hero) {
+        const boss = this.showdownBoss;
+        boss.box.style.left = getComputedStyle(boss.box).left;
+        boss.box.style.transition = 'none';
+        boss.animator.stop().playAnimation('idle');
+        hero.animator.stop().playAnimation('idle');
+        hero.box.classList.add('draw-holy-glow');
+        hero.box.style.zIndex = '3';
+        this._holyLight(hero, true);
+        this._sfx('holy', { force: true });
+        this._sfx('holy_air', { force: true }, 300);
+
+        // the camera slowly closes in on the hero
+        const el = this.arena.el;
+        const lane = this.showdownLane;
+        const heroBox = this._idleBox(hero.state.def);
+        const focusX = parseFloat(hero.box.style.left) + 140;
+        const focusY = lane.offsetTop + hero.y - heroBox[3] * hero.scale - 60;
+        el.style.transformOrigin = `${Math.round(focusX)}px ${Math.round(focusY)}px`;
+        el.style.transition = 'transform 2000ms cubic-bezier(.3, 0, .25, 1)';
+        void el.offsetWidth;
+        el.style.transform = 'scale(1.16)';
+
+        // the sword appears blade down and rises high over the hero
+        const path = this._swordPath(hero, 160);
+        const sword = this._spectralSword(path.x0, path.y0, 8, 90);
+        sword.outer.animate([
+            { opacity: 0, transform: 'translateY(110px)' },
+            { opacity: 1, transform: 'translateY(70px)', offset: 0.3 },
+            { opacity: 1, transform: 'translateY(0)' }
+        ], { duration: 1700, delay: 300, easing: 'cubic-bezier(.25, .1, .25, 1)', fill: 'both' });
+
+        // the camera, as explicit transforms (origin 0 0): `look` centres a lane point at a zoom; `onHero` is the zoom on the hero
+        const laneTop = lane.offsetTop;
+        const look = (x, y, zoom) => {
+            // kept inside the arena (no black beyond its edges)
+            const [w, h] = [el.offsetWidth, el.offsetHeight];
+            const tx = Math.min(0, Math.max(w * (1 - zoom), w / 2 - zoom * x));
+            const ty = Math.min(0, Math.max(h * (1 - zoom), h / 2 - zoom * (y + laneTop)));
+            return `translate(${Math.round(tx)}px, ${Math.round(ty)}px) scale(${zoom})`;
+        };
+        const onHero = `translate(${Math.round((1 - 1.16) * focusX)}px, ${Math.round((1 - 1.16) * focusY)}px) scale(1.16)`;
+        const onSword = look(path.x0, path.y0, 1.9);
+
+        this._after(() => {
+            // it slowly turns to the boss while the music swells, and the camera closes in on it until the dart
+            sword.aim(path.angle, 1800);
+            Object.assign(el.style, { transition: 'none', transformOrigin: '0 0', transform: onHero });
+            el.animate([{ transform: onHero }, { transform: onSword }], { duration: 2700, easing: 'cubic-bezier(.4, 0, .3, 1)', fill: 'forwards' });
+            this._sfx('swell', { force: true });
+            this._sfx('swell', { force: true, volume: 0.8, pitch: 1.5 }, 900);
+            if (this.sound) {
+                this.sound.playMusic(300, 'battle');
+                this.sound.setMusicMood('epic');
+            }
+        }, 2000);
+
+        this._after(() => {
+            // power rushes into the blade and the ground trembles harder and harder
+            this._sfx('charge', { force: true });
+            sword.outer.classList.add('draw-swordfx-charged');
+            const root = this.arena.root;
+            const started = performance.now();
+            clearInterval(this._rumbleTimer);
+            this._rumbleTimer = setInterval(() => {
+                const amp = 0.6 + 4.4 * Math.min(1, (performance.now() - started) / 1000);
+                root.style.transform = `translate(${((Math.random() * 2 - 1) * amp).toFixed(1)}px, ${((Math.random() * 2 - 1) * amp * 0.7).toFixed(1)}px)`;
+            }, 40);
+            const fx = DRAW_DATA.showdownFx.orb;
+            for (let i = 0; i < 14; i++) {
+                const a = (i / 14) * Math.PI * 2;
+                const spark = drawEl('div', 'draw-converge draw-converge-blue');
+                Object.assign(spark.style, {
+                    left: `${-fx.w}px`,
+                    top: `${-fx.h}px`,
+                    width: `${fx.w * 2}px`,
+                    height: `${fx.h * 2}px`,
+                    animationDelay: `${((i % 7) * 0.08).toFixed(2)}s`
+                });
+                spark.style.setProperty('--dx', `${Math.round(Math.cos(a) * 190)}px`);
+                spark.style.setProperty('--dy', `${Math.round(Math.sin(a) * 150)}px`);
+                const anim = drawCharacter(spark, fx, 2);
+                anim.playAnimation('play');
+                this.arena.track(anim, true);
+                sword.outer.appendChild(spark);
+            }
+        }, 3700);
+
+        this._after(() => {
+            for (const spark of sword.outer.querySelectorAll('.draw-converge')) {
+                spark.remove();
+            }
+            clearInterval(this._rumbleTimer);
+            this.arena.root.style.transform = '';
+            this._swordDart(sword, path, onSword, look);
+        }, 4700);
+    }
+
+    /**
+     * The dart of the full sword finale, with the camera riding along: the
+     * camera leaves the hero and follows the sword to the boss; on contact the
+     * sword and the camera freeze for a beat (hit-stop) while everything else
+     * keeps moving (the impact streak, the boss going white and falling); then
+     * the sword passes through and flies on with the camera, which comes back
+     * to its place just in time for the white slash to wipe the screen.
+     *
+     * @param {object} sword - From _spectralSword.
+     * @param {object} path - From _swordPath (lane pixels, degrees).
+     * @param {string} here - The camera's transform when the dart starts (origin 0 0).
+     * @param {Function} look - (x, y, zoom) → the camera transform centring that lane point.
+     */
+    _swordDart(sword, path, here, look) {
+        const el = this.arena.el;
+        const rad = path.angle * Math.PI / 180;
+        const dx = path.x1 - path.x0;
+        const dy = path.y1 - path.y0;
+        const through = { x: dx + Math.cos(rad) * 520, y: dy + Math.sin(rad) * 520 };
+        el.getAnimations().forEach(a => a.cancel());
+        Object.assign(el.style, { transition: 'none', transformOrigin: '0 0', transform: here });
+
+        // pull back, then the dart, the camera following to the boss
+        const back = { x: -Math.cos(rad) * 40, y: -Math.sin(rad) * 40 };
+        sword.outer.getAnimations().forEach(a => a.cancel());
+        const dart = { duration: 260, easing: 'cubic-bezier(.6, 0, .9, .4)', fill: 'forwards' };
+        const flight = sword.outer.animate([
+            { transform: 'translate(0, 0)' },
+            { transform: `translate(${back.x}px, ${back.y}px)`, offset: 0.45 },
+            { transform: `translate(${dx}px, ${dy}px)` }
+        ], dart);
+        el.animate([{ transform: here }, { transform: look(path.x1, path.y1, 2) }], dart);
+        this._sfx('shin', { force: true }, 110);
+        // each step follows the animation's own end (a timer would drift from what is on screen);
+        // a resolved scene cancels the animations, which ends the chain
+        const after = (animation, step) => animation.finished.then(() => this.inScene && step()).catch(() => {});
+
+        after(flight, () => {
+            // contact: the sword and the camera hold; the rest goes on
+            const boss = this.showdownBoss;
+            this._impactStreak(path.x1, path.y1, path.angle, 6);
+            this._sfx('hit_melee', { force: true, pitch: 0.8 });
+            boss.box.classList.add('draw-lane-white');
+            this._bossFalls(true);
+            const swordSprite = this.arena.animators.find(a => sword.inner.contains(a.spriteElement));
+            if (swordSprite) {
+                swordSprite.setPlaybackRate(0);
+            }
+            this._after(() => {
+                // through the boss and on, the camera going with it, then back home
+                boss.box.classList.remove('draw-lane-white');
+                if (swordSprite) {
+                    swordSprite.setPlaybackRate(1);
+                }
+                const pass = { duration: 300, easing: 'cubic-bezier(.3, .6, .5, 1)', fill: 'forwards' };
+                sword.outer.getAnimations().forEach(a => a.cancel());
+                sword.outer.animate([
+                    { transform: `translate(${dx}px, ${dy}px)`, opacity: 1 },
+                    { transform: `translate(${through.x}px, ${through.y}px)`, opacity: 0 }
+                ], pass);
+                el.getAnimations().forEach(a => a.cancel());
+                const passed = look(path.x0 + through.x * 0.6, path.y0 + through.y * 0.6, 1.5);
+                after(el.animate([{ transform: look(path.x1, path.y1, 2) }, { transform: passed }], pass), () => {
+                    el.getAnimations().forEach(a => a.cancel());
+                    const home = el.animate([{ transform: passed }, { transform: 'translate(0px, 0px) scale(1)' }],
+                        { duration: 420, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' });
+                    // the slash starts while the camera is still on its way back
+                    this._after(() => {
+                        sword.outer.remove();
+                        this._flash(this.arena.root, 'draw-shake', 300);
+                        this._slashWipe(path.x1, path.y1, path.angle);
+                    }, 120);
+                    after(home, () => {
+                        el.getAnimations().forEach(a => a.cancel());
+                        Object.assign(el.style, { transform: '', transition: '', transformOrigin: '' });
+                    });
+                });
+            }, 150);
+        });
+    }
+
+    /**
+     * The sword's impact streak (Effect 4) at a point of the lane, along the blow.
+     *
+     * @param {number} x - Lane pixels.
+     * @param {number} y
+     * @param {number} angle - Direction of the blow (degrees).
+     * @param {number} scale - Pixel scale.
+     */
+    _impactStreak(x, y, angle, scale) {
+        const fx = DRAW_DATA.showdownFx.streak;
+        const box = drawEl('div', 'draw-impact');
+        Object.assign(box.style, { left: `${x}px`, top: `${y}px`, transform: `rotate(${angle - 45}deg)` });
+        const anim = new Sprite(box, fx, { scale, pivot: 'center', className: 'draw-sprite' }).animator;
+        anim.playAnimation('play');
+        this.arena.track(anim, true);
+        this.showdownLane.appendChild(box);
+        this._after(() => box.remove(), fx.anims.play.durations.reduce((a, b) => a + b, 0) + 400, true);
+    }
+
+    /**
+     * The sword's white slash across the screen, at the impact and along the
+     * blow, widening until it covers everything; the winner screen is put in
+     * place under it, then the light fades.
+     *
+     * @param {number} x - Impact point in the lane (lane pixels).
+     * @param {number} y
+     * @param {number} angle - Direction of the blow (degrees).
+     */
+    _slashWipe(x, y, angle) {
+        const scale = drawScreenScale(this.arena.el);
+        const arena = this.arena.el.getBoundingClientRect();
+        const lane = this.showdownLane.getBoundingClientRect();
+        const slash = drawEl('div', 'draw-slash');
+        Object.assign(slash.style, {
+            left: `${Math.round((lane.left - arena.left) / scale + x)}px`,
+            top: `${Math.round((lane.top - arena.top) / scale + y)}px`
+        });
+        this.arena.el.appendChild(slash);
+        slash.animate([
+            { transform: `translate(-50%, -50%) rotate(${angle}deg) scale(.05, 1)`, opacity: 1 },
+            { transform: `translate(-50%, -50%) rotate(${angle}deg) scale(1, 1)`, opacity: 1, offset: 0.35 },
+            { transform: `translate(-50%, -50%) rotate(${angle}deg) scale(1, 260)`, opacity: 1 }
+        ], { duration: 700, easing: 'cubic-bezier(.5, 0, .9, .5)', fill: 'forwards' });
+        this._after(() => {
+            this._closeShowdown();
+            slash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1400, easing: 'ease-out', fill: 'forwards' });
+            this._after(() => slash.remove(), 1500, true);
+        }, 760);
+    }
+
+    /**
+     * The spectral sword finale, small (about 1.5 s): a short holy flash and
+     * blue glow, the sword appears blade down and rises over the hero, turns
+     * to the boss and darts at it with a "shin", knocking the boss back.
+     *
+     * @param {object} hero - Scene hero.
+     */
+    _swordSmall(hero) {
+        hero.box.classList.add('draw-holy-glow');
+        const flash = this._holyLight(hero, false);
+        this._after(() => flash.remove(), 1600, true);
+        this._sfx('holy', { force: true, volume: 0.5 });
+        const path = this._swordPath(hero, 60);
+        const sword = this._spectralSword(path.x0, path.y0, 5, 90);
+        sword.outer.animate([{ opacity: 0, transform: 'translateY(50px)' }, { opacity: 1, transform: 'translateY(0)' }],
+            { duration: 450, easing: 'ease-out', fill: 'both' });
+        this._after(() => sword.aim(path.angle, 500), 450);
+        this._after(() => {
+            sword.outer.getAnimations().forEach(a => a.cancel());
+            sword.outer.animate([{ transform: 'translate(0, 0)' }, { transform: `translate(${path.x1 - path.x0}px, ${path.y1 - path.y0}px)` }],
+                { duration: 230, easing: 'cubic-bezier(.6, 0, .9, .4)', fill: 'forwards' });
+            this._sfx('shin', { force: true, volume: 0.6 });
+        }, 1050);
+        this._after(() => sword.outer.remove(), 1320, true);
+        this._after(() => {
+            if (!this.inScene) {
                 return;
             }
-            boss.animator.stop().playAnimation('hurt').playAnimation('walk');
-            const left = Math.max(0, (this.showdownEnd - performance.now()) / 1000);
-            boss.box.style.transition = 'none';
-            boss.box.style.left = `${here + 70}px`;
-            void boss.box.offsetWidth;
-            boss.box.style.transition = `left ${left.toFixed(2)}s linear`;
-            boss.box.style.left = `${this.showdownReach}px`;
-        }, flight);
+            const here = parseFloat(getComputedStyle(this.showdownBoss.box).left);
+            const bossBox = this.showdownBoss.box;
+            this._impactStreak(here - 10, path.y1, path.angle, 4);
+            this._sfx('hit_melee', { force: true, pitch: 0.9, volume: 0.7 });
+            bossBox.classList.add('draw-lane-white');
+            this._after(() => bossBox.classList.remove('draw-lane-white'), 160, true);
+            this._knockBack(here);
+        }, 1280);
     }
 
     /**
@@ -2084,7 +2746,7 @@ class DrawPlayback {
         this._after(() => {
             this._closeShowdown();
             light.classList.add('draw-whiteout-fade');
-            this._after(() => light.remove(), 1800);
+            this._after(() => light.remove(), 1800, true);
         }, 800);
     }
 
@@ -2113,6 +2775,14 @@ class DrawPlayback {
         if (!this.inScene || !this.showdownLeft.size) {
             return;
         }
+        if (document.hidden) {
+            for (const id of this.showdownLeft) {
+                this.showdownHeroes.get(id).box.classList.add('draw-executed');
+            }
+            this._resolveScene();
+            return;
+        }
+        this._finishing = true;
         const boss = this.showdownBoss;
         boss.animator.stop().playAnimation('melee').playAnimation('idle');
         this.countdown.textContent = '0';
@@ -2129,8 +2799,12 @@ class DrawPlayback {
         }, this.arena.bossDef.windupMs.melee);
     }
 
-    /** Ends the showdown and shows who kept the prize (and who lost it). */
-    _closeShowdown() {
+    /**
+     * Ends the showdown and shows who kept the prize (and who lost it).
+     *
+     * @param {boolean} [instant] - Straight to the winner screen, without its sounds.
+     */
+    _closeShowdown(instant = false) {
         if (!this.inScene) {
             return;
         }
@@ -2141,7 +2815,7 @@ class DrawPlayback {
         if (this.sound) {
             this.sound.stopMusic(400);
         }
-        this._finale(kept, forfeited, false);
+        this._finale(kept, forfeited, instant);
     }
 
     /**
@@ -2197,6 +2871,9 @@ class DrawPlayback {
             this._sfx('coin', {}, 1000);
         }
         this._celebrate = setInterval(() => {
+            if (document.hidden) {
+                return;
+            }
             for (const anim of this.championAnimators || []) {
                 anim.animator.stop().playAnimation(anim.attack).playAnimation('idle');
             }

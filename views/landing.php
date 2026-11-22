@@ -61,7 +61,7 @@ $events  = [3 => ['19:00', 'ui.landing.mock_launch', 'blue'], 10 => ['16:00', 'u
 $gameTag = [
     ['check', 'ui.landing.mock_key_received', 'blue', null],
     ['check', 'ui.landing.mock_in_review', 'green', null],
-    ['clock', 'ui.landing.mock_embargo', 'amber', $today->modify('+14 days')->format('d/m')],
+    ['clock', 'ui.landing.mock_embargo', 'amber', $today->modify('+14 days')->format(local_date_format('d/m'))],
 ];
 
 [$noteBefore, $noteAfter] = array_pad(explode('%s', __('ui.landing.preview_note'), 2), 2, '');

@@ -78,7 +78,7 @@ final class AccountEmails
             return null;
         }
 
-        $time = (new DateTimeImmutable('now', new DateTimeZone((string) ($user['timezone'] ?: 'UTC'))))->format('d/m/Y H:i T');
+        $time = (new DateTimeImmutable('now', new DateTimeZone((string) ($user['timezone'] ?: 'UTC'))))->format(local_date_format('d/m/Y H:i T', ($user['locale'] ?? null) ?: null));
 
         return Mailer::queue('password_changed', ['user' => $user], ['time' => $time], self::link($user, '/profile/security'));
     }

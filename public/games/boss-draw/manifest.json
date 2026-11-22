@@ -1,14 +1,14 @@
 {
   "name": "boss-draw",
-  "version": "1.5.0",
+  "version": "1.6.1",
   "contract": 1,
   "entry": "index.html",
   "languages": [
     "pt-BR",
     "en"
   ],
-  "built": "2026-11-05T23:01:59Z",
-  "changes": "Player profiles from StreamOrg (cosmetic looks: hero per side, effect, finale) with an optional default look in the answer; finales system with Classic; finisher scene when there is no showdown (first winner's finale).",
+  "built": "2026-11-22T04:43:05Z",
+  "changes": "1.6.1: 31 new heroes (granted by StreamOrg, not free); catalog items carry free (true for what every viewer has: the original seven heroes, the classic finale and the five scenes); scenes in the catalog for StreamOrg's profile cards (backdrop and hero spots per side); numbers follow the page language (HP, damage, counts in texts); a player without a hero of their own is always the default hero (no random heroes left); aura placement adjusted by hand for 14 heroes.",
   "options": [
     {
       "key": "hearts",
@@ -111,6 +111,20 @@
       "maxLength": 40,
       "default": "",
       "group": "battle"
+    },
+    {
+      "key": "scene",
+      "type": "select",
+      "choices": [
+        "royal",
+        "volcano",
+        "graveyard",
+        "dungeon",
+        "swamp",
+        "random"
+      ],
+      "default": "random",
+      "group": "battle"
     }
   ],
   "cosmetics": {
@@ -118,60 +132,5878 @@
       {
         "id": "adventurer",
         "name": "cosmetic.hero.adventurer",
-        "preview": "imagens/previews/hero_adventurer.png"
+        "preview": "imagens/previews/hero_adventurer.png",
+        "default": true,
+        "free": true,
+        "sprite": {
+          "sheet": "imagens/game/heroes/adventurer/sheet.png",
+          "frame": {
+            "w": 32,
+            "h": 32
+          },
+          "anchor": [
+            13.5,
+            31
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 13,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                5,
+                10,
+                19,
+                21
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                5,
+                9,
+                18,
+                22
+              ]
+            },
+            "death": {
+              "row": 7,
+              "count": 7,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                1,
+                9,
+                26,
+                23
+              ]
+            },
+            "hurt": {
+              "row": 6,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                1,
+                9,
+                25,
+                22
+              ]
+            },
+            "attack_attack_1": {
+              "row": 2,
+              "count": 10,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                5,
+                8,
+                27,
+                23
+              ]
+            },
+            "attack_attack_2": {
+              "row": 3,
+              "count": 10,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                5,
+                11,
+                26,
+                21
+              ]
+            },
+            "attack_attack_3": {
+              "row": 4,
+              "count": 10,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                4,
+                11,
+                28,
+                21
+              ]
+            },
+            "attack_bow": {
+              "row": 9,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                3,
+                11,
+                23,
+                20
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack_1",
+              "attack_attack_2",
+              "attack_attack_3"
+            ],
+            "ranged": [
+              "attack_bow"
+            ]
+          }
+        }
       },
       {
         "id": "dwarf",
         "name": "cosmetic.hero.dwarf",
-        "preview": "imagens/previews/hero_dwarf.png"
+        "preview": "imagens/previews/hero_dwarf.png",
+        "default": false,
+        "free": true,
+        "sprite": {
+          "sheet": "imagens/game/heroes/dwarf/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 32
+          },
+          "anchor": [
+            32.5,
+            29
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                21,
+                9,
+                26,
+                20
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                20,
+                7,
+                27,
+                22
+              ]
+            },
+            "death": {
+              "row": 7,
+              "count": 7,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                20,
+                7,
+                31,
+                23
+              ]
+            },
+            "hurt": {
+              "row": 6,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                20,
+                7,
+                27,
+                22
+              ]
+            },
+            "attack_attack_swing": {
+              "row": 3,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                18,
+                10,
+                34,
+                22
+              ]
+            },
+            "attack_attack_overhead": {
+              "row": 2,
+              "count": 7,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                1,
+                25,
+                28
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack_swing",
+              "attack_attack_overhead"
+            ]
+          }
+        }
       },
       {
         "id": "shadow_blade",
         "name": "cosmetic.hero.shadow_blade",
-        "preview": "imagens/previews/hero_shadow_blade.png"
+        "preview": "imagens/previews/hero_shadow_blade.png",
+        "default": false,
+        "free": true,
+        "sprite": {
+          "sheet": "imagens/game/heroes/shadow_blade/sheet.png",
+          "frame": {
+            "w": 72,
+            "h": 56
+          },
+          "anchor": [
+            34.5,
+            46
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                18,
+                20,
+                36,
+                26
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                18,
+                22,
+                27,
+                25
+              ]
+            },
+            "death": {
+              "row": 8,
+              "count": 7,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                18,
+                21,
+                40,
+                29
+              ]
+            },
+            "hurt": {
+              "row": 7,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                9,
+                21,
+                47,
+                25
+              ]
+            },
+            "attack_attack": {
+              "row": 2,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                17,
+                16,
+                49,
+                30
+              ]
+            },
+            "attack_attack_2": {
+              "row": 3,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                6,
+                8,
+                57,
+                46
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack",
+              "attack_attack_2"
+            ]
+          }
+        }
       },
       {
         "id": "elven_druid",
         "name": "cosmetic.hero.elven_druid",
-        "preview": "imagens/previews/hero_elven_druid.png"
+        "preview": "imagens/previews/hero_elven_druid.png",
+        "default": false,
+        "free": true,
+        "sprite": {
+          "sheet": "imagens/game/heroes/elven_druid/sheet.png",
+          "frame": {
+            "w": 72,
+            "h": 48
+          },
+          "anchor": [
+            33.5,
+            45
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                18,
+                23,
+                33,
+                22
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                17,
+                21,
+                36,
+                24
+              ]
+            },
+            "death": {
+              "row": 4,
+              "count": 7,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                18,
+                24,
+                40,
+                22
+              ]
+            },
+            "attack_attack": {
+              "row": 2,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                4,
+                20,
+                63,
+                25
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack"
+            ]
+          }
+        }
+      },
+      {
+        "id": "adventurer_naked",
+        "name": "cosmetic.hero.adventurer_naked",
+        "preview": "imagens/previews/hero_adventurer_naked.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/adventurer_naked/sheet.png",
+          "frame": {
+            "w": 32,
+            "h": 32
+          },
+          "anchor": [
+            13.5,
+            31
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 13,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                5,
+                10,
+                19,
+                21
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                5,
+                9,
+                18,
+                22
+              ]
+            },
+            "death": {
+              "row": 7,
+              "count": 7,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                1,
+                9,
+                26,
+                23
+              ]
+            },
+            "hurt": {
+              "row": 6,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                1,
+                9,
+                25,
+                22
+              ]
+            },
+            "attack_attack_1": {
+              "row": 2,
+              "count": 10,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                5,
+                8,
+                27,
+                23
+              ]
+            },
+            "attack_attack_2": {
+              "row": 3,
+              "count": 10,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                5,
+                11,
+                26,
+                21
+              ]
+            },
+            "attack_attack_3": {
+              "row": 4,
+              "count": 10,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                4,
+                11,
+                28,
+                21
+              ]
+            },
+            "attack_bow": {
+              "row": 9,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                3,
+                11,
+                23,
+                20
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack_1",
+              "attack_attack_2",
+              "attack_attack_3"
+            ],
+            "ranged": [
+              "attack_bow"
+            ]
+          }
+        }
+      },
+      {
+        "id": "adventurer_female",
+        "name": "cosmetic.hero.adventurer_female",
+        "preview": "imagens/previews/hero_adventurer_female.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/adventurer_female/sheet.png",
+          "frame": {
+            "w": 32,
+            "h": 32
+          },
+          "anchor": [
+            13.5,
+            31
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                4,
+                10,
+                19,
+                21
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                4,
+                8,
+                18,
+                23
+              ]
+            },
+            "death": {
+              "row": 4,
+              "count": 7,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                0,
+                9,
+                26,
+                22
+              ]
+            },
+            "hurt": {
+              "row": 3,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                0,
+                9,
+                25,
+                22
+              ]
+            },
+            "attack_attack": {
+              "row": 2,
+              "count": 9,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                4,
+                7,
+                27,
+                24
+              ]
+            },
+            "attack_attack_2": {
+              "row": 5,
+              "count": 9,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                3,
+                11,
+                26,
+                21
+              ]
+            },
+            "attack_attack_3": {
+              "row": 6,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                4,
+                12,
+                28,
+                20
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack",
+              "attack_attack_2",
+              "attack_attack_3"
+            ]
+          }
+        }
+      },
+      {
+        "id": "dwarf_berserker",
+        "name": "cosmetic.hero.dwarf_berserker",
+        "preview": "imagens/previews/hero_dwarf_berserker.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/dwarf_berserker/sheet.png",
+          "frame": {
+            "w": 96,
+            "h": 96
+          },
+          "anchor": [
+            47.5,
+            64
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                33,
+                46,
+                29,
+                18
+              ]
+            },
+            "walk": {
+              "row": 2,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                35,
+                44,
+                32,
+                20
+              ]
+            },
+            "death": {
+              "row": 7,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                23,
+                47,
+                45,
+                17
+              ]
+            },
+            "hurt": {
+              "row": 6,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                31,
+                46,
+                31,
+                18
+              ]
+            },
+            "attack_attack": {
+              "row": 4,
+              "count": 9,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                29,
+                30,
+                39,
+                39
+              ]
+            },
+            "attack_attack2": {
+              "row": 5,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                29,
+                33,
+                57,
+                48
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack",
+              "attack_attack2"
+            ]
+          }
+        }
+      },
+      {
+        "id": "elite_knight",
+        "name": "cosmetic.hero.elite_knight",
+        "preview": "imagens/previews/hero_elite_knight.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/elite_knight/sheet.png",
+          "frame": {
+            "w": 96,
+            "h": 96
+          },
+          "anchor": [
+            47.5,
+            64
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                32,
+                29,
+                33,
+                35
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                32,
+                30,
+                33,
+                34
+              ]
+            },
+            "death": {
+              "row": 6,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                32,
+                30,
+                39,
+                34
+              ]
+            },
+            "hurt": {
+              "row": 5,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                30,
+                28,
+                35,
+                36
+              ]
+            },
+            "attack_attack_(short)": {
+              "row": 7,
+              "count": 9,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                120,
+                60,
+                60,
+                160,
+                100
+              ],
+              "loop": false,
+              "box": [
+                8,
+                13,
+                76,
+                61
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack_(short)"
+            ]
+          }
+        }
+      },
+      {
+        "id": "elven_assassin",
+        "name": "cosmetic.hero.elven_assassin",
+        "preview": "imagens/previews/hero_elven_assassin.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/elven_assassin/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 32
+          },
+          "anchor": [
+            31.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                22,
+                9,
+                20,
+                23
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                22,
+                5,
+                20,
+                27
+              ]
+            },
+            "death": {
+              "row": 7,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                20,
+                10,
+                28,
+                22
+              ]
+            },
+            "hurt": {
+              "row": 6,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                20,
+                10,
+                22,
+                22
+              ]
+            },
+            "attack_attack": {
+              "row": 2,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                21,
+                10,
+                31,
+                22
+              ]
+            },
+            "attack_attack_2": {
+              "row": 4,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                20,
+                3,
+                22,
+                29
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack",
+              "attack_attack_2"
+            ]
+          }
+        }
+      },
+      {
+        "id": "gladiator",
+        "name": "cosmetic.hero.gladiator",
+        "preview": "imagens/previews/hero_gladiator.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/gladiator/sheet.png",
+          "frame": {
+            "w": 32,
+            "h": 32
+          },
+          "anchor": [
+            15.5,
+            31
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                7,
+                5,
+                17,
+                26
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                5,
+                6,
+                21,
+                25
+              ]
+            },
+            "death": {
+              "row": 4,
+              "count": 7,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                3,
+                6,
+                27,
+                25
+              ]
+            },
+            "hurt": {
+              "row": 3,
+              "count": 3,
+              "durations": [
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                5,
+                4,
+                22,
+                27
+              ]
+            },
+            "attack_attack": {
+              "row": 2,
+              "count": 7,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                4,
+                7,
+                28,
+                24
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack"
+            ]
+          }
+        }
+      },
+      {
+        "id": "monk",
+        "name": "cosmetic.hero.monk",
+        "preview": "imagens/previews/hero_monk.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/monk/sheet.png",
+          "frame": {
+            "w": 96,
+            "h": 96
+          },
+          "anchor": [
+            47.5,
+            64
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                37,
+                39,
+                20,
+                25
+              ]
+            },
+            "walk": {
+              "row": 2,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                30,
+                39,
+                33,
+                25
+              ]
+            },
+            "death": {
+              "row": 7,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                34,
+                40,
+                32,
+                24
+              ]
+            },
+            "hurt": {
+              "row": 6,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                31,
+                40,
+                26,
+                24
+              ]
+            },
+            "attack_attack": {
+              "row": 4,
+              "count": 15,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                27,
+                30,
+                62,
+                37
+              ]
+            },
+            "attack_attack_2": {
+              "row": 5,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                30,
+                41,
+                50,
+                23
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack",
+              "attack_attack_2"
+            ]
+          }
+        }
+      },
+      {
+        "id": "royal_spearman",
+        "name": "cosmetic.hero.royal_spearman",
+        "preview": "imagens/previews/hero_royal_spearman.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/royal_spearman/sheet.png",
+          "frame": {
+            "w": 96,
+            "h": 96
+          },
+          "anchor": [
+            46.5,
+            64
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                38,
+                30,
+                18,
+                34
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                32,
+                34,
+                39,
+                30
+              ]
+            },
+            "death": {
+              "row": 4,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                38,
+                30,
+                36,
+                34
+              ]
+            },
+            "hurt": {
+              "row": 3,
+              "count": 3,
+              "durations": [
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                37,
+                37,
+                32,
+                27
+              ]
+            },
+            "attack_attack": {
+              "row": 2,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                29,
+                37,
+                67,
+                27
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack"
+            ]
+          }
+        }
+      },
+      {
+        "id": "royal_knight",
+        "name": "cosmetic.hero.royal_knight",
+        "preview": "imagens/previews/hero_royal_knight.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/royal_knight/sheet.png",
+          "frame": {
+            "w": 128,
+            "h": 64
+          },
+          "anchor": [
+            64.5,
+            48
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                54,
+                18,
+                20,
+                30
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                49,
+                15,
+                28,
+                33
+              ]
+            },
+            "death": {
+              "row": 6,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                14,
+                25,
+                34
+              ]
+            },
+            "hurt": {
+              "row": 5,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                18,
+                24,
+                30
+              ]
+            },
+            "attack_attack": {
+              "row": 4,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                12,
+                65,
+                36
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack"
+            ]
+          }
+        }
+      },
+      {
+        "id": "royal_knight_alternate",
+        "name": "cosmetic.hero.royal_knight_alternate",
+        "preview": "imagens/previews/hero_royal_knight_alternate.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/royal_knight_alternate/sheet.png",
+          "frame": {
+            "w": 128,
+            "h": 64
+          },
+          "anchor": [
+            64.5,
+            48
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                54,
+                18,
+                20,
+                30
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                49,
+                15,
+                28,
+                33
+              ]
+            },
+            "death": {
+              "row": 6,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                14,
+                25,
+                34
+              ]
+            },
+            "hurt": {
+              "row": 5,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                18,
+                24,
+                30
+              ]
+            },
+            "attack_attack": {
+              "row": 4,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                12,
+                65,
+                36
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack"
+            ]
+          }
+        }
+      },
+      {
+        "id": "royal_knight_alternate_2",
+        "name": "cosmetic.hero.royal_knight_alternate_2",
+        "preview": "imagens/previews/hero_royal_knight_alternate_2.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/royal_knight_alternate_2/sheet.png",
+          "frame": {
+            "w": 128,
+            "h": 64
+          },
+          "anchor": [
+            64.5,
+            48
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                54,
+                18,
+                20,
+                30
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                49,
+                15,
+                28,
+                33
+              ]
+            },
+            "death": {
+              "row": 6,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                14,
+                25,
+                34
+              ]
+            },
+            "hurt": {
+              "row": 5,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                18,
+                24,
+                30
+              ]
+            },
+            "attack_attack": {
+              "row": 4,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                12,
+                65,
+                36
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack"
+            ]
+          }
+        }
+      },
+      {
+        "id": "royal_knight_green",
+        "name": "cosmetic.hero.royal_knight_green",
+        "preview": "imagens/previews/hero_royal_knight_green.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/royal_knight_green/sheet.png",
+          "frame": {
+            "w": 128,
+            "h": 64
+          },
+          "anchor": [
+            64.5,
+            48
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                54,
+                18,
+                20,
+                30
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                49,
+                15,
+                28,
+                33
+              ]
+            },
+            "death": {
+              "row": 6,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                14,
+                25,
+                34
+              ]
+            },
+            "hurt": {
+              "row": 5,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                18,
+                24,
+                30
+              ]
+            },
+            "attack_attack": {
+              "row": 4,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                12,
+                65,
+                36
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack"
+            ]
+          }
+        }
+      },
+      {
+        "id": "royal_knight_poor",
+        "name": "cosmetic.hero.royal_knight_poor",
+        "preview": "imagens/previews/hero_royal_knight_poor.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/royal_knight_poor/sheet.png",
+          "frame": {
+            "w": 128,
+            "h": 64
+          },
+          "anchor": [
+            64.5,
+            48
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                54,
+                18,
+                20,
+                30
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                49,
+                15,
+                28,
+                33
+              ]
+            },
+            "death": {
+              "row": 6,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                14,
+                25,
+                34
+              ]
+            },
+            "hurt": {
+              "row": 5,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                18,
+                24,
+                30
+              ]
+            },
+            "attack_attack": {
+              "row": 4,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                12,
+                65,
+                36
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack"
+            ]
+          }
+        }
+      },
+      {
+        "id": "royal_knight_red",
+        "name": "cosmetic.hero.royal_knight_red",
+        "preview": "imagens/previews/hero_royal_knight_red.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/royal_knight_red/sheet.png",
+          "frame": {
+            "w": 128,
+            "h": 64
+          },
+          "anchor": [
+            64.5,
+            48
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                54,
+                18,
+                20,
+                30
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                49,
+                15,
+                28,
+                33
+              ]
+            },
+            "death": {
+              "row": 6,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                14,
+                25,
+                34
+              ]
+            },
+            "hurt": {
+              "row": 5,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                18,
+                24,
+                30
+              ]
+            },
+            "attack_attack": {
+              "row": 4,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                52,
+                12,
+                65,
+                36
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack"
+            ]
+          }
+        }
+      },
+      {
+        "id": "ravenfolk_adventurer",
+        "name": "cosmetic.hero.ravenfolk_adventurer",
+        "preview": "imagens/previews/hero_ravenfolk_adventurer.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/library/characters/ravenfolk_adventurer/sheet.png",
+          "frame": {
+            "w": 96,
+            "h": 96
+          },
+          "anchor": [
+            48.5,
+            64
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                40,
+                41,
+                17,
+                23
+              ]
+            },
+            "walk": {
+              "row": 3,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                36,
+                39,
+                27,
+                25
+              ]
+            },
+            "death": {
+              "row": 12,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                26,
+                42,
+                35,
+                24
+              ]
+            },
+            "hurt": {
+              "row": 9,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                36,
+                41,
+                25,
+                23
+              ]
+            },
+            "attack_attack_side": {
+              "row": 6,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                35,
+                40,
+                52,
+                29
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack_side"
+            ]
+          }
+        }
       }
     ],
     "ranged": [
       {
         "id": "adventurer",
         "name": "cosmetic.hero.adventurer",
-        "preview": "imagens/previews/hero_adventurer.png"
+        "preview": "imagens/previews/hero_adventurer.png",
+        "default": true,
+        "free": true,
+        "sprite": {
+          "sheet": "imagens/game/heroes/adventurer/sheet.png",
+          "frame": {
+            "w": 32,
+            "h": 32
+          },
+          "anchor": [
+            13.5,
+            31
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 13,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                5,
+                10,
+                19,
+                21
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                5,
+                9,
+                18,
+                22
+              ]
+            },
+            "death": {
+              "row": 7,
+              "count": 7,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                1,
+                9,
+                26,
+                23
+              ]
+            },
+            "hurt": {
+              "row": 6,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                1,
+                9,
+                25,
+                22
+              ]
+            },
+            "attack_attack_1": {
+              "row": 2,
+              "count": 10,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                5,
+                8,
+                27,
+                23
+              ]
+            },
+            "attack_attack_2": {
+              "row": 3,
+              "count": 10,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                5,
+                11,
+                26,
+                21
+              ]
+            },
+            "attack_attack_3": {
+              "row": 4,
+              "count": 10,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                4,
+                11,
+                28,
+                21
+              ]
+            },
+            "attack_bow": {
+              "row": 9,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                3,
+                11,
+                23,
+                20
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack_1",
+              "attack_attack_2",
+              "attack_attack_3"
+            ],
+            "ranged": [
+              "attack_bow"
+            ]
+          }
+        }
       },
       {
         "id": "archaeologist",
         "name": "cosmetic.hero.archaeologist",
-        "preview": "imagens/previews/hero_archaeologist.png"
+        "preview": "imagens/previews/hero_archaeologist.png",
+        "default": false,
+        "free": true,
+        "sprite": {
+          "sheet": "imagens/game/heroes/archaeologist/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 32
+          },
+          "anchor": [
+            31.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                23,
+                10,
+                16,
+                22
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                24,
+                7,
+                17,
+                25
+              ]
+            },
+            "death": {
+              "row": 6,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                23,
+                10,
+                27,
+                22
+              ]
+            },
+            "attack_shoot": {
+              "row": 5,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                23,
+                8,
+                23,
+                24
+              ]
+            },
+            "attack_whip_attack": {
+              "row": 3,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                10,
+                5,
+                48,
+                27
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_shoot",
+              "attack_whip_attack"
+            ]
+          }
+        }
       },
       {
         "id": "battle_mage",
         "name": "cosmetic.hero.battle_mage",
-        "preview": "imagens/previews/hero_battle_mage.png"
+        "preview": "imagens/previews/hero_battle_mage.png",
+        "default": false,
+        "free": true,
+        "sprite": {
+          "sheet": "imagens/game/heroes/battle_mage/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 40
+          },
+          "anchor": [
+            30.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                13,
+                5,
+                31,
+                28
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                13,
+                5,
+                31,
+                29
+              ]
+            },
+            "death": {
+              "row": 5,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                13,
+                6,
+                47,
+                29
+              ]
+            },
+            "hurt": {
+              "row": 4,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                11,
+                6,
+                34,
+                28
+              ]
+            },
+            "attack_cast": {
+              "row": 3,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                13,
+                2,
+                34,
+                31
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_cast"
+            ]
+          }
+        }
       },
       {
         "id": "elven_druid_of_the_raven",
         "name": "cosmetic.hero.elven_druid_of_the_raven",
-        "preview": "imagens/previews/hero_elven_druid_of_the_raven.png"
+        "preview": "imagens/previews/hero_elven_druid_of_the_raven.png",
+        "default": false,
+        "free": true,
+        "sprite": {
+          "sheet": "imagens/game/heroes/elven_druid_of_the_raven/sheet.png",
+          "frame": {
+            "w": 56,
+            "h": 40
+          },
+          "anchor": [
+            20.5,
+            38
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                12,
+                15,
+                22,
+                23
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                10,
+                9,
+                28,
+                29
+              ]
+            },
+            "death": {
+              "row": 5,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                11,
+                16,
+                36,
+                22
+              ]
+            },
+            "attack_attack_effect": {
+              "row": 3,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                4,
+                15,
+                47,
+                23
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_attack_effect"
+            ]
+          }
+        }
+      },
+      {
+        "id": "adventurer_naked",
+        "name": "cosmetic.hero.adventurer_naked",
+        "preview": "imagens/previews/hero_adventurer_naked.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/adventurer_naked/sheet.png",
+          "frame": {
+            "w": 32,
+            "h": 32
+          },
+          "anchor": [
+            13.5,
+            31
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 13,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                5,
+                10,
+                19,
+                21
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                5,
+                9,
+                18,
+                22
+              ]
+            },
+            "death": {
+              "row": 7,
+              "count": 7,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                1,
+                9,
+                26,
+                23
+              ]
+            },
+            "hurt": {
+              "row": 6,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                1,
+                9,
+                25,
+                22
+              ]
+            },
+            "attack_attack_1": {
+              "row": 2,
+              "count": 10,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                5,
+                8,
+                27,
+                23
+              ]
+            },
+            "attack_attack_2": {
+              "row": 3,
+              "count": 10,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                5,
+                11,
+                26,
+                21
+              ]
+            },
+            "attack_attack_3": {
+              "row": 4,
+              "count": 10,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                4,
+                11,
+                28,
+                21
+              ]
+            },
+            "attack_bow": {
+              "row": 9,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                3,
+                11,
+                23,
+                20
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack_1",
+              "attack_attack_2",
+              "attack_attack_3"
+            ],
+            "ranged": [
+              "attack_bow"
+            ]
+          }
+        }
+      },
+      {
+        "id": "elite_mage",
+        "name": "cosmetic.hero.elite_mage",
+        "preview": "imagens/previews/hero_elite_mage.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/elite_mage/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 32
+          },
+          "anchor": [
+            31.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                18,
+                6,
+                27,
+                26
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                15,
+                3,
+                30,
+                29
+              ]
+            },
+            "death": {
+              "row": 9,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                18,
+                7,
+                40,
+                25
+              ]
+            },
+            "hurt": {
+              "row": 8,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                17,
+                6,
+                28,
+                26
+              ]
+            },
+            "attack_attack": {
+              "row": 2,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                17,
+                7,
+                36,
+                25
+              ]
+            },
+            "attack_attack2": {
+              "row": 3,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                17,
+                7,
+                36,
+                25
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_attack",
+              "attack_attack2"
+            ]
+          }
+        }
+      },
+      {
+        "id": "elven_archeress",
+        "name": "cosmetic.hero.elven_archeress",
+        "preview": "imagens/previews/hero_elven_archeress.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/elven_archeress/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 32
+          },
+          "anchor": [
+            33.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                22,
+                9,
+                22,
+                23
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                20,
+                6,
+                20,
+                26
+              ]
+            },
+            "death": {
+              "row": 5,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                21,
+                10,
+                35,
+                22
+              ]
+            },
+            "hurt": {
+              "row": 4,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                9,
+                22,
+                23
+              ]
+            },
+            "attack_release": {
+              "row": 3,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                19,
+                10,
+                25,
+                22
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_release"
+            ]
+          }
+        }
+      },
+      {
+        "id": "elven_wizard",
+        "name": "cosmetic.hero.elven_wizard",
+        "preview": "imagens/previews/hero_elven_wizard.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/elven_wizard/sheet.png",
+          "frame": {
+            "w": 32,
+            "h": 32
+          },
+          "anchor": [
+            16.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                7,
+                9,
+                22,
+                23
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                5,
+                9,
+                26,
+                23
+              ]
+            },
+            "death": {
+              "row": 6,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                6,
+                10,
+                26,
+                22
+              ]
+            },
+            "hurt": {
+              "row": 5,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                6,
+                10,
+                24,
+                22
+              ]
+            },
+            "attack_cast": {
+              "row": 3,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                6,
+                10,
+                24,
+                22
+              ]
+            },
+            "attack_shoot": {
+              "row": 4,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                6,
+                10,
+                24,
+                22
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_cast",
+              "attack_shoot"
+            ]
+          }
+        }
+      },
+      {
+        "id": "hooded_gunner",
+        "name": "cosmetic.hero.hooded_gunner",
+        "preview": "imagens/previews/hero_hooded_gunner.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/hooded_gunner/sheet.png",
+          "frame": {
+            "w": 32,
+            "h": 32
+          },
+          "anchor": [
+            15.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                8,
+                12,
+                16,
+                20
+              ]
+            },
+            "walk": {
+              "row": 2,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                3,
+                9,
+                20,
+                23
+              ]
+            },
+            "death": {
+              "row": 6,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                2,
+                7,
+                26,
+                25
+              ]
+            },
+            "hurt": {
+              "row": 5,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                2,
+                7,
+                26,
+                25
+              ]
+            },
+            "attack_shoot": {
+              "row": 3,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                7,
+                12,
+                25,
+                20
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_shoot"
+            ]
+          }
+        }
+      },
+      {
+        "id": "space_soldier",
+        "name": "cosmetic.hero.space_soldier",
+        "preview": "imagens/previews/hero_space_soldier.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/space_soldier/sheet.png",
+          "frame": {
+            "w": 32,
+            "h": 32
+          },
+          "anchor": [
+            16.5,
+            30
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                9,
+                7,
+                13,
+                23
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                9,
+                5,
+                14,
+                26
+              ]
+            },
+            "death": {
+              "row": 4,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                3,
+                8,
+                25,
+                24
+              ]
+            },
+            "hurt": {
+              "row": 3,
+              "count": 3,
+              "durations": [
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                9,
+                8,
+                13,
+                23
+              ]
+            },
+            "attack_shoot": {
+              "row": 2,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                8,
+                3,
+                23,
+                26
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_shoot"
+            ]
+          }
+        }
+      },
+      {
+        "id": "elite_archer",
+        "name": "cosmetic.hero.elite_archer",
+        "preview": "imagens/previews/hero_elite_archer.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/elite_archer/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 32
+          },
+          "anchor": [
+            31.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                24,
+                8,
+                16,
+                24
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                24,
+                3,
+                16,
+                29
+              ]
+            },
+            "death": {
+              "row": 9,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                23,
+                9,
+                29,
+                23
+              ]
+            },
+            "hurt": {
+              "row": 8,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                23,
+                9,
+                22,
+                23
+              ]
+            },
+            "attack_shoot": {
+              "row": 4,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                9,
+                26,
+                23
+              ]
+            },
+            "attack_shoot_-_multi": {
+              "row": 7,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                9,
+                26,
+                23
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_shoot",
+              "attack_shoot_-_multi"
+            ]
+          }
+        }
+      },
+      {
+        "id": "elite_archer_alternate",
+        "name": "cosmetic.hero.elite_archer_alternate",
+        "preview": "imagens/previews/hero_elite_archer_alternate.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/elite_archer_alternate/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 32
+          },
+          "anchor": [
+            31.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                24,
+                8,
+                16,
+                24
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                24,
+                3,
+                16,
+                29
+              ]
+            },
+            "death": {
+              "row": 9,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                23,
+                9,
+                29,
+                23
+              ]
+            },
+            "hurt": {
+              "row": 8,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                23,
+                9,
+                22,
+                23
+              ]
+            },
+            "attack_shoot": {
+              "row": 4,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                9,
+                26,
+                23
+              ]
+            },
+            "attack_shoot_-_multi": {
+              "row": 7,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                9,
+                26,
+                23
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_shoot",
+              "attack_shoot_-_multi"
+            ]
+          }
+        }
+      },
+      {
+        "id": "elite_archer_alternate_2",
+        "name": "cosmetic.hero.elite_archer_alternate_2",
+        "preview": "imagens/previews/hero_elite_archer_alternate_2.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/elite_archer_alternate_2/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 32
+          },
+          "anchor": [
+            31.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                24,
+                8,
+                16,
+                24
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                24,
+                3,
+                16,
+                29
+              ]
+            },
+            "death": {
+              "row": 9,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                23,
+                9,
+                29,
+                23
+              ]
+            },
+            "hurt": {
+              "row": 8,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                23,
+                9,
+                22,
+                23
+              ]
+            },
+            "attack_shoot": {
+              "row": 4,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                9,
+                26,
+                23
+              ]
+            },
+            "attack_shoot_-_multi": {
+              "row": 7,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                9,
+                26,
+                23
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_shoot",
+              "attack_shoot_-_multi"
+            ]
+          }
+        }
+      },
+      {
+        "id": "elite_archer_green",
+        "name": "cosmetic.hero.elite_archer_green",
+        "preview": "imagens/previews/hero_elite_archer_green.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/elite_archer_green/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 32
+          },
+          "anchor": [
+            31.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                24,
+                8,
+                16,
+                24
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                24,
+                3,
+                16,
+                29
+              ]
+            },
+            "death": {
+              "row": 9,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                23,
+                9,
+                29,
+                23
+              ]
+            },
+            "hurt": {
+              "row": 8,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                23,
+                9,
+                22,
+                23
+              ]
+            },
+            "attack_shoot": {
+              "row": 4,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                9,
+                26,
+                23
+              ]
+            },
+            "attack_shoot_-_multi": {
+              "row": 7,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                9,
+                26,
+                23
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_shoot",
+              "attack_shoot_-_multi"
+            ]
+          }
+        }
+      },
+      {
+        "id": "elite_archer_purple",
+        "name": "cosmetic.hero.elite_archer_purple",
+        "preview": "imagens/previews/hero_elite_archer_purple.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/elite_archer_purple/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 32
+          },
+          "anchor": [
+            31.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                24,
+                8,
+                16,
+                24
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                24,
+                3,
+                16,
+                29
+              ]
+            },
+            "death": {
+              "row": 9,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                23,
+                9,
+                29,
+                23
+              ]
+            },
+            "hurt": {
+              "row": 8,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                23,
+                9,
+                22,
+                23
+              ]
+            },
+            "attack_shoot": {
+              "row": 4,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                9,
+                26,
+                23
+              ]
+            },
+            "attack_shoot_-_multi": {
+              "row": 7,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                9,
+                26,
+                23
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_shoot",
+              "attack_shoot_-_multi"
+            ]
+          }
+        }
+      },
+      {
+        "id": "elite_archer_red",
+        "name": "cosmetic.hero.elite_archer_red",
+        "preview": "imagens/previews/hero_elite_archer_red.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/elite_archer_red/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 32
+          },
+          "anchor": [
+            31.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                24,
+                8,
+                16,
+                24
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                24,
+                3,
+                16,
+                29
+              ]
+            },
+            "death": {
+              "row": 9,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                23,
+                9,
+                29,
+                23
+              ]
+            },
+            "hurt": {
+              "row": 8,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                23,
+                9,
+                22,
+                23
+              ]
+            },
+            "attack_shoot": {
+              "row": 4,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                9,
+                26,
+                23
+              ]
+            },
+            "attack_shoot_-_multi": {
+              "row": 7,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                9,
+                26,
+                23
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_shoot",
+              "attack_shoot_-_multi"
+            ]
+          }
+        }
+      },
+      {
+        "id": "royal_arbalest",
+        "name": "cosmetic.hero.royal_arbalest",
+        "preview": "imagens/previews/hero_royal_arbalest.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/royal_arbalest/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 32
+          },
+          "anchor": [
+            33.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                22,
+                10,
+                28,
+                22
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                22,
+                5,
+                28,
+                27
+              ]
+            },
+            "death": {
+              "row": 6,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                11,
+                36,
+                21
+              ]
+            },
+            "hurt": {
+              "row": 5,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                20,
+                11,
+                30,
+                21
+              ]
+            },
+            "attack_shoot": {
+              "row": 3,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                11,
+                30,
+                21
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_shoot"
+            ]
+          }
+        }
+      },
+      {
+        "id": "royal_arbalest_alternate",
+        "name": "cosmetic.hero.royal_arbalest_alternate",
+        "preview": "imagens/previews/hero_royal_arbalest_alternate.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/royal_arbalest_alternate/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 32
+          },
+          "anchor": [
+            33.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                22,
+                10,
+                28,
+                22
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                22,
+                5,
+                28,
+                27
+              ]
+            },
+            "death": {
+              "row": 6,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                11,
+                36,
+                21
+              ]
+            },
+            "hurt": {
+              "row": 5,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                20,
+                11,
+                30,
+                21
+              ]
+            },
+            "attack_shoot": {
+              "row": 3,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                11,
+                30,
+                21
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_shoot"
+            ]
+          }
+        }
+      },
+      {
+        "id": "royal_arbalest_green",
+        "name": "cosmetic.hero.royal_arbalest_green",
+        "preview": "imagens/previews/hero_royal_arbalest_green.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/royal_arbalest_green/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 32
+          },
+          "anchor": [
+            33.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                22,
+                10,
+                28,
+                22
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                22,
+                5,
+                28,
+                27
+              ]
+            },
+            "death": {
+              "row": 6,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                11,
+                36,
+                21
+              ]
+            },
+            "hurt": {
+              "row": 5,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                20,
+                11,
+                30,
+                21
+              ]
+            },
+            "attack_shoot": {
+              "row": 3,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                11,
+                30,
+                21
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_shoot"
+            ]
+          }
+        }
+      },
+      {
+        "id": "royal_arbalest_red",
+        "name": "cosmetic.hero.royal_arbalest_red",
+        "preview": "imagens/previews/hero_royal_arbalest_red.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/royal_arbalest_red/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 32
+          },
+          "anchor": [
+            33.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                22,
+                10,
+                28,
+                22
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                22,
+                5,
+                28,
+                27
+              ]
+            },
+            "death": {
+              "row": 6,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                11,
+                36,
+                21
+              ]
+            },
+            "hurt": {
+              "row": 5,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                20,
+                11,
+                30,
+                21
+              ]
+            },
+            "attack_shoot": {
+              "row": 3,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                22,
+                11,
+                30,
+                21
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_shoot"
+            ]
+          }
+        }
+      },
+      {
+        "id": "witch",
+        "name": "cosmetic.hero.witch",
+        "preview": "imagens/previews/hero_witch.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/library/heroes/witch/sheet.png",
+          "frame": {
+            "w": 32,
+            "h": 32
+          },
+          "anchor": [
+            14.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                4,
+                8,
+                22,
+                24
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                4,
+                5,
+                22,
+                27
+              ]
+            },
+            "death": {
+              "row": 4,
+              "count": 10,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                4,
+                8,
+                23,
+                24
+              ]
+            },
+            "hurt": {
+              "row": 3,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                4,
+                8,
+                22,
+                24
+              ]
+            },
+            "attack_cast": {
+              "row": 2,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                1,
+                8,
+                28,
+                24
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_cast"
+            ]
+          }
+        }
       }
     ],
     "effects": [
       {
         "id": "sparkles",
         "name": "cosmetic.effect.sparkles",
-        "preview": null
+        "description": "cosmetic.effect.sparkles.hint",
+        "preview": null,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/effects/small_hits_poofs_magic_particles/sheet.png",
+          "frame": {
+            "w": 40,
+            "h": 40
+          },
+          "animation": {
+            "row": 7,
+            "count": 8,
+            "durations": [
+              100,
+              100,
+              100,
+              100,
+              100,
+              100,
+              100,
+              100
+            ],
+            "loop": true
+          },
+          "scale": 3,
+          "heroScale": 3,
+          "placements": [
+            {
+              "x": 0,
+              "y": -32,
+              "delayMs": 0
+            }
+          ],
+          "filter": "sepia(1) saturate(7) hue-rotate(-14deg) brightness(1.3) drop-shadow(0 0 2px rgba(255, 210, 70, .9))",
+          "twinkle": {
+            "ms": 1800,
+            "easing": "ease-in-out",
+            "keyframes": [
+              {
+                "offset": 0,
+                "opacity": 0.75,
+                "transform": "scale(.97)"
+              },
+              {
+                "offset": 0.5,
+                "opacity": 1,
+                "transform": "scale(1.03)"
+              },
+              {
+                "offset": 1,
+                "opacity": 0.75,
+                "transform": "scale(.97)"
+              }
+            ]
+          },
+          "fit": {
+            "to": "body",
+            "cover": 1.2,
+            "content": [
+              5,
+              10,
+              30,
+              28
+            ]
+          }
+        }
+      }
+    ],
+    "scenes": [
+      {
+        "id": "royal",
+        "name": "option.scene.royal",
+        "preview": null,
+        "default": true,
+        "free": true,
+        "backdrop": "imagens/scenes/royal.png",
+        "heroScale": 3,
+        "spots": {
+          "melee": {
+            "x": 330,
+            "y": 400,
+            "crop": [
+              170,
+              138,
+              320
+            ]
+          },
+          "ranged": {
+            "x": 930,
+            "y": 400,
+            "crop": [
+              770,
+              138,
+              320
+            ]
+          }
+        }
+      },
+      {
+        "id": "volcano",
+        "name": "option.scene.volcano",
+        "preview": null,
+        "default": false,
+        "free": true,
+        "backdrop": "imagens/scenes/volcano.png",
+        "heroScale": 3,
+        "spots": {
+          "melee": {
+            "x": 400,
+            "y": 410,
+            "crop": [
+              240,
+              148,
+              320
+            ]
+          },
+          "ranged": {
+            "x": 860,
+            "y": 410,
+            "crop": [
+              700,
+              148,
+              320
+            ]
+          }
+        }
+      },
+      {
+        "id": "graveyard",
+        "name": "option.scene.graveyard",
+        "preview": null,
+        "default": false,
+        "free": true,
+        "backdrop": "imagens/scenes/graveyard.png",
+        "heroScale": 3,
+        "spots": {
+          "melee": {
+            "x": 370,
+            "y": 400,
+            "crop": [
+              210,
+              138,
+              320
+            ]
+          },
+          "ranged": {
+            "x": 700,
+            "y": 400,
+            "crop": [
+              540,
+              138,
+              320
+            ]
+          }
+        }
+      },
+      {
+        "id": "dungeon",
+        "name": "option.scene.dungeon",
+        "preview": null,
+        "default": false,
+        "free": true,
+        "backdrop": "imagens/scenes/dungeon.png",
+        "heroScale": 3,
+        "spots": {
+          "melee": {
+            "x": 450,
+            "y": 410,
+            "crop": [
+              290,
+              148,
+              320
+            ]
+          },
+          "ranged": {
+            "x": 780,
+            "y": 410,
+            "crop": [
+              620,
+              148,
+              320
+            ]
+          }
+        }
+      },
+      {
+        "id": "swamp",
+        "name": "option.scene.swamp",
+        "preview": null,
+        "default": false,
+        "free": true,
+        "backdrop": "imagens/scenes/swamp.png",
+        "heroScale": 3,
+        "spots": {
+          "melee": {
+            "x": 420,
+            "y": 410,
+            "crop": [
+              260,
+              148,
+              320
+            ]
+          },
+          "ranged": {
+            "x": 900,
+            "y": 410,
+            "crop": [
+              740,
+              148,
+              320
+            ]
+          }
+        }
       }
     ],
     "finales": [
       {
         "id": "classic",
         "name": "cosmetic.finale.classic",
+        "description": "cosmetic.finale.classic.hint",
         "preview": null,
-        "default": true
+        "default": true,
+        "free": true
+      },
+      {
+        "id": "sword",
+        "name": "cosmetic.finale.sword",
+        "description": "cosmetic.finale.sword.hint",
+        "preview": null,
+        "default": false,
+        "free": false
       }
     ]
+  },
+  "previews": {
+    "finale": "preview.html"
   }
 }

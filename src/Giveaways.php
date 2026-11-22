@@ -98,7 +98,9 @@ final class Giveaways
     /**
      * Links vault keys to the giveaway as prizes: each must be this user's,
      * available or marked "for giveaway", hold a real code and not already
-     * be a prize. Nothing is copied; the keys stay in the vault.
+     * be a prize. Nothing is copied; the keys stay in the vault. A bundled
+     * key brings its whole bundle as one prize (the others as its extras),
+     * and only when every key of the bundle can go.
      *
      * @param list<int> $keyIds
      * @return array{added:int, skipped:list<string>} skipped: titles of keys left out
@@ -111,40 +113,146 @@ final class Giveaways
             throw new UserError(__('ui.message.giveaway_not_editable'));
         }
 
-        $pdo  = Database::connection();
-        $stmt = $pdo->prepare(
-            "SELECT k.id, k.status, k.is_placeholder, g.title,
-                    (EXISTS (SELECT 1 FROM giveaway_prizes p WHERE p.game_key_id = k.id) OR k.transfer_item_id IS NOT NULL) AS taken
-               FROM game_keys k JOIN games g ON g.id = k.game_id
-              WHERE k.id = ? AND k.user_id = ?"
-        );
+        $pdo    = Database::connection();
         $insert = $pdo->prepare(
             'INSERT INTO giveaway_prizes (giveaway_id, game_key_id, position)
-             VALUES (?, ?, (SELECT coalesce(max(position), 0) + 1 FROM giveaway_prizes WHERE giveaway_id = ?))'
+             VALUES (?, ?, (SELECT coalesce(max(position), 0) + 1 FROM giveaway_prizes WHERE giveaway_id = ?)) RETURNING id'
         );
 
         $added   = 0;
         $skipped = [];
+        $done    = [];
 
         foreach (array_unique(array_map('intval', $keyIds)) as $keyId) {
-            $stmt->execute([$keyId, $userId]);
-            $key = $stmt->fetch();
-
-            if ($key === false) {
+            if (isset($done[$keyId])) {
                 continue;
             }
 
-            if (!in_array($key['status'], self::GIFTABLE, true) || $key['taken'] || $key['is_placeholder']) {
-                $skipped[] = (string) $key['title'];
-                continue;
-            }
+            $outcome = Database::transaction(static function (PDO $pdo) use ($userId, $keyId, $giveawayId, $insert, &$done): ?string {
+                $group = self::prizeGroup($pdo, $userId, $keyId);
 
-            $insert->execute([$giveawayId, $keyId, $giveawayId]);
-            $pdo->prepare("UPDATE game_keys SET status = 'for_giveaway', updated_at = now() WHERE id = ? AND status = 'available'")->execute([$keyId]);
-            $added++;
+                if ($group === null) {
+                    return null;
+                }
+
+                foreach ($group['keys'] as $member) {
+                    $done[(int) $member['id']] = true;
+                }
+
+                if (!$group['ok']) {
+                    return $group['label'];
+                }
+
+                $insert->execute([$giveawayId, $keyId, $giveawayId]);
+                self::attachExtras($pdo, (int) $insert->fetchColumn(), $group['keys'], $keyId);
+
+                return '';
+            });
+
+            if ($outcome === '') {
+                $added++;
+            } elseif ($outcome !== null) {
+                $skipped[] = $outcome;
+            }
         }
 
         return ['added' => $added, 'skipped' => $skipped];
+    }
+
+    /**
+     * A key and the rest of its bundle, as one prize: whether every one of
+     * them can be given (this user's, available or marked for giveaway, a
+     * real code, not a prize yet, not on its way to another creator, not a
+     * redeemed look). Locks them for the transaction it runs in.
+     *
+     * @return array{keys:list<array>, ok:bool, label:string}|null null when the key is not this user's
+     */
+    private static function prizeGroup(PDO $pdo, int $userId, int $keyId): ?array
+    {
+        $stmt = $pdo->prepare(
+            'SELECT k.id, k.status, k.is_placeholder, k.bundle_id, k.game_id, k.game_platform_id, g.title,
+                    (' . self::inPrizeSql('k') . ' OR k.transfer_item_id IS NOT NULL OR ' . Cosmetics::redeemedSql('k') . ') AS taken
+               FROM game_keys k JOIN games g ON g.id = k.game_id
+              WHERE k.user_id = ? AND (k.id = ? OR k.bundle_id = (SELECT bundle_id FROM game_keys WHERE id = ? AND user_id = ?))
+           ORDER BY k.id = ? DESC, k.content_type = \'dlc\', k.id
+             FOR UPDATE OF k'
+        );
+        $stmt->execute([$userId, $keyId, $keyId, $userId, $keyId]);
+        $keys = $stmt->fetchAll();
+
+        if ($keys === [] || (int) $keys[0]['id'] !== $keyId) {
+            return null;
+        }
+
+        $ok = true;
+
+        foreach ($keys as $key) {
+            $ok = $ok && in_array($key['status'], self::GIFTABLE, true) && !$key['taken'] && !$key['is_placeholder'];
+        }
+
+        return ['keys' => $keys, 'ok' => $ok, 'label' => count($keys) > 1 ? KeyBundles::label(null, $keys) : (string) $keys[0]['title']];
+    }
+
+    /** Records a bundle's other keys as a prize's extras and marks every key of it for giveaway. */
+    private static function attachExtras(PDO $pdo, int $prizeId, array $keys, int $mainKeyId): void
+    {
+        $extra = $pdo->prepare('INSERT INTO giveaway_prize_extras (prize_id, game_key_id) VALUES (?, ?)');
+        $mark  = $pdo->prepare("UPDATE game_keys SET status = 'for_giveaway', updated_at = now() WHERE id = ? AND status = 'available'");
+
+        foreach ($keys as $key) {
+            if ((int) $key['id'] !== $mainKeyId) {
+                $extra->execute([$prizeId, $key['id']]);
+            }
+
+            $mark->execute([$key['id']]);
+        }
+    }
+
+    /** SQL: whether a key is or was a prize (as a prize's key or one of its extras). */
+    public static function inPrizeSql(string $alias): string
+    {
+        return "(EXISTS (SELECT 1 FROM giveaway_prizes p WHERE p.game_key_id = {$alias}.id)
+                 OR EXISTS (SELECT 1 FROM giveaway_prize_extras x WHERE x.game_key_id = {$alias}.id))";
+    }
+
+    /**
+     * A prize's extras (the rest of a bundle) with their keys.
+     *
+     * @return list<array>
+     */
+    private static function extrasOf(PDO $pdo, int $prizeId): array
+    {
+        $stmt = $pdo->prepare(
+            'SELECT x.id AS extra_id, x.sealed_code, x.game_key_id, k.key_code, k.game_id, k.game_platform_id, k.expires_at,
+                    k.content_type, g.title, gp.code AS platform_code
+               FROM giveaway_prize_extras x
+               JOIN game_keys k ON k.id = x.game_key_id
+               JOIN games g ON g.id = k.game_id
+          LEFT JOIN game_platforms gp ON gp.id = k.game_platform_id
+              WHERE x.prize_id = ? ORDER BY k.content_type = \'dlc\', x.id'
+        );
+        $stmt->execute([$prizeId]);
+
+        return $stmt->fetchAll();
+    }
+
+    /** Seals the extras of a prize that have no copy yet (needs the vault's code readable). */
+    private static function sealExtras(PDO $pdo, array $giveaway, string $lock, int $prizeId): void
+    {
+        $owner = (int) $giveaway['user_id'];
+        $set   = $pdo->prepare('UPDATE giveaway_prize_extras SET sealed_code = ? WHERE id = ?');
+
+        foreach (self::extrasOf($pdo, $prizeId) as $x) {
+            if ($x['sealed_code'] !== null) {
+                continue;
+            }
+
+            $plain = Vault::decryptCode($owner, (string) $x['key_code']);
+
+            if ($plain !== null && $plain !== '') {
+                $set->execute([self::sealExtra($lock, (int) $giveaway['id'], $prizeId, (int) $x['game_key_id'], $plain), $x['extra_id']]);
+            }
+        }
     }
 
     /** Whether this streamer's prizes need copies before winners can claim them (a private vault). */
@@ -187,6 +295,13 @@ final class Giveaways
             }
         }
 
+        $open = Database::connection()->prepare('SELECT id FROM giveaway_prizes WHERE giveaway_id = ? AND claimed_at IS NULL');
+        $open->execute([$giveawayId]);
+
+        foreach ($open->fetchAll(PDO::FETCH_COLUMN) as $prizeId) {
+            self::sealExtras(Database::connection(), $giveaway, $lock, (int) $prizeId);
+        }
+
         Database::connection()->prepare('UPDATE giveaways SET copies_taken_back_at = NULL WHERE id = ?')->execute([$giveawayId]);
 
         return $count;
@@ -204,6 +319,12 @@ final class Giveaways
         $stmt->execute([$giveawayId, $userId]);
         $count = $stmt->rowCount();
 
+        Database::connection()->prepare(
+            'UPDATE giveaway_prize_extras x SET sealed_code = NULL
+               FROM giveaway_prizes p JOIN giveaways g ON g.id = p.giveaway_id
+              WHERE p.id = x.prize_id AND g.id = ? AND g.user_id = ? AND p.claimed_at IS NULL'
+        )->execute([$giveawayId, $userId]);
+
         if ($count > 0) {
             Database::connection()->prepare('UPDATE giveaways SET copies_taken_back_at = now() WHERE id = ? AND user_id = ?')
                 ->execute([$giveawayId, $userId]);
@@ -214,13 +335,15 @@ final class Giveaways
 
     /**
      * Where a key can be redeemed in one click, with the code filled in:
-     * Steam and GOG accept it in the address. Null for other platforms.
+     * Steam and GOG accept it in the address; a StreamOrg look opens its
+     * check page. Null for other platforms.
      */
     public static function redeemUrl(?string $platformCode, string $code): ?string
     {
         return match ($platformCode) {
             'pc_steam' => 'https://store.steampowered.com/account/registerkey?key=' . rawurlencode($code),
             'pc_gog'   => 'https://www.gog.com/redeem/' . rawurlencode($code),
+            'streamorg' => url('/me/game/redeem?code=' . rawurlencode($code)),
             default    => null,
         };
     }
@@ -228,7 +351,7 @@ final class Giveaways
     /** The store name for a one-click redeem button ("Steam", "GOG"), or null. */
     public static function redeemStore(?string $platformCode): ?string
     {
-        return ['pc_steam' => 'Steam', 'pc_gog' => 'GOG'][$platformCode] ?? null;
+        return ['pc_steam' => 'Steam', 'pc_gog' => 'GOG', 'streamorg' => 'StreamOrg'][$platformCode] ?? null;
     }
 
     /**
@@ -282,14 +405,25 @@ final class Giveaways
         $stmt->execute([$keyId, $userId]);
         $row = $stmt->fetch();
 
-        if ($row === false) {
-            return;
+        if ($row !== false) {
+            $prizeId = (int) $row['prize_id'];
+
+            Database::connection()->prepare('UPDATE giveaway_prizes SET sealed_code = ? WHERE id = ?')
+                ->execute([self::seal(self::lock($row), (int) $row['id'], $prizeId, $plain), $prizeId]);
         }
 
-        $prizeId = (int) $row['prize_id'];
+        $stmt = Database::connection()->prepare(
+            'SELECT x.id AS extra_id, p.id AS prize_id, g.* FROM giveaway_prize_extras x
+               JOIN giveaway_prizes p ON p.id = x.prize_id JOIN giveaways g ON g.id = p.giveaway_id
+              WHERE x.game_key_id = ? AND g.user_id = ? AND p.claimed_at IS NULL AND x.sealed_code IS NOT NULL'
+        );
+        $stmt->execute([$keyId, $userId]);
+        $row = $stmt->fetch();
 
-        Database::connection()->prepare('UPDATE giveaway_prizes SET sealed_code = ? WHERE id = ?')
-            ->execute([self::seal(self::lock($row), (int) $row['id'], $prizeId, $plain), $prizeId]);
+        if ($row !== false) {
+            Database::connection()->prepare('UPDATE giveaway_prize_extras SET sealed_code = ? WHERE id = ?')
+                ->execute([self::sealExtra(self::lock($row), (int) $row['id'], (int) $row['prize_id'], $keyId, $plain), $row['extra_id']]);
+        }
     }
 
     /** The open giveaway prize a vault key belongs to, if any: its giveaway's name. */
@@ -297,9 +431,10 @@ final class Giveaways
     {
         $stmt = Database::connection()->prepare(
             'SELECT g.title FROM giveaway_prizes p JOIN giveaways g ON g.id = p.giveaway_id
-              WHERE p.game_key_id = ? AND g.user_id = ? AND p.claimed_at IS NULL'
+              WHERE (p.game_key_id = ? OR p.id IN (SELECT prize_id FROM giveaway_prize_extras WHERE game_key_id = ?))
+                AND g.user_id = ? AND p.claimed_at IS NULL'
         );
-        $stmt->execute([$keyId, $userId]);
+        $stmt->execute([$keyId, $keyId, $userId]);
 
         return $stmt->fetchColumn() ?: null;
     }
@@ -444,18 +579,18 @@ final class Giveaways
      */
     public static function giveDirect(int $userId, int $keyId, string $login, ?string $twitchId, int $claimDays = 30): array
     {
-        $pdo  = Database::connection();
-        $stmt = $pdo->prepare(
-            "SELECT k.id, k.status, k.is_placeholder, k.game_platform_id, g.title,
-                    (EXISTS (SELECT 1 FROM giveaway_prizes p WHERE p.game_key_id = k.id) OR k.transfer_item_id IS NOT NULL) AS taken
-               FROM game_keys k JOIN games g ON g.id = k.game_id WHERE k.id = ? AND k.user_id = ?"
-        );
-        $stmt->execute([$keyId, $userId]);
-        $key = $stmt->fetch();
+        if (Cosmetics::keyIsSpent($keyId)) {
+            throw new UserError(__('ui.cosmetics.key_spent'));
+        }
 
-        if ($key === false || !in_array($key['status'], self::GIFTABLE, true) || $key['taken'] || $key['is_placeholder']) {
+        $pdo   = Database::connection();
+        $group = self::prizeGroup($pdo, $userId, $keyId);
+
+        if ($group === null || !$group['ok']) {
             throw new UserError(__('ui.message.gift_key_unavailable'));
         }
+
+        $key = $group['keys'][0];
 
         if (self::needsCopies($userId) && !Vault::isUnlocked($userId)) {
             throw new VaultLocked();
@@ -464,16 +599,17 @@ final class Giveaways
         $account = self::account($login, $twitchId);
         $claimDays = max(1, min(365, $claimDays));
 
-        $gift = Database::transaction(static function (PDO $pdo) use ($userId, $keyId, $key, $claimDays, $account): array {
+        $gift = Database::transaction(static function (PDO $pdo) use ($userId, $keyId, $group, $claimDays, $account): array {
             $stmt = $pdo->prepare(
                 "INSERT INTO giveaways (user_id, title, status, winner_mode, entry_method, claim_days, is_direct)
                  VALUES (?, ?, 'open', 'assigned', 'manual', ?, true) RETURNING *"
             );
-            $stmt->execute([$userId, mb_substr((string) $key['title'], 0, 200), $claimDays]);
+            $stmt->execute([$userId, mb_substr($group['label'], 0, 200), $claimDays]);
             $giveaway = $stmt->fetch();
 
-            $pdo->prepare('INSERT INTO giveaway_prizes (giveaway_id, game_key_id) VALUES (?, ?)')->execute([$giveaway['id'], $keyId]);
-            $pdo->prepare("UPDATE game_keys SET status = 'for_giveaway', updated_at = now() WHERE id = ? AND status = 'available'")->execute([$keyId]);
+            $prize = $pdo->prepare('INSERT INTO giveaway_prizes (giveaway_id, game_key_id) VALUES (?, ?) RETURNING id');
+            $prize->execute([$giveaway['id'], $keyId]);
+            self::attachExtras($pdo, (int) $prize->fetchColumn(), $group['keys'], $keyId);
 
             $token  = self::recordWinner($giveaway, $account['ref'], $account['login'], $account['name'], 'manual', null);
             $winner = $pdo->prepare('SELECT id FROM giveaway_winners WHERE giveaway_id = ? ORDER BY id DESC LIMIT 1');
@@ -498,7 +634,7 @@ final class Giveaways
             'SELECT w.id AS winner_id, w.twitch_user_id, w.twitch_login, w.display_name, w.method, w.created_at AS sent_at,
                     w.claimed_at, w.expires_at, w.cancelled_at, w.removed_at, w.claim_token, w.claim_token_hash,
                     gw.id AS giveaway_id, gw.title AS giveaway_title, gw.is_direct, gw.winner_mode,
-                    k.id AS key_id, g.title AS game_title, gp.code AS platform_code, kp.code AS key_site,
+                    k.id AS key_id, (g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')) AS game_title, gp.code AS platform_code, kp.code AS key_site,
                     art.path AS art_path, art.updated_at AS art_version
                FROM giveaway_winners w
                JOIN giveaways gw ON gw.id = w.giveaway_id
@@ -530,8 +666,9 @@ final class Giveaways
                JOIN games g ON g.id = k.game_id
           LEFT JOIN game_platforms gp ON gp.id = k.game_platform_id
               WHERE k.user_id = ? AND k.status IN ('for_giveaway', 'available') AND NOT k.is_placeholder
+                AND NOT " . Cosmetics::redeemedSql('k') . "
                 AND k.transfer_item_id IS NULL
-                AND NOT EXISTS (SELECT 1 FROM giveaway_prizes p WHERE p.game_key_id = k.id)
+                AND NOT " . self::inPrizeSql('k') . "
            ORDER BY k.status = 'for_giveaway' DESC, g.title, k.id"
         );
         $stmt->execute([$userId]);
@@ -631,7 +768,7 @@ final class Giveaways
         }
 
         $stmt = $pdo->prepare(
-            "SELECT p.id, k.game_id, g.title AS game_title, gp.code AS platform_code, p.claimed_at,
+            "SELECT p.id, k.game_id, (g.title || coalesce((SELECT ' + ' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), '')) AS game_title, gp.code AS platform_code, p.claimed_at,
                     CASE WHEN w.id IS NULL OR w.removed_at IS NOT NULL THEN NULL
                          ELSE coalesce(nullif(w.display_name, ''), w.twitch_login) END AS winner_name
                FROM giveaway_prizes p
@@ -775,7 +912,7 @@ final class Giveaways
      */
     public static function claimablePrizes(array $giveaway, array $winner): array
     {
-        $sql = 'SELECT p.id, g.title, g.id AS game_id, gp.code AS platform_code, k.expires_at, k.content_type,
+        $sql = 'SELECT p.id, (g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')) AS title, g.id AS game_id, gp.code AS platform_code, k.expires_at, k.content_type,
                        (p.sealed_code IS NOT NULL) AS ready
                   FROM giveaway_prizes p
                   JOIN game_keys k ON k.id = p.game_key_id
@@ -847,8 +984,21 @@ final class Giveaways
                 throw new UserError(__('ui.message.claim_prize_gone'));
             }
 
-            $lock = self::lock($giveaway);
-            $code = self::codeOf($giveaway, $lock, $prize);
+            $lock   = self::lock($giveaway);
+            $code   = self::codeOf($giveaway, $lock, $prize);
+            $extras = self::extrasOf($pdo, (int) $prize['id']);
+            $extraCodes = [];
+
+            foreach ($extras as $x) {
+                $extraCode = self::extraCodeOf($giveaway, $lock, (int) $prize['id'], $x);
+
+                if ($extraCode === null) {
+                    $code = null;
+                    break;
+                }
+
+                $extraCodes[(int) $x['extra_id']] = $extraCode;
+            }
 
             if ($code === null) {
                 if (!self::needsCopies((int) $giveaway['user_id'])) {
@@ -861,10 +1011,12 @@ final class Giveaways
                 return null;
             }
 
-            $embargo = self::embargoOf((int) $giveaway['user_id'], (int) $prize['game_id'], (int) $prize['game_platform_id']);
+            foreach ([$prize, ...$extras] as $part) {
+                $embargo = self::embargoOf((int) $giveaway['user_id'], (int) $part['game_id'], (int) $part['game_platform_id']);
 
-            if ($embargo !== null) {
-                throw new UserError(sprintf(__('ui.message.claim_embargo'), fmt_datetime($embargo)));
+                if ($embargo !== null) {
+                    throw new UserError(sprintf(__('ui.message.claim_embargo'), fmt_datetime($embargo)));
+                }
             }
 
             $pdo->prepare('UPDATE giveaway_prizes SET winner_id = ?, claimed_at = now(), updated_at = now(), sealed_code = ? WHERE id = ?')
@@ -874,6 +1026,15 @@ final class Giveaways
             $pdo->prepare("UPDATE game_keys SET status = 'given_away', updated_at = now() WHERE id = ?")
                 ->execute([$prize['game_key_id']]);
             KeyTransfers::logClaim((int) $prize['game_key_id'], (string) ($viewer['twitch_login'] ?? $winner['twitch_login']));
+
+            $keepExtra = $pdo->prepare('UPDATE giveaway_prize_extras SET sealed_code = ? WHERE id = ?');
+            $giveExtra = $pdo->prepare("UPDATE game_keys SET status = 'given_away', updated_at = now() WHERE id = ?");
+
+            foreach ($extras as $x) {
+                $keepExtra->execute([$x['sealed_code'] ?? self::sealExtra($lock, (int) $giveaway['id'], (int) $prize['id'], (int) $x['game_key_id'], $extraCodes[(int) $x['extra_id']]), $x['extra_id']]);
+                $giveExtra->execute([$x['game_key_id']]);
+                KeyTransfers::logClaim((int) $x['game_key_id'], (string) ($viewer['twitch_login'] ?? $winner['twitch_login']));
+            }
 
             if (!empty($giveaway['is_direct'])) {
                 $pdo->prepare("UPDATE giveaways SET status = 'finished', updated_at = now() WHERE id = ?")->execute([$giveaway['id']]);
@@ -892,7 +1053,7 @@ final class Giveaways
     public static function reservedPrize(array $giveaway, array $winner): ?array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT p.id, g.title, g.id AS game_id, gp.code AS platform_code, (p.sealed_code IS NOT NULL) AS has_copy
+            'SELECT p.id, (g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')) AS title, g.id AS game_id, gp.code AS platform_code, (p.sealed_code IS NOT NULL) AS has_copy
                FROM giveaway_prizes p
                JOIN game_keys k ON k.id = p.game_key_id
                JOIN games g ON g.id = k.game_id
@@ -942,7 +1103,7 @@ final class Giveaways
     public static function prizesOf(array $viewer): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT p.id AS prize_id, p.sealed_code, p.claimed_at, g.*, gv.title AS game_title, gv.id AS game_id,
+            'SELECT p.id AS prize_id, p.game_key_id AS key_id, p.sealed_code, p.claimed_at, g.*, (gv.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')) AS game_title, gv.title AS key_title, gv.id AS game_id,
                     gp.code AS platform_code, k.expires_at AS redeem_by,
                     u.display_name AS streamer_name, u.username AS streamer_username, u.channel_handle
                FROM giveaway_winners w
@@ -958,7 +1119,9 @@ final class Giveaways
         $stmt->execute([$viewer['twitch_user_id']]);
 
         return array_map(static function (array $row): array {
-            $row['code'] = self::open(self::lock($row), (int) $row['id'], (int) $row['prize_id'], (string) $row['sealed_code']);
+            $lock          = self::lock($row);
+            $row['code']   = self::open($lock, (int) $row['id'], (int) $row['prize_id'], (string) $row['sealed_code']);
+            $row['extras'] = self::claimedExtras($lock, (int) $row['id'], (int) $row['prize_id']);
             unset($row['sealed_code'], $row['lock_key']);
 
             return $row;
@@ -974,7 +1137,7 @@ final class Giveaways
     {
         $stmt = Database::connection()->prepare(
             'SELECT p.id, p.sealed_code, gv.id AS giveaway_id, gv.lock_key,
-                    g.title, g.id AS game_id, gp.code AS platform_code, k.expires_at
+                    (g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')) AS title, g.title AS key_title, g.id AS game_id, gp.code AS platform_code, k.expires_at
                FROM giveaway_prizes p
                JOIN giveaways gv ON gv.id = p.giveaway_id
                JOIN game_keys k ON k.id = p.game_key_id
@@ -990,30 +1153,65 @@ final class Giveaways
         }
 
         $lock = self::lock(['id' => $row['giveaway_id'], 'lock_key' => $row['lock_key']]);
-        $row['code'] = self::open($lock, (int) $row['giveaway_id'], (int) $row['id'], (string) $row['sealed_code']);
+        $row['code']   = self::open($lock, (int) $row['giveaway_id'], (int) $row['id'], (string) $row['sealed_code']);
+        $row['extras'] = self::claimedExtras($lock, (int) $row['giveaway_id'], (int) $row['id']);
         unset($row['sealed_code'], $row['lock_key']);
 
         return $row;
     }
 
     /**
-     * Prize links waiting for this viewer: unclaimed, not cancelled, not expired.
+     * A claimed prize's extras, each with its code from its kept copy.
      *
-     * @return list<array{id:int, title:string, streamer:string, expires_at:string, token:?string}>
+     * @return list<array{key_id:int, game_id:int, title:string, platform_code:?string, content_type:string, expires_at:?string, code:?string}>
+     */
+    private static function claimedExtras(string $lock, int $giveawayId, int $prizeId): array
+    {
+        return array_map(static fn (array $x): array => [
+            'key_id'        => (int) $x['game_key_id'],
+            'game_id'       => (int) $x['game_id'],
+            'title'         => (string) $x['title'],
+            'platform_code' => $x['platform_code'],
+            'content_type'  => (string) $x['content_type'],
+            'expires_at'    => $x['expires_at'],
+            'code'          => $x['sealed_code'] === null ? null : self::openExtra($lock, $giveawayId, $prizeId, (int) $x['game_key_id'], (string) $x['sealed_code']),
+        ], self::extrasOf(Database::connection(), $prizeId));
+    }
+
+    /**
+     * Prize links waiting for this viewer: unclaimed, not cancelled, not
+     * expired; with the games of the prize when it is already decided (none
+     * while the winner still picks it).
+     *
+     * @return list<array{id:int, title:string, streamer:string, expires_at:string, token:?string, platform_code:?string, games:list<array{game_id:int, title:string}>}>
      */
     public static function pendingFor(array $viewer): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT w.id, w.claim_token, w.expires_at, g.title, g.is_direct, coalesce(u.display_name, u.username) AS streamer
+            'SELECT w.id, w.claim_token, w.expires_at, g.title, g.is_direct, ' . KeyTransfers::handleSql('u') . ' AS streamer,
+                    pr.platform_code, pr.games
                FROM giveaway_winners w
                JOIN giveaways g ON g.id = w.giveaway_id
                JOIN users u ON u.id = g.user_id
+          LEFT JOIN LATERAL (
+                    SELECT gp.code AS platform_code,
+                           json_build_array(json_build_object(\'game_id\', k.game_id, \'title\', gm.title))::jsonb
+                           || coalesce((SELECT jsonb_agg(jsonb_build_object(\'game_id\', k2.game_id, \'title\', g2.title) ORDER BY x.id)
+                                          FROM giveaway_prize_extras x JOIN game_keys k2 ON k2.id = x.game_key_id JOIN games g2 ON g2.id = k2.game_id
+                                         WHERE x.prize_id = p.id), \'[]\'::jsonb) AS games
+                      FROM giveaway_prizes p
+                      JOIN game_keys k ON k.id = p.game_key_id
+                      JOIN games gm ON gm.id = k.game_id
+                 LEFT JOIN game_platforms gp ON gp.id = k.game_platform_id
+                     WHERE p.winner_id = w.id
+                     LIMIT 1
+                    ) pr ON true
               WHERE w.twitch_user_id = ? AND w.claimed_at IS NULL AND w.cancelled_at IS NULL AND w.expires_at > now()
            ORDER BY w.expires_at'
         );
         $stmt->execute([$viewer['twitch_user_id']]);
 
-        return array_map(static fn (array $w): array => $w + ['token' => self::tokenOf($w)], $stmt->fetchAll());
+        return array_map(static fn (array $w): array => ['games' => $w['games'] === null ? [] : json_decode((string) $w['games'], true), 'token' => self::tokenOf($w)] + $w, $stmt->fetchAll());
     }
 
     /** Deletes the entries of a finished giveaway: they are not kept after the draw. */
@@ -1118,6 +1316,8 @@ final class Giveaways
             Database::connection()->prepare('UPDATE giveaway_prizes SET sealed_code = ? WHERE id = ?')
                 ->execute([self::seal(self::lock($giveaway), (int) $giveaway['id'], (int) $prize['id'], $plain), $prize['id']]);
         }
+
+        self::sealExtras(Database::connection(), $giveaway, self::lock($giveaway), (int) $prize['id']);
     }
 
     /**
@@ -1138,6 +1338,24 @@ final class Giveaways
         }
 
         return Vault::decryptCode($owner, (string) $prize['key_code']);
+    }
+
+    /** An extra's code: from its copy, else from a recoverable vault; null when neither works. */
+    private static function extraCodeOf(array $giveaway, string $lock, int $prizeId, array $extra): ?string
+    {
+        if (!empty($extra['sealed_code'])) {
+            return self::openExtra($lock, (int) $giveaway['id'], $prizeId, (int) $extra['game_key_id'], (string) $extra['sealed_code']);
+        }
+
+        $owner = (int) $giveaway['user_id'];
+
+        if (self::needsCopies($owner)) {
+            return null;
+        }
+
+        $plain = Vault::decryptCode($owner, (string) $extra['key_code']);
+
+        return $plain === '' ? null : $plain;
     }
 
     /** The latest active embargo of the streamer on a game for a platform, if any. */
@@ -1191,6 +1409,33 @@ final class Giveaways
         }
 
         return base64_encode($iv . $tag . $cipher);
+    }
+
+    /** Seals one extra of a prize, bound to the giveaway, the prize and the key. */
+    private static function sealExtra(string $lock, int $giveawayId, int $prizeId, int $keyId, string $plain): string
+    {
+        $iv     = random_bytes(12);
+        $tag    = '';
+        $cipher = openssl_encrypt($plain, self::CIPHER, $lock, OPENSSL_RAW_DATA, $iv, $tag, "giveaway:{$giveawayId}:prize:{$prizeId}:key:{$keyId}");
+
+        if ($cipher === false) {
+            throw new RuntimeException('Sealing failed.');
+        }
+
+        return base64_encode($iv . $tag . $cipher);
+    }
+
+    private static function openExtra(string $lock, int $giveawayId, int $prizeId, int $keyId, string $sealed): ?string
+    {
+        $raw = base64_decode($sealed, true);
+
+        if ($raw === false || strlen($raw) < 29) {
+            return null;
+        }
+
+        $plain = openssl_decrypt(substr($raw, 28), self::CIPHER, $lock, OPENSSL_RAW_DATA, substr($raw, 0, 12), substr($raw, 12, 16), "giveaway:{$giveawayId}:prize:{$prizeId}:key:{$keyId}");
+
+        return $plain === false ? null : $plain;
     }
 
     private static function open(string $lock, int $giveawayId, int $prizeId, string $sealed): ?string

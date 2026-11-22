@@ -54,7 +54,7 @@ final class GiveawayController
         $pdo = Database::connection();
 
         $stmt = $pdo->prepare(
-            'SELECT p.id, p.claimed_at, p.winner_id, k.id AS key_id, g.title AS game_title, gp.code AS platform_code,
+            'SELECT p.id, p.claimed_at, p.winner_id, k.id AS key_id, (g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')) AS game_title, gp.code AS platform_code,
                     k.expires_at, w.twitch_login AS winner_login, (p.sealed_code IS NOT NULL) AS ready,
                     art.path AS art_path, art.updated_at AS art_version
                FROM giveaway_prizes p
@@ -107,6 +107,7 @@ final class GiveawayController
             'giveaway'    => $giveaway,
             'prizes'      => $prizes,
             'available'   => $available,
+            'pickRows'    => KeyPicker::rows($userId, 'prize'),
             'winners'     => $winners,
             'entries'     => $entries,
             'content'     => self::contentOptions(),

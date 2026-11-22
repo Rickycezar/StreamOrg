@@ -33,6 +33,9 @@
 <?php return; endif; ?>
 <form class="inline-edit" autocomplete="off" data-endpoint="/keys/update" data-id="<?= (int) $key['id'] ?>">
     <div class="grid">
+        <?php if (!empty($key['cosmetic_code_id'])): ?>
+        <p class="grow muted small">🔒 <?= e(__('ui.cosmetics.key_sealed')) ?></p>
+        <?php else: ?>
         <label class="grow">
             <span><?= e(__('ui.field.key_code')) ?></span>
             <span class="keyfield">
@@ -48,6 +51,7 @@
                         title="<?= e(__('ui.action.copy')) ?>"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11.5" height="11.5" rx="2.2"/><path d="M5.5 15.5A2 2 0 0 1 3.5 13.5v-8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2"/></svg></button>
             </span>
         </label>
+        <?php endif; ?>
         <label>
             <span><?= e(__('ui.field.key_type')) ?></span>
             <select name="key_type">

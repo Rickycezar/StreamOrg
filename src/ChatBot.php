@@ -34,6 +34,7 @@ final class ChatBot
         'today'     => ['user', 'list'],
         'week'      => ['user', 'list'],
         'watchtime' => ['user', 'target', 'time', 'since'],
+        'profile'   => ['user', 'target', 'link'],
     ];
 
     /**
@@ -47,6 +48,7 @@ final class ChatBot
         'today'     => ['none' => ['user']],
         'week'      => ['none' => ['user']],
         'watchtime' => ['none' => ['user', 'target']],
+        'profile'   => ['none' => ['user', 'target']],
     ];
 
     /** The language whose defaults a channel falls back to. */
@@ -748,9 +750,10 @@ final class ChatBot
     }
 
     /**
-     * Keeps the address of the public prize page for each language where
-     * the bot reads it (app_settings bot.prize_page_urls), so the links it
-     * gives in chat open on the streamer's language domain.
+     * Keeps the addresses of the public prize page and of viewers' public
+     * pages for each language where the bot reads them (app_settings
+     * bot.prize_page_urls, bot.profile_page_urls), so the links it gives in
+     * chat open on the streamer's language domain.
      */
     public static function publishUrls(): void
     {
@@ -764,6 +767,18 @@ final class ChatBot
 
         if (Settings::get('bot.prize_page_urls') !== $json) {
             Settings::set('bot.prize_page_urls', (string) $json, null);
+        }
+
+        $profiles = [];
+
+        foreach (Lang::available() as $locale) {
+            $profiles[$locale] = public_base_url($locale) . url('/player');
+        }
+
+        $json = json_encode($profiles, JSON_UNESCAPED_SLASHES);
+
+        if (Settings::get('bot.profile_page_urls') !== $json) {
+            Settings::set('bot.profile_page_urls', (string) $json, null);
         }
     }
 

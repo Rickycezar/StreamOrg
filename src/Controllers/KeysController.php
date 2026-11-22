@@ -95,7 +95,27 @@ final class KeysController
             json_response(['ok' => false, 'error' => __('ui.message.key_in_transfer')], 409);
         }
 
+        if (Cosmetics::keyIsSpent($keyId)) {
+            json_response(['ok' => false, 'error' => __('ui.cosmetics.key_spent')], 409);
+        }
+
         return (string) $key['origin'];
+    }
+
+    /**
+     * A bundle moves as one: the status set on one of its keys is set on
+     * the others (those not on their way to another creator nor handed
+     * over).
+     */
+    private static function statusToBundle(PDO $pdo, int $keyId, string $status): void
+    {
+        $pdo->prepare(
+            "UPDATE game_keys o SET status = ?, updated_at = now()
+               FROM game_keys k
+              WHERE k.id = ? AND k.user_id = ? AND k.bundle_id IS NOT NULL AND o.bundle_id = k.bundle_id AND o.id <> k.id
+                AND o.status <> 'transferred' AND o.transfer_item_id IS NULL AND o.status IS DISTINCT FROM ?
+                AND NOT " . Cosmetics::redeemedSql('o')
+        )->execute([$status, $keyId, Auth::id(), $status]);
     }
 
     /**
@@ -170,7 +190,9 @@ final class KeysController
                        kp.code AS key_platform_code,
                        (k.key_type = 'review' AND g.release_date IS NOT NULL
                         AND g.release_date > CURRENT_DATE) AS playable_early,
-                       k.is_placeholder, k.origin, k.code_seen, k.transfer_item_id, gift.prize_id, gift.giveaway_title, gift.is_direct,
+                       k.is_placeholder, k.origin, k.code_seen, k.transfer_item_id, k.bundle_id, k.cosmetic_code_id, gift.prize_id,
+                       (SELECT coalesce(b.title, '') || '|' || count(*) FROM key_bundles b JOIN game_keys bk ON bk.bundle_id = b.id
+                         WHERE b.id = k.bundle_id GROUP BY b.title) AS bundle_info, gift.giveaway_title, gift.is_direct,
                        (SELECT coalesce((SELECT " . KeyTransfers::handleSql('fu') . " FROM users fu WHERE fu.id = t.from_user_id), t.from_handle)
                           FROM key_transfer_items i JOIN key_transfers t ON t.id = i.transfer_id WHERE i.id = k.received_item_id) AS received_from,
                        (SELECT coalesce((SELECT " . KeyTransfers::handleSql('tu') . " FROM users tu WHERE tu.id = t.to_user_id), t.to_handle)
@@ -197,7 +219,7 @@ final class KeysController
                        FROM giveaway_prizes p
                        JOIN giveaways gv ON gv.id = p.giveaway_id
                   LEFT JOIN giveaway_winners w ON w.id = p.winner_id AND w.cancelled_at IS NULL
-                      WHERE p.game_key_id = k.id
+                      WHERE p.game_key_id = k.id OR p.id IN (SELECT x.prize_id FROM giveaway_prize_extras x WHERE x.game_key_id = k.id)
                    ORDER BY p.id DESC LIMIT 1
                  ) gift ON true
              LEFT JOIN LATERAL (
@@ -253,6 +275,7 @@ final class KeysController
 
         View::render('keys/index', [
             'keys'      => $keys,
+            'cosmetic'  => Cosmetics::keyStates(array_map('intval', array_column(array_filter($keys, static fn (array $k): bool => $k['cosmetic_code_id'] !== null), 'id'))),
             'counts'    => $counts,
             'filters'   => $filters,
             'statuses'  => self::STATUSES,
@@ -387,7 +410,7 @@ final class KeysController
         }
 
         $stmt = Database::connection()->prepare(
-            'SELECT key_code, status, code_seen, transfer_item_id FROM game_keys WHERE id = ? AND user_id = ?'
+            'SELECT key_code, status, code_seen, transfer_item_id, cosmetic_code_id FROM game_keys WHERE id = ? AND user_id = ?'
         );
         $stmt->execute([$id, Auth::id()]);
         $key = $stmt->fetch();
@@ -402,6 +425,10 @@ final class KeysController
 
         if ($key['transfer_item_id'] !== null) {
             json_response(['ok' => false, 'error' => __('ui.message.key_in_transfer')], 409);
+        }
+
+        if ($key['cosmetic_code_id'] !== null) {
+            json_response(['ok' => false, 'error' => __('ui.cosmetics.key_sealed')], 403);
         }
 
         if (!$key['code_seen']) {
@@ -447,6 +474,7 @@ final class KeysController
             "UPDATE game_keys SET status = ? WHERE id = ? AND user_id = ? AND status <> 'transferred' AND transfer_item_id IS NULL"
         );
         $stmt->execute([$status, $id, Auth::id()]);
+        self::statusToBundle($pdo, $id, $status);
 
         if ($stmt->rowCount() === 0) {
             json_response(['ok' => false, 'error' => __('ui.message.not_found')], 404);
@@ -793,6 +821,7 @@ final class KeysController
 
             Database::connection()->prepare("UPDATE game_keys SET status = ?, updated_at = now() WHERE id = ? AND user_id = ? AND origin <> 'own'")
                 ->execute([$status, $id, Auth::id()]);
+            self::statusToBundle(Database::connection(), $id, $status);
 
             json_response(['ok' => true, 'message' => __('ui.message.saved'), 'labels' => ['status' => code_label('key_status', $status)]]);
         }
@@ -909,6 +938,8 @@ final class KeysController
             json_response(['ok' => false, 'error' => __('ui.message.not_found')], 404);
         }
 
+        self::statusToBundle($pdo, $id, $status);
+
         if ($newCode !== '') {
             Giveaways::refreshKey((int) Auth::id(), $id, $newCode);
         }
@@ -957,7 +988,7 @@ final class KeysController
 
         $stmt = Database::connection()->prepare(
             "SELECT id, key_code FROM game_keys
-              WHERE user_id = ? AND id IN ({$placeholders})
+              WHERE user_id = ? AND id IN ({$placeholders}) AND cosmetic_code_id IS NULL
                 AND code_seen AND transfer_item_id IS NULL AND status <> 'transferred'"
         );
         $stmt->execute([Auth::id(), ...$ids]);
@@ -1051,9 +1082,9 @@ final class KeysController
                FROM giveaway_prizes gp
                JOIN giveaways gv ON gv.id = gp.giveaway_id
           LEFT JOIN giveaway_winners w ON w.id = gp.winner_id
-              WHERE gp.game_key_id = ? AND gv.user_id = ?'
+              WHERE (gp.game_key_id = ? OR gp.id IN (SELECT prize_id FROM giveaway_prize_extras WHERE game_key_id = ?)) AND gv.user_id = ?'
         );
-        $stmt->execute([$id, Auth::id()]);
+        $stmt->execute([$id, $id, Auth::id()]);
         $prize = $stmt->fetch();
 
         $precision = (string) $key['release_precision'];
@@ -1155,6 +1186,8 @@ final class KeysController
         if ($stmt->rowCount() === 0) {
             json_response(['ok' => false, 'error' => __('ui.message.not_found')], 404);
         }
+
+        KeyBundles::tidy((int) Auth::id());
 
         json_response(['ok' => true, 'message' => __('ui.message.deleted')]);
     }
