@@ -5,6 +5,14 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.13.4 — 2026-11-22
+
+### Changed
+- Battle draw 1.6.1 rebuilt: players' looks are asked again on every
+  join (at most every 10 seconds per player), so a look changed on
+  StreamOrg shows on the next !join without reloading the overlay; a
+  player keeps their last look if StreamOrg does not answer.
+
 ## 0.13.3 — 2026-11-22
 
 This release has a database migration (071: the looks history). Streamers

@@ -46,7 +46,9 @@ const DRAW_PAGE = {
     /** Longest a new entrant waits for their profile before appearing with the default look. */
     profilesTimeoutMs: 3000,
     /** How long a profile request may take: a late answer still puts the player's look on (a late swap). */
-    profilesLateMs: 20000
+    profilesLateMs: 20000,
+    /** A login's profile is asked again on each join, but not more often than this (chat spam). */
+    profilesRefreshMs: 10000
 };
 
 /** Technical parameters shown in "Avançado", by group: input step, or choices for a select (winners and hearts live on the main tab). */
@@ -134,6 +136,8 @@ let profilesUp = null;
 const pendingJoins = new Map();
 /** Logins of the profile request on its way to StreamOrg. */
 const profilesInFlight = new Set();
+/** When each login's profile was last asked (performance.now()), so a join asks again only after a while. */
+const profilesAskedAt = new Map();
 let profilesTimer = null;
 let profilesBusy = false;
 
@@ -484,16 +488,16 @@ function joinByRules(entry, options) {
         Object.assign(waiting.entry, full, { joined: waiting.entry.joined, side: full.side || waiting.entry.side });
         return;
     }
+    // every join asks StreamOrg again, so a look changed in the profile shows from the next join on
+    wantProfile(login, true);
     if (!lobby.players.has(login) && !lobby.kicked.has(login) && mustWaitProfile(login)) {
         // they appear when StreamOrg has answered (or failed): with their own look, never swapping it
         pendingJoins.set(login, { entry: Object.assign(full, { joined: Number.isFinite(full.joined) ? full.joined : ++lobby.joinSeq }), options });
-        wantProfile(login);
         // never wait long to show someone: after this they appear with the default look, and swap if their profile comes later
         setTimeout(() => admitPending([login]), DRAW_PAGE.profilesTimeoutMs);
         return;
     }
     lobby.join(full, options);
-    wantProfile(login);
 }
 
 /**
@@ -575,12 +579,18 @@ function lookOf(id) {
 }
 
 /**
- * Asks StreamOrg for the profile of someone who joined (batched; once per login).
+ * Asks StreamOrg for the profile of someone who joined (batched). Known
+ * once, it is asked again only with `again` (a join: the look may have
+ * changed in the profile), and then at most every profilesRefreshMs.
  *
  * @param {string} login
+ * @param {boolean} [again]
  */
-function wantProfile(login) {
-    if (!/^[a-z0-9_]{1,25}$/.test(login) || profiles.has(login) || profilesWanted.has(login)) {
+function wantProfile(login, again = false) {
+    if (!/^[a-z0-9_]{1,25}$/.test(login) || profilesWanted.has(login)) {
+        return;
+    }
+    if (profiles.has(login) && !(again && performance.now() - (profilesAskedAt.get(login) || 0) >= DRAW_PAGE.profilesRefreshMs)) {
         return;
     }
     profilesWanted.add(login);
@@ -606,8 +616,12 @@ async function fetchProfiles() {
     profilesBusy = true;
     for (const login of logins) {
         profilesWanted.delete(login);
-        profiles.set(login, null);
+        // a login asked again keeps the look it had until the answer (and if StreamOrg fails this time)
+        if (!profiles.has(login)) {
+            profiles.set(login, null);
+        }
         profilesInFlight.add(login);
+        profilesAskedAt.set(login, performance.now());
     }
     const channel = connectedChannel || settings.channel || '';
     const query = `logins=${logins.join(',')}${channel ? `&channel=${encodeURIComponent(channel)}` : ''}`;
