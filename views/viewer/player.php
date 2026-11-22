@@ -96,7 +96,7 @@ $link = rtrim(public_base_url($locale), '/') . url('/player?u=' . rawurlencode((
                     <div class="pp-card-foot">
                         <h2><?= e($hero !== null ? $label($hero['name'], $hero['id']) : '—') ?></h2>
                         <?php if ($finale !== null): ?>
-                            <span class="pp-finale"><svg class="pp-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg> <?= e($label($finale['name'], $finale['id'])) ?>
+                            <span class="pp-finale"><?php if ($finale['preview'] !== null): ?><img class="pp-finale-icon" src="<?= e(url('/games/' . $name . '/' . $finale['preview'])) ?>" alt=""><?php else: ?><svg class="pp-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><?php endif; ?> <?= e($label($finale['name'], $finale['id'])) ?>
                                 <?php if ($game['finalePreview'] !== null && $hero !== null): ?>
                                     <button type="button" class="pp-play" data-gp-preview="<?= e($finale['id']) ?>" data-game="<?= e($name) ?>" data-side="<?= $side ?>" data-hero="<?= e($hero['id']) ?>" aria-label="<?= e(__('ui.viewer_game.preview')) ?>"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></button>
                                 <?php endif; ?>

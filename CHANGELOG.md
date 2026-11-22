@@ -5,6 +5,17 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.13.1 — 2026-11-22
+
+### Changed
+- Finales show the game's icon (Classic: an arcane orb; Spectral Sword:
+  the sword) on the game profile and the public page.
+- Redeeming a code has its own tab in the viewer area ("Redeem a code");
+  the game profile no longer repeats it nor the public page switch, which
+  stays in the "Public page" tab. The game profile's save bar is part of
+  its block, fading in at the bottom of the screen while there are
+  changes to save.
+
 ## 0.13.0 — 2026-11-22
 
 This release has database migrations (064: key bundles; 065: viewer

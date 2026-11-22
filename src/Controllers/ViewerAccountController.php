@@ -156,7 +156,7 @@ final class ViewerAccountController
 
         if ($wait > 0) {
             flash('error', AuthThrottle::message($wait));
-            redirect('/me/game');
+            redirect('/me/game/redeem');
         }
 
         try {
@@ -171,6 +171,7 @@ final class ViewerAccountController
         } catch (UserError $e) {
             AuthThrottle::record('cosmetic_code', $subject, false);
             flash('error', $e->getMessage());
+            redirect($keyId !== null ? '/keys' : '/me/game/redeem');
         }
 
         redirect('/me/game');
@@ -226,7 +227,7 @@ final class ViewerAccountController
         Database::connection()->prepare('UPDATE viewers SET public_profile = ? WHERE id = ?')->execute([$on ? 'true' : 'false', $viewer['id']]);
 
         flash('success', __($on ? 'ui.viewer_game.public_enabled' : 'ui.viewer_game.public_disabled'));
-        redirect(($_POST['back'] ?? '') === 'public' ? '/me/public' : '/me/game');
+        redirect('/me/public');
     }
 
     /** GET /me/public — the public page's settings: on or off, its link, the background. */

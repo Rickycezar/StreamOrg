@@ -1,6 +1,6 @@
 <?php
 /**
- * Checking a code before redeeming it: whether it is valid (or already
+ * The viewer area's code page, and checking a code before redeeming it: whether it is valid (or already
  * redeemed, expired, disabled, unknown) and what it holds, each look with
  * its art, what it is, and whether the viewer already has it; finales can
  * be previewed. Redeeming is the confirm button below; without a viewer
@@ -17,14 +17,20 @@ $tones = ['valid' => 'ok', 'nothing' => 'warn', 'key_unavailable' => 'warn', 'us
 ?>
 <section class="vk-page gp-redeem-page">
     <header class="vk-hero">
+        <?php if ($viewer !== null): ?>
+            <span class="pub-avatar">
+                <?php if (!empty($viewer['avatar_url'])): ?><img src="<?= e($viewer['avatar_url']) ?>" alt="" referrerpolicy="no-referrer"><?php else: ?><span><?= e(mb_strtoupper(mb_substr((string) $viewer['twitch_login'], 0, 1))) ?></span><?php endif; ?>
+            </span>
+        <?php endif; ?>
         <div>
-            <span class="lp-eyebrow">StreamOrg</span>
+            <span class="lp-eyebrow"><?= $viewer !== null ? '@' . e((string) $viewer['twitch_login']) : 'StreamOrg' ?></span>
             <h1><?= e(__('ui.viewer_game.redeem_title')) ?></h1>
         </div>
     </header>
-    <?php if ($viewer !== null): $active = 'game'; require __DIR__ . '/_nav.php'; endif; ?>
+    <?php if ($viewer !== null): $active = 'redeem'; require __DIR__ . '/_nav.php'; endif; ?>
 
     <form class="vk-panel" method="get" action="<?= e(url('/me/game/redeem')) ?>" autocomplete="off">
+        <p class="vk-help"><?= e(__('ui.viewer_game.redeem_help')) ?></p>
         <div class="gp-redeem">
             <input type="text" name="code" maxlength="40" placeholder="XXXX-XXXX-XXXX" value="<?= e((string) ($code ?? '')) ?>" aria-label="<?= e(__('ui.viewer_game.redeem_title')) ?>" required>
             <button type="submit" class="lp-btn ghost small"><?= e(__('ui.viewer_game.check')) ?></button>

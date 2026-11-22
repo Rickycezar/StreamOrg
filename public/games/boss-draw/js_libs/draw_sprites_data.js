@@ -14042,7 +14042,63 @@ const DRAW_DATA = {
    }
   }
  },
- "auras": {},
+ "auras": {
+  "aura_blue_fire": {
+   "kind": "generated",
+   "count": 4,
+   "frameMs": 75,
+   "opacity": 0.9,
+   "composite": "source-over",
+   "behind": true,
+   "box": null,
+   "sizes": [
+    {
+     "id": "p",
+     "maxBodyH": 20,
+     "url": "imagens/auras/aura_blue_fire/p.png",
+     "w": 30,
+     "h": 36,
+     "anchor": [
+      15,
+      34
+     ]
+    },
+    {
+     "id": "m",
+     "maxBodyH": 25,
+     "url": "imagens/auras/aura_blue_fire/m.png",
+     "w": 26,
+     "h": 41,
+     "anchor": [
+      13,
+      39
+     ]
+    },
+    {
+     "id": "g",
+     "maxBodyH": 30,
+     "url": "imagens/auras/aura_blue_fire/g.png",
+     "w": 26,
+     "h": 53,
+     "anchor": [
+      13,
+      51
+     ]
+    },
+    {
+     "id": "gg",
+     "maxBodyH": null,
+     "url": "imagens/auras/aura_blue_fire/gg.png",
+     "w": 38,
+     "h": 62,
+     "anchor": [
+      19,
+      60
+     ]
+    }
+   ]
+  }
+ },
  "background": "imagens/land.png"
 };
 

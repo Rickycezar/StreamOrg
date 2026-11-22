@@ -24,7 +24,6 @@ $link   = rtrim(public_base_url(Lang::locale()), '/') . url('/player?u=' . rawur
 
     <form class="vk-panel" method="post" action="<?= e(url('/me/game/public')) ?>">
         <?= Csrf::field() ?>
-        <input type="hidden" name="back" value="public">
         <input type="hidden" name="public" value="<?= $public ? '0' : '1' ?>">
         <h2><?= e(__('ui.viewer_game.public_title')) ?></h2>
         <p class="vk-help"><?= e(__($public ? 'ui.viewer_game.public_on' : 'ui.viewer_game.public_off')) ?></p>

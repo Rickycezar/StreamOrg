@@ -396,9 +396,9 @@ body.landing a.vk-ticket-activate.is-gog { background: linear-gradient(135deg, #
 .gp-option-name { font-size: .88rem; font-weight: 700; text-align: center; }
 .gp-default { position: absolute; top: .5rem; left: .5rem; padding: .05rem .45rem; border-radius: 999px; background: rgba(6, 10, 24, .75); border: 1px solid var(--lp-border); color: var(--lp-muted); font-size: .68rem; font-weight: 700; }
 .gp-soon { font-style: italic; }
-.gp-save { position: relative; bottom: 1rem; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .7rem; padding: .7rem .9rem; border-radius: 14px; border: 1px solid var(--lp-border); background: rgba(10, 15, 34, .92); backdrop-filter: blur(8px); }
+.gp-save { position: relative; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .7rem; padding: .4rem 0 0; }
 .gp-save-note { display: none; margin-right: auto; color: var(--lp-orange); font-size: .86rem; font-weight: 600; }
-.gp-save.is-dirty { position: sticky; border-color: rgba(251, 146, 60, .6); box-shadow: 0 12px 30px rgba(0, 0, 0, .45); }
+.gp-save.is-dirty { position: sticky; margin: 0 -1.3rem -1.3rem; padding: 2.4rem 1.3rem 1.1rem; border-radius: 0 0 20px 20px; background: linear-gradient(180deg, rgba(10, 15, 34, 0), rgba(10, 15, 34, .9) 45%, rgba(10, 15, 34, .98)); }
 .gp-save.is-dirty .gp-save-note { display: block; }
 @media (max-width: 900px) { .gp-layout { grid-template-columns: 1fr; } .gp-stage { position: relative; top: 0; } }
 @media (max-width: 600px) { .gp-game { padding: .9rem; } .gp-stage { --zoom: 3; min-height: 300px; padding: 2.8rem .5rem 2rem; } .gp-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gp-tabs button { padding: .45rem .5rem; font-size: .82rem; } }
@@ -412,7 +412,6 @@ body.landing a.vk-ticket-activate.is-gog { background: linear-gradient(135deg, #
 .gp-preview { width: min(900px, calc(100vw - 24px)); aspect-ratio: 16 / 9; padding: 0; border-radius: 16px; border: 1px solid var(--lp-border-strong); background: #000; overflow: hidden; }
 .gp-preview::backdrop { background: rgba(3, 6, 16, .78); backdrop-filter: blur(4px); }
 .gp-preview iframe { width: 100%; height: 100%; border: 0; display: block; }
-.gp-extras { display: grid; gap: 1.1rem; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); align-items: start; }
 .gp-redeem { display: flex; gap: .5rem; flex-wrap: wrap; }
 .gp-redeem input { flex: 1; min-width: 180px; padding: .6rem .8rem; border-radius: 12px; border: 1px solid var(--lp-border); background: rgba(6, 10, 24, .7); color: var(--lp-text); font: inherit; font-family: ui-monospace, Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; }
 .gp-redeem input:focus { outline: none; border-color: var(--lp-blue); }
@@ -517,7 +516,7 @@ body.landing a.pp-handle:hover { text-decoration: underline; }
 .gp-stage.is-squares .gp-attack { top: 1rem; right: 1rem; z-index: 3; }
 .gp-scene-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem; width: 100%; }
 .gp-scene-pair .pp-square { border-radius: 10px; }
-@media (max-width: 600px) { .vk-tabs { display: grid; grid-template-columns: 1fr 1fr; border-radius: 18px; overflow: visible; } .vk-tabs a { padding: .5rem .4rem; } }
+@media (max-width: 600px) { .vk-tabs { display: grid; grid-template-columns: 1fr 1fr; border-radius: 18px; overflow: visible; } .vk-tabs a { padding: .5rem .4rem; } .vk-tabs a:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 .gp-stage.is-squares .pp-square-label { top: .5rem; bottom: auto; left: .5rem; right: auto; }
 .gp-stage.is-squares .gp-side { font-size: .62rem; padding: .12rem .5rem; white-space: nowrap; }
 .gp-stage.is-squares .gp-attack { top: auto; bottom: 1rem; }
@@ -527,3 +526,6 @@ body.landing a.pp-handle:hover { text-decoration: underline; }
 .vk-card-channel { max-width: calc(100% - 1.4rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vk-hero h1, .pp-card-foot h2 { overflow-wrap: anywhere; }
 .gp-option-label { display: contents; cursor: pointer; }
+.gp-finale-icon { width: 72px; height: 72px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 0 10px rgba(255, 216, 74, .35)); }
+.pp-finale-icon { width: 20px; height: 20px; object-fit: contain; image-rendering: pixelated; vertical-align: -5px; }
+@media (max-width: 600px) { .gp-save.is-dirty { margin: 0 -.9rem -.9rem; padding: 2.2rem .9rem .9rem; } }

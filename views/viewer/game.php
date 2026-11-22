@@ -6,7 +6,7 @@
  * picker per slot (melee hero, ranged hero, effect, victory finale) shows
  * every option the viewer owns animated (a finale per side, only those
  * that fit the side's hero); a change shows on the stage at once and is
- * kept with "Save". Below, redeeming a code and the public profile switch.
+ * kept with "Save".
  * Without animation data the still previews stand in.
  *
  * @var array $viewer
@@ -121,7 +121,11 @@ $effectLayer = static fn (array $effect, ?array $hero): string => View::partial(
                                         <label class="gp-option-label">
                                         <input type="radio" name="finale_<?= $side ?>" value="<?= e($item['id']) ?>"<?= ($game['look']['finale_' . $side] ?? null) === $item['id'] ? ' checked' : '' ?>>
                                         <span class="gp-option-art gp-option-finale" aria-hidden="true">
-                                            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+                                            <?php if ($preview($item) !== null): ?>
+                                                <img class="gp-finale-icon" src="<?= e($preview($item)) ?>" alt="">
+                                            <?php else: ?>
+                                                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+                                            <?php endif; ?>
                                         </span>
                                         <span class="gp-option-name"><?= e($label($item)) ?></span>
                                         <?php if ($hint($item) !== null): ?><span class="gp-option-hint"><?= e($hint($item)) ?></span><?php endif; ?>
@@ -206,27 +210,4 @@ $effectLayer = static fn (array $effect, ?array $hero): string => View::partial(
             </dialog>
         <?php endif; ?>
     <?php endforeach; ?>
-
-    <?php if ($games !== []): ?>
-        <div class="gp-extras">
-            <form class="vk-panel" method="get" action="<?= e(url('/me/game/redeem')) ?>" autocomplete="off">
-                <h2><?= e(__('ui.viewer_game.redeem_title')) ?></h2>
-                <p class="vk-help"><?= e(__('ui.viewer_game.redeem_help')) ?></p>
-                <div class="gp-redeem">
-                    <input type="text" name="code" maxlength="40" placeholder="XXXX-XXXX-XXXX" aria-label="<?= e(__('ui.viewer_game.redeem_title')) ?>" required>
-                    <button type="submit" class="lp-btn primary small"><?= e(__('ui.viewer_game.check')) ?></button>
-                </div>
-            </form>
-            <form class="vk-panel" method="post" action="<?= e(url('/me/game/public')) ?>">
-                <?= Csrf::field() ?>
-                <h2><?= e(__('ui.viewer_game.public_title')) ?></h2>
-                <p class="vk-help"><?= e(__(!empty($viewer['public_profile']) ? 'ui.viewer_game.public_on' : 'ui.viewer_game.public_off')) ?></p>
-                <?php if (!empty($viewer['public_profile'])): ?>
-                    <a class="vk-line vk-twitch" href="<?= e(url('/player?u=' . rawurlencode((string) $viewer['twitch_login']))) ?>"><?= e(public_base_url(Lang::locale())) ?>/player?u=<?= e((string) $viewer['twitch_login']) ?></a>
-                <?php endif; ?>
-                <input type="hidden" name="public" value="<?= !empty($viewer['public_profile']) ? '0' : '1' ?>">
-                <button type="submit" class="lp-btn <?= !empty($viewer['public_profile']) ? 'ghost' : 'primary' ?> small"><?= e(__(!empty($viewer['public_profile']) ? 'ui.viewer_game.public_disable' : 'ui.viewer_game.public_enable')) ?></button>
-            </form>
-        </div>
-    <?php endif; ?>
 </section>

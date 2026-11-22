@@ -7,8 +7,8 @@
     "pt-BR",
     "en"
   ],
-  "built": "2026-11-22T04:43:05Z",
-  "changes": "1.6.1: 31 new heroes (granted by StreamOrg, not free); catalog items carry free (true for what every viewer has: the original seven heroes, the classic finale and the five scenes); scenes in the catalog for StreamOrg's profile cards (backdrop and hero spots per side); numbers follow the page language (HP, damage, counts in texts); a player without a hero of their own is always the default hero (no random heroes left); aura placement adjusted by hand for 14 heroes.",
+  "built": "2026-11-22T05:52:25Z",
+  "changes": "1.6.1: 31 new heroes (granted by StreamOrg, not free); catalog items carry free (true for what every viewer has: the original seven heroes, the classic finale and the five scenes); scenes in the catalog for StreamOrg's profile cards (backdrop and hero spots per side); finale icons (preview); numbers follow the page language (HP, damage, counts in texts); a player without a hero of their own is always the default hero (no random heroes left); aura placement adjusted by hand for 14 heroes.",
   "options": [
     {
       "key": "hearts",
@@ -5989,7 +5989,7 @@
         "id": "classic",
         "name": "cosmetic.finale.classic",
         "description": "cosmetic.finale.classic.hint",
-        "preview": null,
+        "preview": "imagens/previews/finale_classic.png",
         "default": true,
         "free": true
       },
@@ -5997,7 +5997,7 @@
         "id": "sword",
         "name": "cosmetic.finale.sword",
         "description": "cosmetic.finale.sword.hint",
-        "preview": null,
+        "preview": "imagens/previews/finale_sword.png",
         "default": false,
         "free": false
       }

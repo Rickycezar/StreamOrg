@@ -610,6 +610,7 @@ return [
             'channel_search' => 'Buscar canal',
             'nav_public' => 'Página pública',
             'activate_streamorg' => 'Ativar no StreamOrg',
+            'nav_redeem' => 'Resgatar código',
         ],
 
         'privacy' => [

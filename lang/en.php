@@ -611,6 +611,7 @@ return [
             'channel_search' => 'Search channel',
             'nav_public' => 'Public page',
             'activate_streamorg' => 'Activate on StreamOrg',
+            'nav_redeem' => 'Redeem a code',
         ],
 
         'privacy' => [
