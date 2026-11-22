@@ -106,7 +106,11 @@ final class Viewers
     }
 
     /**
-     * Finishes the viewer sign-in and returns the page to go back to.
+     * Finishes the viewer sign-in and returns the page to go back to. A
+     * creator signing in from the creators' button goes to the dashboard
+     * (the first time through the password screen); from the viewer area
+     * they stay in it, as their creator self when Twitch sign-in is on,
+     * else as their viewer side.
      *
      * @throws UserError when Twitch does not confirm the identity
      */
@@ -143,18 +147,19 @@ final class Viewers
         self::linkMatchingUser($identity['user_id']);
 
         $creator = Auth::creatorForTwitch($identity['user_id']);
+        $forArea = $back !== '/dashboard';
 
-        if ($creator !== null && $creator['twitch_signin'] !== true) {
+        if ($creator !== null && $creator['twitch_signin'] !== true && !$forArea) {
             $_SESSION['twitch_first'] = ['user' => $creator['id'], 'username' => $creator['username'], 'off' => $creator['twitch_signin'] === false];
 
             return '/login/twitch';
         }
 
-        if (Auth::attemptTwitch($identity['user_id']) !== null) {
+        if (($creator === null || $creator['twitch_signin'] === true) && Auth::attemptTwitch($identity['user_id']) !== null) {
             unset($_SESSION[self::SESSION]);
             self::$current = null;
 
-            return $back === '/prizes' ? '/dashboard' : $back;
+            return $back;
         }
 
         session_regenerate_id(true);

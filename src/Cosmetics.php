@@ -171,12 +171,14 @@ final class Cosmetics
     }
 
     /**
-     * Gives a viewer a look (nothing changes when they already have it).
+     * Gives a viewer a look (nothing changes when they already have it),
+     * written in their history (see 071_cosmetic_log.sql) as given,
+     * redeemed with a code, or given to many at once ($note: the criteria).
      *
      * @return bool whether it was new to them
      * @throws UserError
      */
-    public static function grant(int $viewerId, string $game, string $kind, string $id, string $source, ?int $codeId = null, ?int $userId = null): bool
+    public static function grant(int $viewerId, string $game, string $kind, string $id, string $source, ?int $codeId = null, ?int $userId = null, bool $bulk = false, ?string $note = null): bool
     {
         if (!isset(self::looks($game)[$kind][$id])) {
             throw new UserError(__('ui.message.not_found'));
@@ -188,14 +190,57 @@ final class Cosmetics
         );
         $stmt->execute([$viewerId, $game, $kind, $id, $source, $codeId, $userId]);
 
-        return $stmt->rowCount() > 0;
+        if ($stmt->rowCount() === 0) {
+            return false;
+        }
+
+        self::log(['viewer_id' => $viewerId, 'game' => $game, 'kind' => $kind, 'item_id' => $id,
+            'action' => $bulk ? 'bulk' : ($source === 'code' ? 'redeem' : 'grant'), 'code_id' => $codeId, 'by_user' => $userId, 'note' => $note]);
+
+        return true;
     }
 
     /** Takes a look back from a viewer; their profile falls back to the default for it. */
-    public static function revoke(int $viewerId, string $game, string $kind, string $id): void
+    public static function revoke(int $viewerId, string $game, string $kind, string $id, ?int $userId = null): void
     {
-        Database::connection()->prepare('DELETE FROM cosmetic_grants WHERE viewer_id = ? AND game = ? AND kind = ? AND item_id = ?')
-            ->execute([$viewerId, $game, $kind, $id]);
+        $stmt = Database::connection()->prepare('DELETE FROM cosmetic_grants WHERE viewer_id = ? AND game = ? AND kind = ? AND item_id = ?');
+        $stmt->execute([$viewerId, $game, $kind, $id]);
+
+        if ($stmt->rowCount() > 0) {
+            self::log(['viewer_id' => $viewerId, 'game' => $game, 'kind' => $kind, 'item_id' => $id, 'action' => 'revoke', 'by_user' => $userId]);
+        }
+    }
+
+    /**
+     * Writes one event of the looks history.
+     *
+     * @param array{viewer_id?: ?int, twitch_login?: ?string, game: string, kind: string, item_id: string, action: string, code_id?: ?int, by_user?: ?int, note?: ?string} $row
+     */
+    public static function log(array $row): void
+    {
+        Database::connection()->prepare(
+            'INSERT INTO cosmetic_log (viewer_id, twitch_login, game, kind, item_id, action, code_id, by_user, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$row['viewer_id'] ?? null, $row['twitch_login'] ?? null, $row['game'], $row['kind'], $row['item_id'], $row['action'],
+            $row['code_id'] ?? null, $row['by_user'] ?? null, isset($row['note']) ? mb_substr((string) $row['note'], 0, 500) : null]);
+    }
+
+    /**
+     * A viewer's looks history, newest first: their events, and prize
+     * links made for their Twitch login.
+     *
+     * @return list<array>
+     */
+    public static function logOf(int $viewerId, string $login): array
+    {
+        $stmt = Database::connection()->prepare(
+            'SELECT l.*, c.code_hint, u.username AS by_name FROM cosmetic_log l
+          LEFT JOIN cosmetic_codes c ON c.id = l.code_id LEFT JOIN users u ON u.id = l.by_user
+              WHERE l.viewer_id = ? OR lower(l.twitch_login) = lower(?)
+           ORDER BY l.at DESC, l.id DESC LIMIT 500'
+        );
+        $stmt->execute([$viewerId, $login]);
+
+        return $stmt->fetchAll();
     }
 
     /** @return list<array> the looks given to a viewer, newest first */
@@ -383,10 +428,10 @@ final class Cosmetics
      * while its owner is not here.
      *
      * @param list<string> $items "kind:id" looks of $game
-     * @return int how many keys were made
+     * @return list<int> the keys made (their ids)
      * @throws UserError
      */
-    public static function deliverCodes(string $game, array $items, int $count, ?string $expiresAt, string $note, int $adminId, string $username): int
+    public static function deliverCodes(string $game, array $items, int $count, ?string $expiresAt, string $note, int $adminId, string $username): array
     {
         $stmt = Database::connection()->prepare('SELECT id, vault_mode FROM users WHERE username = ? AND is_active');
         $stmt->execute([trim($username)]);
@@ -422,20 +467,21 @@ final class Cosmetics
             $catalog[$item] = self::catalogGame($game, $kind, $id);
         }
 
-        return Database::transaction(static function (PDO $pdo) use ($catalog, $game, $count, $expiresAt, $note, $adminId, $owner): int {
+        return Database::transaction(static function (PDO $pdo) use ($catalog, $game, $count, $expiresAt, $note, $adminId, $owner): array {
             $insert = $pdo->prepare(
                 "INSERT INTO game_keys (user_id, game_id, key_platform_id, game_platform_id, key_code, key_hash, status, content_type, origin, notes, cosmetic_code_id, expires_at)
                  VALUES (?, ?, (SELECT id FROM key_platforms WHERE code = 'streamorg'), (SELECT id FROM game_platforms WHERE code = 'streamorg'),
                          ?, ?, 'available', 'game', 'streamorg', ?, (SELECT id FROM cosmetic_codes WHERE code_hash = ?),
-                         (SELECT expires_at FROM cosmetic_codes WHERE code_hash = ?))"
+                         (SELECT expires_at FROM cosmetic_codes WHERE code_hash = ?))
+                 RETURNING id"
             );
-            $made = 0;
+            $made = [];
 
             foreach ($catalog as $item => $gameId) {
                 foreach (self::createCodes($game, [$item], $count, 1, $expiresAt, $note, $adminId) as $code) {
                     $insert->execute([$owner['id'], $gameId, Vault::encryptCode((int) $owner['id'], $code), Vault::hashCode((int) $owner['id'], $code),
                         trim($note) === '' ? null : trim($note), self::hash($code), self::hash($code)]);
-                    $made++;
+                    $made[] = (int) $insert->fetchColumn();
                 }
             }
 

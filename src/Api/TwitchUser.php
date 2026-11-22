@@ -8,7 +8,8 @@ declare(strict_types=1);
  * modify a channel. Editing the title, category and tags needs a user
  * token with channel:manage:broadcast (and the channel schedule,
  * channel:manage:schedule; and for the chat bot, channel:bot,
- * moderator:read:chatters and moderator:read:followers), obtained through the authorization
+ * moderator:read:chatters and moderator:read:followers; channel:read:subscriptions
+ * for gifts to a channel's subscribers), obtained through the authorization
  * code flow: the user is sent to Twitch, approves, and comes back to
  * /profile/twitch/callback with a code that is exchanged for tokens.
  *
@@ -18,7 +19,7 @@ declare(strict_types=1);
  */
 final class TwitchUser
 {
-    public const SCOPE = 'channel:manage:broadcast channel:manage:schedule channel:bot moderator:read:chatters moderator:read:followers';
+    public const SCOPE = 'channel:manage:broadcast channel:manage:schedule channel:bot moderator:read:chatters moderator:read:followers channel:read:subscriptions';
 
     public const SCHEDULE_SCOPE = 'channel:manage:schedule';
 
@@ -30,6 +31,9 @@ final class TwitchUser
 
     /** Lets StreamOrg see new follows and read the follower list (events, unfollows). */
     public const FOLLOWERS_SCOPE = 'moderator:read:followers';
+
+    /** Lets StreamOrg read the channel's subscriber list (administrators' gifts to a channel's subscribers). */
+    public const SUBSCRIBERS_SCOPE = 'channel:read:subscriptions';
 
     /** Twitch's limits for Modify Channel Information. */
     public const TITLE_MAX = 140;
@@ -295,6 +299,51 @@ final class TwitchUser
             'game_name' => (string) ($row['game_name'] ?? ''),
             'tags'      => array_values(array_map('strval', (array) ($row['tags'] ?? []))),
         ];
+    }
+
+    /**
+     * The Twitch ids of everyone subscribed to the user's channel now (Get
+     * Broadcaster Subscriptions, every page; the broadcaster left out), or
+     * null when the channel is not connected with the subscribers scope or
+     * Twitch refuses.
+     *
+     * @return ?list<string>
+     */
+    public static function subscriberIds(int $userId): ?array
+    {
+        $conn = self::connection($userId);
+
+        if ($conn === null || !self::hasScope($userId, self::SUBSCRIBERS_SCOPE)) {
+            return null;
+        }
+
+        $ids   = [];
+        $after = null;
+
+        for ($page = 0; $page < 500; $page++) {
+            $query = ['broadcaster_id' => $conn['twitch_user_id'], 'first' => 100] + ($after !== null ? ['after' => $after] : []);
+            $data  = self::helix($userId, 'GET', 'subscriptions', $query);
+
+            if (!isset($data['data']) || !is_array($data['data'])) {
+                return null;
+            }
+
+            foreach ($data['data'] as $row) {
+                $id = (string) ($row['user_id'] ?? '');
+
+                if ($id !== '' && $id !== $conn['twitch_user_id']) {
+                    $ids[$id] = true;
+                }
+            }
+
+            $after = $data['pagination']['cursor'] ?? null;
+
+            if (!is_string($after) || $after === '' || $data['data'] === []) {
+                break;
+            }
+        }
+
+        return array_map('strval', array_keys($ids));
     }
 
     /**

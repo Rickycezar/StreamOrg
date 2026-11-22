@@ -50,6 +50,12 @@ $twitchSource = $twitch !== null || (($user['channel_handle'] ?? '') !== '' && T
     <?php if ($twitch): ?>
         <p><?= e(sprintf(__('ui.message.twitch_connected_as'), $twitch['twitch_login'], fmt_datetime($twitch['connected_at']))) ?></p>
         <p class="muted small"><?= e(__('ui.message.twitch_connection_explain')) ?></p>
+        <?php if (!TwitchUser::hasScope((int) Auth::id(), TwitchUser::SUBSCRIBERS_SCOPE)): ?>
+            <div class="notice">
+                <p><?= e(__('ui.message.twitch_reconnect_subscribers')) ?></p>
+                <a class="btn small primary" href="<?= e(url('/profile/twitch/connect')) ?>" data-turbo="false"><?= e(__('ui.action.twitch_reconnect')) ?></a>
+            </div>
+        <?php endif; ?>
         <form method="post" action="<?= e(url('/profile/twitch/disconnect')) ?>">
             <?= Csrf::field() ?>
             <button type="submit" class="btn" data-confirm="<?= e(__('ui.message.twitch_confirm_disconnect')) ?>">

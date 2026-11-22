@@ -4764,6 +4764,80 @@
         if (event.key === 'Escape') notifyMenu(false);
     });
 
+    /**
+     * Login fields that suggest as they are typed ([data-lookup] = viewer,
+     * account or channel): a list under the field, filled from the server
+     * a moment after the typing stops.
+     */
+    onPage(function () {
+        document.querySelectorAll('input[data-lookup]').forEach(function (input, n) {
+            const list = document.createElement('datalist');
+            list.id = 'lookup-' + n + '-' + input.dataset.lookup;
+            input.after(list);
+            input.setAttribute('list', list.id);
+            let timer = null;
+            let asked = '';
+
+            input.addEventListener('input', function () {
+                clearTimeout(timer);
+                timer = setTimeout(async function () {
+                    const q = input.value.trim().replace(/^@/, '');
+                    if (q === '' || q === asked) return;
+                    asked = q;
+
+                    const response = await fetch(url('/admin/cosmetics/lookup?type=' + encodeURIComponent(input.dataset.lookup) + '&q=' + encodeURIComponent(q)), { headers: { 'Accept': 'application/json' } }).catch(function () { return null; });
+                    const result = response ? await response.json().catch(function () { return null; }) : null;
+                    if (!result || !result.ok || asked !== q) return;
+
+                    list.replaceChildren.apply(list, result.items.map(function (item) {
+                        const option = document.createElement('option');
+                        option.value = item.value;
+                        if (item.label) option.label = item.label;
+                        return option;
+                    }));
+                }, 200);
+            });
+        });
+    });
+
+    /**
+     * Giving looks to everybody who fits: the channel field only with the
+     * subscribers criterion, and "check how many", whose count also goes
+     * into the confirmation of "give now".
+     */
+    onPage(function () {
+        const form = document.querySelector('[data-audience-form]');
+        if (!form) return;
+
+        const channel = form.querySelector('[data-audience-channel]');
+        const sub = form.querySelector('[data-audience-sub]');
+        const result = form.querySelector('[data-audience-result]');
+        const give = form.querySelector('[data-audience-give]');
+        const plain = give.dataset.confirm;
+
+        const reset = function () {
+            channel.hidden = !sub.checked;
+            result.hidden = true;
+            give.dataset.confirm = plain;
+        };
+
+        form.addEventListener('change', function (event) {
+            if (event.target.name === 'criteria[]' || event.target.name === 'match' || event.target.name === 'channel') reset();
+        });
+
+        form.querySelector('[data-audience-check]').addEventListener('click', async function (event) {
+            const button = event.currentTarget;
+            button.disabled = true;
+            const answer = await postJson('/admin/cosmetics/audience', new URLSearchParams(new FormData(form)));
+            button.disabled = false;
+
+            result.hidden = false;
+            result.classList.toggle('error', !answer.ok);
+            result.textContent = answer.ok ? answer.text : (answer.error || '');
+            give.dataset.confirm = answer.ok ? give.dataset.confirmTemplate.replace('%d', answer.count) : plain;
+        });
+    });
+
     /** Admin composer: one tab per language (ticked once written) and the choice of recipients. */
     onPage(function () {
         const form = document.querySelector('[data-notify-compose]');

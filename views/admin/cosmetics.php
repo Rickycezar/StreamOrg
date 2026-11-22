@@ -1,25 +1,28 @@
 <?php
 /**
- * Administration → Game looks, in three tabs: the looks of a game (free
+ * Administration → Game looks, in four tabs: the looks of a game (free
  * for everybody or not, and how to get them, in Portuguese and English);
- * a viewer's looks, found by Twitch login, to give more or take some back;
- * and codes that give looks when redeemed (made here, shown once).
+ * finding a viewer by Twitch login (their own page has their looks and
+ * history); codes that give looks when redeemed (shown once, as vault
+ * keys, or as prize links for a Twitch login); and giving looks to
+ * everybody who fits some criteria now. Free looks are not offered to
+ * give, since everybody has them. Login fields suggest as they are typed.
  *
  * @var list<string> $games @var string $game @var string $tab
- * @var array<string, array<string, array>> $looks kind => id => item @var array<string, array> $settings
- * @var array<string, string> $texts @var string $login @var ?array $viewer @var list<array> $grants
- * @var ?array $owned @var list<array> $codes @var ?list<string> $created
+ * @var array<string, array<string, array>> $looks kind => id => item @var array<string, array<string, true>> $free
+ * @var array<string, array> $settings @var array<string, string> $texts @var string $login
+ * @var list<array> $codes @var ?list<string> $created @var ?array{login: string, links: list<array{item: string, link: string}>} $links
  */
 $kinds   = ['hero' => __('ui.cosmetics.kind_hero'), 'effect' => __('ui.cosmetics.kind_effect'), 'finale' => __('ui.cosmetics.kind_finale'), 'scene' => __('ui.cosmetics.kind_scene')];
 $nameOf  = static fn (string $kind, string $id): string => isset($looks[$kind][$id]) ? ($texts[$looks[$kind][$id]['name']] ?? $id) : $id;
 $preview = static fn (array $item): ?string => $item['preview'] !== null ? url('/games/' . $game . '/' . $item['preview']) : null;
-$itemPicker = static function (string $name, ?array $skip) use ($looks, $kinds, $nameOf, $preview): string {
+$itemPicker = static function (string $name) use ($looks, $kinds, $nameOf, $preview, $free): string {
     ob_start(); ?>
     <div class="cos-pick">
-        <?php foreach ($looks as $kind => $items): ?>
+        <?php foreach ($looks as $kind => $items): if (array_diff_key($items, $free[$kind] ?? []) === []) { continue; } ?>
             <fieldset>
                 <legend><?= e($kinds[$kind]) ?></legend>
-                <?php foreach ($items as $id => $item): if ($skip !== null && isset($skip[$kind][$id])) { continue; } ?>
+                <?php foreach ($items as $id => $item): if (isset($free[$kind][$id])) { continue; } ?>
                     <label class="cos-chip">
                         <input type="checkbox" name="<?= e($name) ?>[]" value="<?= e($kind . ':' . $id) ?>">
                         <?php if ($preview($item) !== null): ?><img src="<?= e($preview($item)) ?>" alt=""><?php endif; ?>
@@ -58,6 +61,7 @@ $itemPicker = static function (string $name, ?array $skip) use ($looks, $kinds, 
     'items'  => __('ui.cosmetics.tab_items'),
     'grants' => __('ui.cosmetics.tab_grants'),
     'codes'  => __('ui.cosmetics.tab_codes'),
+    'everybody' => __('ui.cosmetics.tab_everybody'),
 ]]) ?>
 
 <div data-tab-panel="items"<?= $tab === 'items' ? '' : ' hidden' ?>>
@@ -107,68 +111,31 @@ $itemPicker = static function (string $name, ?array $skip) use ($looks, $kinds, 
         <input type="hidden" name="tab" value="grants">
         <input type="hidden" name="game" value="<?= e($game) ?>">
         <label><span><?= e(__('ui.cosmetics.viewer_login')) ?></span>
-            <input type="search" name="u" value="<?= e($login) ?>" placeholder="twitch_login" autocomplete="off"></label>
+            <input type="search" name="u" value="<?= e($login) ?>" placeholder="twitch_login" autocomplete="off" data-lookup="viewer"></label>
         <button type="submit" class="btn"><?= e(__('ui.action.search')) ?></button>
     </form>
+    <p class="muted small"><?= e(__('ui.cosmetics.viewer_page_help')) ?></p>
 
-    <?php if ($login !== '' && $viewer === null): ?>
+    <?php if ($login !== ''): ?>
         <p class="empty"><?= e(__('ui.cosmetics.viewer_not_found')) ?></p>
-    <?php elseif ($viewer !== null): ?>
-        <section class="card">
-            <div class="card-head">
-                <h2>@<?= e((string) $viewer['twitch_login']) ?></h2>
-                <?php if (!empty($viewer['public_profile'])): ?><a class="btn small ghost" href="<?= e(url('/player?u=' . rawurlencode((string) $viewer['twitch_login']))) ?>" target="_blank" rel="noopener"><?= e(__('ui.viewer_public.open')) ?> ↗</a><?php endif; ?>
-                <?php if (!empty($viewer['background_path'])): ?>
-                    <form method="post" action="<?= e(url('/admin/cosmetics/background-remove')) ?>">
-                        <?= Csrf::field() ?>
-                        <input type="hidden" name="viewer_id" value="<?= (int) $viewer['id'] ?>">
-                        <input type="hidden" name="game" value="<?= e($game) ?>">
-                        <button type="submit" class="btn small danger" data-confirm="<?= e(__('ui.viewer_public.admin_remove_confirm')) ?>"><?= e(__('ui.viewer_public.admin_remove')) ?></button>
-                    </form>
-                <?php endif; ?>
-            </div>
-            <?php if ($grants === []): ?>
-                <p class="empty"><?= e(__('ui.cosmetics.no_grants')) ?></p>
-            <?php else: ?>
-                <div class="table-wrap">
-                    <table>
-                        <thead><tr><th><?= e(__('ui.cosmetics.look')) ?></th><th><?= e(__('ui.cosmetics.source')) ?></th><th><?= e(__('ui.cosmetics.date')) ?></th><th></th></tr></thead>
-                        <tbody>
-                        <?php foreach ($grants as $g): ?>
-                            <tr>
-                                <td><strong><?= e($nameOf($g['kind'], $g['item_id'])) ?></strong> <small class="muted"><?= e($kinds[$g['kind']] ?? $g['kind']) ?></small></td>
-                                <td><?= e($g['source'] === 'code' ? sprintf(__('ui.cosmetics.source_code'), (string) $g['code_hint']) : sprintf(__('ui.cosmetics.source_admin'), (string) ($g['granted_by_name'] ?? '—'))) ?></td>
-                                <td><?= e(fmt_date($g['created_at'])) ?></td>
-                                <td>
-                                    <form method="post" action="<?= e(url('/admin/cosmetics/revoke')) ?>">
-                                        <?= Csrf::field() ?>
-                                        <input type="hidden" name="viewer_id" value="<?= (int) $viewer['id'] ?>">
-                                        <input type="hidden" name="game" value="<?= e((string) $g['game']) ?>">
-                                        <input type="hidden" name="item" value="<?= e($g['kind'] . ':' . $g['item_id']) ?>">
-                                        <button type="submit" class="btn small ghost" data-confirm="<?= e(__('ui.cosmetics.revoke_confirm')) ?>"><?= e(__('ui.cosmetics.revoke')) ?></button>
-                                    </form>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            <?php endif; ?>
-        </section>
-
-        <form class="card" method="post" action="<?= e(url('/admin/cosmetics/grant')) ?>">
-            <?= Csrf::field() ?>
-            <input type="hidden" name="viewer_id" value="<?= (int) $viewer['id'] ?>">
-            <input type="hidden" name="game" value="<?= e($game) ?>">
-            <h2><?= e(__('ui.cosmetics.give')) ?></h2>
-            <p class="muted small"><?= e(__('ui.cosmetics.give_help')) ?></p>
-            <?= $itemPicker('items', $owned) ?>
-            <div class="card-actions"><button type="submit" class="btn primary"><?= e(__('ui.cosmetics.give')) ?></button></div>
-        </form>
     <?php endif; ?>
 </div>
 
 <div data-tab-panel="codes"<?= $tab === 'codes' ? '' : ' hidden' ?>>
+    <?php if ($links !== null): ?>
+        <section class="card cos-created">
+            <h2><?= e(sprintf(__('ui.cosmetics.prizes_made_for'), count($links['links']), '@' . $links['login'])) ?></h2>
+            <p class="muted small"><?= e(__('ui.cosmetics.prizes_help')) ?></p>
+            <ul class="cos-links">
+                <?php foreach ($links['links'] as $i => $l): [$k, $lid] = array_pad(explode(':', (string) $l['item'], 2), 2, ''); ?>
+                    <li><strong><?= e($nameOf($k, $lid)) ?></strong>
+                        <input type="text" readonly value="<?= e((string) $l['link']) ?>" id="cos-link-<?= (int) $i ?>">
+                        <button type="button" class="btn small" data-copy="#cos-link-<?= (int) $i ?>"><?= e(__('ui.action.copy_link')) ?></button></li>
+                <?php endforeach; ?>
+            </ul>
+        </section>
+    <?php endif; ?>
+
     <?php if ($created !== null): ?>
         <section class="card cos-created">
             <h2><?= e(sprintf(__('ui.cosmetics.codes_created'), count($created))) ?></h2>
@@ -182,11 +149,16 @@ $itemPicker = static function (string $name, ?array $skip) use ($looks, $kinds, 
         <input type="hidden" name="game" value="<?= e($game) ?>">
         <h2><?= e(__('ui.cosmetics.new_codes')) ?></h2>
         <p class="muted small"><?= e(__('ui.cosmetics.codes_help')) ?></p>
-        <?= $itemPicker('items', null) ?>
+        <?= $itemPicker('items') ?>
         <fieldset class="cos-deliver">
             <label><input type="radio" name="deliver" value="show" checked> <?= e(__('ui.cosmetics.deliver_show')) ?></label>
-            <label><input type="radio" name="deliver" value="vault"> <?= e(__('ui.cosmetics.deliver_vault')) ?>
-                <input type="text" name="account" value="streamorg" maxlength="60" aria-label="<?= e(__('ui.cosmetics.deliver_account')) ?>"></label>
+            <label><input type="radio" name="deliver" value="vault"> <?= e(__('ui.cosmetics.deliver_vault')) ?></label>
+            <label><input type="radio" name="deliver" value="prize"> <?= e(__('ui.cosmetics.deliver_prize')) ?>
+                <input type="text" name="login" maxlength="60" placeholder="twitch_login" autocomplete="off" data-lookup="viewer" aria-label="<?= e(__('ui.cosmetics.viewer_login')) ?>"></label>
+            <label class="cos-account"><span><?= e(__('ui.cosmetics.deliver_account')) ?></span>
+                <input type="text" name="account" value="streamorg" maxlength="60" autocomplete="off" data-lookup="account"></label>
+            <label class="cos-account"><span><?= e(__('ui.cosmetics.claim_days')) ?></span>
+                <input type="number" name="claim_days" value="30" min="1" max="365"></label>
             <p class="muted small"><?= e(__('ui.cosmetics.deliver_help')) ?></p>
         </fieldset>
         <div class="cos-code-opts">
@@ -232,4 +204,31 @@ $itemPicker = static function (string $name, ?array $skip) use ($looks, $kinds, 
             </div>
         <?php endif; ?>
     </section>
+</div>
+
+<div data-tab-panel="everybody"<?= $tab === 'everybody' ? '' : ' hidden' ?>>
+    <form class="card" method="post" action="<?= e(url('/admin/cosmetics/bulk')) ?>" data-audience-form>
+        <?= Csrf::field() ?>
+        <input type="hidden" name="game" value="<?= e($game) ?>">
+        <h2><?= e(__('ui.cosmetics.everybody_title')) ?></h2>
+        <p class="muted small"><?= e(__('ui.cosmetics.everybody_help')) ?></p>
+        <?= $itemPicker('items') ?>
+        <fieldset class="cos-criteria">
+            <legend><?= e(__('ui.cosmetics.criteria')) ?></legend>
+            <?php foreach (LookGifts::CRITERIA as $c): ?>
+                <label><input type="checkbox" name="criteria[]" value="<?= e($c) ?>"<?= $c === 'subscriber' ? ' data-audience-sub' : '' ?>> <?= e(__('ui.cosmetics.criterion_' . $c)) ?></label>
+            <?php endforeach; ?>
+            <label class="cos-account" data-audience-channel hidden><span><?= e(__('ui.cosmetics.channel')) ?></span>
+                <input type="text" name="channel" maxlength="60" autocomplete="off" data-lookup="channel" placeholder="<?= e(__('ui.cosmetics.channel_placeholder')) ?>"></label>
+            <div class="cos-match">
+                <label><input type="radio" name="match" value="all" checked> <?= e(__('ui.cosmetics.match_all')) ?></label>
+                <label><input type="radio" name="match" value="any"> <?= e(__('ui.cosmetics.match_any')) ?></label>
+            </div>
+        </fieldset>
+        <p class="cos-audience" data-audience-result hidden></p>
+        <div class="card-actions">
+            <button type="button" class="btn" data-audience-check><?= e(__('ui.cosmetics.audience_check')) ?></button>
+            <button type="submit" class="btn primary" data-audience-give data-confirm="<?= e(__('ui.cosmetics.bulk_confirm')) ?>" data-confirm-template="<?= e(__('ui.cosmetics.bulk_confirm_count')) ?>"><?= e(__('ui.cosmetics.bulk_give')) ?></button>
+        </div>
+    </form>
 </div>

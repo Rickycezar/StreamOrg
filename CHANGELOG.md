@@ -5,6 +5,35 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.13.3 — 2026-11-22
+
+This release has a database migration (071: the looks history). Streamers
+are asked once to reconnect Twitch (Profile), so StreamOrg can read their
+channel's subscribers.
+
+### Added
+- Administration → Game looks: a page per viewer (search by login on the
+  "Give to a viewer" tab) with the looks they were given in each game, to
+  give more or take some back, and their history: every look given, taken
+  back, redeemed with a code, given to many at once or sent as a prize
+  link, with who did it and the code.
+- "For everybody": give looks to everybody who fits some criteria at
+  this moment (a streamer on StreamOrg, a viewer with a confirmed e-mail,
+  public page turned on, subscribed to a channel), all or any of them,
+  after checking how many fit.
+- Codes can be given as prize links to a Twitch login, the way a key is
+  given: each look becomes a key of the chosen vault given straight to
+  them; it shows in their prizes, and the links are shown once to send.
+- Login, account and channel fields there suggest as they are typed.
+
+### Changed
+- Free looks are no longer offered to give or put in codes (everybody
+  has them).
+- The user menu's link to the viewer side reads "My viewer area".
+- A streamer signing in with Twitch from the viewer area stays in the
+  viewer area (as their viewer side when Twitch sign-in is off for
+  them) instead of going to the dashboard.
+
 ## 0.13.2 — 2026-11-22
 
 ### Added

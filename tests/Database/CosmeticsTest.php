@@ -93,7 +93,7 @@ final class CosmeticsTest extends DatabaseTestCase
         $owner = $this->createUser('phpunit_cosmetic_vault');
         $this->pdo->exec("UPDATE users SET vault_mode = 'managed' WHERE id = {$owner}");
 
-        self::assertSame(2, Cosmetics::deliverCodes('boss-draw', ['finale:sword'], 2, null, 'phpunit', $admin, 'phpunit_cosmetic_vault'));
+        self::assertCount(2, Cosmetics::deliverCodes('boss-draw', ['finale:sword'], 2, null, 'phpunit', $admin, 'phpunit_cosmetic_vault'));
 
         $keys = $this->pdo->query("SELECT k.*, gp.code AS platform, g.source_provider FROM game_keys k JOIN game_platforms gp ON gp.id = k.game_platform_id
                                      JOIN games g ON g.id = k.game_id WHERE k.user_id = {$owner} ORDER BY k.id")->fetchAll();
