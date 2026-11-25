@@ -5,7 +5,11 @@
  * from then on Twitch is enough (unless they turned it off on purpose,
  * which only says to use the password). The sign-in form is right here.
  *
- * @var string $username @var bool $off
+ * Forgetting the password only offers a reset when the account has a
+ * confirmed e-mail (else only an administrator can help); and "I'm only
+ * a viewer" goes to the viewer area instead.
+ *
+ * @var string $username @var bool $off @var bool $canReset
  */
 ?>
 <div class="login-shell">
@@ -36,8 +40,11 @@
         </form>
 
         <p class="muted small tf-why"><?= e(__('ui.twitch_first.why')) ?></p>
-        <?php if (Mailer::ready()): ?>
+        <?php if ($canReset): ?>
             <p class="login-forgot"><a href="<?= e(url('/password/forgot')) ?>"><?= e(__('ui.email_page.forgot_link')) ?></a></p>
+        <?php else: ?>
+            <p class="muted small tf-why"><?= e(__('ui.twitch_link.no_reset')) ?></p>
         <?php endif; ?>
+        <?= View::partial('auth/_viewer_exit') ?>
     </div>
 </div>

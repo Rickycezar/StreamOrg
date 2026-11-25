@@ -95,6 +95,11 @@ final class ViewerController
             redirect('/login?as=viewer');
         }
 
+        if (str_starts_with($back, 'https://')) {
+            header('Location: ' . $back, true, 302);
+            exit;
+        }
+
         redirect($back);
     }
 

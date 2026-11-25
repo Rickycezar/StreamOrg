@@ -228,6 +228,22 @@ final class TwitchUser
         return $row === false ? null : $row;
     }
 
+    /**
+     * The permissions StreamOrg asks for that the user's connection was not
+     * approved with (it predates them): reconnecting adds them. Empty when
+     * not connected.
+     *
+     * @return list<string>
+     */
+    public static function missingScopes(int $userId): array
+    {
+        $stmt = Database::connection()->prepare('SELECT scopes FROM twitch_connections WHERE user_id = ?');
+        $stmt->execute([$userId]);
+        $scopes = $stmt->fetchColumn();
+
+        return $scopes === false ? [] : array_values(array_diff(explode(' ', self::SCOPE), explode(' ', (string) $scopes)));
+    }
+
     /** Whether the user's connection was approved with that scope (older ones predate the schedule). */
     public static function hasScope(int $userId, string $scope): bool
     {

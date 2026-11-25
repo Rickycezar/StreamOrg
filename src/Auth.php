@@ -128,19 +128,52 @@ final class Auth
             return null;
         }
 
+        self::beginWithoutPassword((int) $userId);
+
+        return (int) $userId;
+    }
+
+    /**
+     * Signs into the account this Twitch account created (signing in with
+     * Twitch, no account linked, "create new account"), once it works: its
+     * e-mail confirmed and the sign-up let in. Twitch sign-in is turned on
+     * and the mark is cleared; the channel is connected next.
+     *
+     * @return ?int the creator signed in, or null
+     */
+    public static function attemptSignupTwitch(string $twitchUserId): ?int
+    {
+        $stmt = Database::connection()->prepare(
+            'UPDATE users SET signup_twitch_user_id = NULL, twitch_signin = true, updated_at = now()
+              WHERE signup_twitch_user_id = ? AND is_active AND signup_status IS NULL AND email_verified_at IS NOT NULL
+          RETURNING id'
+        );
+        $stmt->execute([$twitchUserId]);
+        $userId = $stmt->fetchColumn();
+
+        if ($userId === false) {
+            return null;
+        }
+
+        self::beginWithoutPassword((int) $userId);
+
+        return (int) $userId;
+    }
+
+    /** Starts a creator's session proven by Twitch: a private vault stays locked until its password is typed. */
+    private static function beginWithoutPassword(int $userId): void
+    {
         Database::connection()->prepare('UPDATE users SET last_login_at = now() WHERE id = ?')->execute([$userId]);
 
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
         }
-        $_SESSION[self::SESSION_KEY] = (int) $userId;
+        $_SESSION[self::SESSION_KEY] = $userId;
         self::$user = null;
 
         Csrf::rotate();
-        UserSessions::begin((int) $userId);
+        UserSessions::begin($userId);
         Vault::forget();
-
-        return (int) $userId;
     }
 
     /**

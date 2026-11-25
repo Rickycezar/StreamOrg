@@ -106,11 +106,15 @@ final class Viewers
     }
 
     /**
-     * Finishes the viewer sign-in and returns the page to go back to. A
-     * creator signing in from the creators' button goes to the dashboard
-     * (the first time through the password screen); from the viewer area
-     * they stay in it, as their creator self when Twitch sign-in is on,
-     * else as their viewer side.
+     * Finishes the viewer sign-in and returns the page to go back to (or
+     * Twitch's address, to connect the channel). From the creators'
+     * button: a linked creator goes to the dashboard (the first time
+     * through the password screen; Twitch again when their connection
+     * lacks permissions StreamOrg asks now); an account this Twitch
+     * account created is signed into and connected; a Twitch account
+     * linked to no creator goes to the linking screens (TwitchLinkController).
+     * From the viewer area a creator stays in it, as their creator self
+     * when Twitch sign-in is on, else as their viewer side.
      *
      * @throws UserError when Twitch does not confirm the identity
      */
@@ -148,6 +152,20 @@ final class Viewers
 
         $creator = Auth::creatorForTwitch($identity['user_id']);
         $forArea = $back !== '/dashboard';
+        $_SESSION['twitch_viewer'] = $viewerId;
+
+        if ($creator === null && !$forArea) {
+            if (Auth::attemptSignupTwitch($identity['user_id']) !== null) {
+                unset($_SESSION[self::SESSION], $_SESSION['twitch_viewer']);
+                self::$current = null;
+
+                return TwitchUser::authorizeUrl();
+            }
+
+            $_SESSION['twitch_link'] = ['id' => $identity['user_id'], 'login' => $identity['login'], 'name' => (string) ($profile['name'] ?? $identity['login']), 'at' => time()];
+
+            return '/login/twitch/link';
+        }
 
         if ($creator !== null && $creator['twitch_signin'] !== true && !$forArea) {
             $_SESSION['twitch_first'] = ['user' => $creator['id'], 'username' => $creator['username'], 'off' => $creator['twitch_signin'] === false];
@@ -155,11 +173,11 @@ final class Viewers
             return '/login/twitch';
         }
 
-        if (($creator === null || $creator['twitch_signin'] === true) && Auth::attemptTwitch($identity['user_id']) !== null) {
-            unset($_SESSION[self::SESSION]);
+        if (($creator === null || $creator['twitch_signin'] === true) && ($userId = Auth::attemptTwitch($identity['user_id'])) !== null) {
+            unset($_SESSION[self::SESSION], $_SESSION['twitch_viewer']);
             self::$current = null;
 
-            return $back;
+            return !$forArea && TwitchUser::missingScopes($userId) !== [] ? TwitchUser::authorizeUrl() : $back;
         }
 
         session_regenerate_id(true);

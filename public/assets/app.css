@@ -4124,3 +4124,10 @@ textarea.uploading { opacity: .6; cursor: progress; }
 .cos-owned-item small { font-size: .8rem; }
 .cos-game h3 { margin: 1rem 0 .6rem; font-size: 1rem; }
 .cos-log-revoke { background: var(--warn-bg, #fff4e5); }
+.tl-twitch { margin: 0 0 .6rem; text-align: center; color: var(--muted); }
+.tl-twitch strong { color: #9146ff; font-size: 1.05rem; }
+.tl-choice { display: grid; gap: .7rem; }
+.tl-or { margin: .4rem 0 0; text-align: center; color: var(--muted); }
+.tl-create { padding-top: .9rem; padding-bottom: .9rem; font-size: 1.05rem; font-weight: 800; letter-spacing: .02em; }
+.tl-other { margin-top: .6rem; text-align: center; }
+.tl-viewer { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--border-soft); }

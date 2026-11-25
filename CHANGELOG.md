@@ -5,6 +5,33 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.13.5 — 2026-11-25
+
+This release has a database migration (072: accounts created from
+"Sign in with Twitch").
+
+### Fixed
+- "Sign in with Twitch" on the streamers' side with a Twitch account
+  linked to no streamer account no longer sends people back to the
+  sign-in page in a loop.
+
+### Added
+- Linking Twitch the first time, one plain question per screen: the
+  StreamOrg username (the Twitch login written in); if it exists, its
+  password once and then Twitch's screen to connect the channel; if it
+  does not, "this account doesn't exist" with "try another username" or
+  a deliberate CREATE NEW ACCOUNT button, then only e-mail and password
+  (the e-mail is confirmed as for any sign-up, and the next Twitch
+  sign-in enters the new account and connects the channel). "I'm only a
+  viewer" goes to the viewer area from any of these screens.
+- Signing in with Twitch reconnects the channel when its connection
+  lacks permissions StreamOrg asks for now.
+
+### Changed
+- On the Twitch sign-in screens, "forgot my password" only shows when
+  the account has a confirmed e-mail; otherwise they say only an
+  administrator can help.
+
 ## 0.13.4 — 2026-11-22
 
 ### Changed

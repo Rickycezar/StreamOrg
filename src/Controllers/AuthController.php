@@ -57,6 +57,11 @@ final class AuthController
         if (is_array($first) && (int) $first['user'] === (int) Auth::id() && empty($first['off'])) {
             Database::connection()->prepare('UPDATE users SET twitch_signin = true, updated_at = now() WHERE id = ?')->execute([Auth::id()]);
             flash('success', __('ui.twitch_first.enabled'));
+
+            if (TwitchUser::missingScopes((int) Auth::id()) !== []) {
+                header('Location: ' . TwitchUser::authorizeUrl(), true, 303);
+                exit;
+            }
         }
         redirect('/dashboard');
     }
@@ -74,9 +79,13 @@ final class AuthController
             redirect('/login');
         }
 
+        $stmt = Database::connection()->prepare('SELECT email_verified_at IS NOT NULL FROM users WHERE id = ?');
+        $stmt->execute([(int) $first['user']]);
+
         View::authPage('auth/twitch_first', [
             'username' => (string) $first['username'],
             'off'      => !empty($first['off']),
+            'canReset' => Mailer::ready() && (bool) $stmt->fetchColumn(),
         ], __('ui.twitch_first.title'));
     }
 
