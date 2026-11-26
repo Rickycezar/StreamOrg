@@ -10,6 +10,15 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
+## 0.7.0 — 2026-11-26
+
+Needs StreamOrg migration 074 (StreamOrg 0.14.0, released first).
+
+### Added
+- Follows reach StreamOrg's new events overlay: each follow the bot sees
+  is sent to the channel's enabled events overlays (everything else they
+  show, they read from chat themselves).
+
 ## 0.6.0 — 2026-11-22
 
 Needs StreamOrg migration 070 (StreamOrg 0.13.0, released first).

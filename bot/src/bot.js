@@ -776,6 +776,8 @@ export class Bot {
 
         const follow = fromFollow(event);
         await this.record(channel, follow);
+        await this.store.signalEventOverlays?.(channel.userId, { event: 'follow', user: follow.actorName || follow.actorLogin || '', id: follow.actorId || '' })
+            .catch((e) => console.error('follow overlay:', e.message));
         await this.store.rememberFollower?.(channel.userId, { id: follow.actorId, login: follow.actorLogin, name: follow.actorName, followedAt: follow.at });
     }
 

@@ -564,6 +564,26 @@ export class Store {
         );
     }
 
+    /**
+     * Sends something only the bot sees (a follow) to the channel's enabled
+     * events overlays, as a signal they read on their next check (and
+     * announced, like StreamOrg's own signals).
+     *
+     * @param {{event: string, user: string}} payload
+     */
+    async signalEventOverlays(userId, payload) {
+        const { rows } = await this.pool.query(
+            `INSERT INTO overlay_signals (overlay_id, kind, payload)
+             SELECT id, 'event', $2::jsonb FROM overlays WHERE user_id = $1 AND type = 'events' AND is_enabled
+             RETURNING overlay_id, id`,
+            [userId, JSON.stringify(payload)]
+        );
+
+        for (const row of rows) {
+            await this.pool.query('SELECT pg_notify($1, $2)', ['streamorg_overlay', JSON.stringify({ overlay: Number(row.overlay_id), signal: Number(row.id) })]);
+        }
+    }
+
     /** A new follow also joins the follower list, once that list is being kept. */
     async rememberFollower(userId, follower) {
         await this.pool.query(
