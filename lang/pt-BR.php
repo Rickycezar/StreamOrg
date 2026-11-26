@@ -1592,6 +1592,7 @@ return [
             'when_offline_zero' => 'Mostrar 0',
             'when_offline_text' => 'Mostrar um texto',
             'theme_fluid' => 'Fluido',
+            'theme_plain' => 'Simples',
         ],
         'overlay_role' => [
             'broadcaster' => 'Você',

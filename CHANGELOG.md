@@ -5,6 +5,17 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.14.1 — 2026-11-26
+
+### Changed
+- Viewer count overlay: two more themes, "Plain" (the dark pill with no
+  border) and "Fluid" (no pill: the whole counter is one morphing blob,
+  the eye, the number and the label stacked inside, the blob pulsing
+  while live); "Clean" loses its
+  side stripe. Its suggested size is now 560 × 320, so the preview and
+  OBS show it whole.
+- Events overlay: "Clean" loses its side stripe.
+
 ## 0.14.0 — 2026-11-26
 
 This release has database migrations (073: chatters' Twitch pictures for

@@ -1593,6 +1593,7 @@ return [
             'when_offline_zero' => 'Show 0',
             'when_offline_text' => 'Show a text',
             'theme_fluid' => 'Fluid',
+            'theme_plain' => 'Plain',
         ],
         'overlay_role' => [
             'broadcaster' => 'You',

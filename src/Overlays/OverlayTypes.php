@@ -203,10 +203,10 @@ final class OverlayTypes
             ],
             'viewers' => [
                 'viewers' => true,
-                'size'    => [500, 160],
+                'size'    => [560, 320],
                 'tests'   => [],
                 'fields'  => [
-                    'theme'        => ['kind' => 'select', 'options' => ['classic', 'clean', 'neon', 'pastel'], 'default' => 'classic', 'pt' => 'tema'],
+                    'theme'        => ['kind' => 'select', 'options' => ['classic', 'plain', 'clean', 'neon', 'pastel', 'fluid'], 'default' => 'classic', 'pt' => 'tema'],
                     'font_size'    => ['kind' => 'number', 'min' => 12, 'max' => 160, 'step' => 2, 'default' => 40, 'pt' => 'tamanho_do_texto'],
                     'accent'       => ['kind' => 'color', 'default' => '#9146ff', 'pt' => 'cor_da_borda'],
                     'text_color'   => ['kind' => 'color', 'default' => '#ffffff', 'pt' => 'cor_do_texto'],
