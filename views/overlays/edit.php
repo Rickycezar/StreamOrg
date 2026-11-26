@@ -11,7 +11,7 @@
  * @var string $text @var list<array> $warnings @var bool $cssAllowed @var ?string $channel @var ?string $channelId
  * @var string $botStatus whether the chat bot can send this overlay's replies: active, off (not in the channel), unavailable
  */
-$settings = $overlay['settings'];
+$settings = $overlay['settings'] + OverlayTypes::defaults($overlay['type']);
 $sounds   = array_values(array_filter($media, static fn (array $m): bool => $m['kind'] === 'sound'));
 $images   = array_values(array_filter($media, static fn (array $m): bool => $m['kind'] === 'image'));
 [$width, $height] = $definition['size'];

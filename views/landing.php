@@ -5,9 +5,10 @@
  * Always dark, whatever theme a signed-in user picked for the app.
  *
  * @var bool    $signedIn
- * @var string  $email   preview-access contact address
- * @var bool    $signup  whether streamers can sign up (e-mail is live) @var bool $autoApprove whether sign-ups need no approval
- * @var ?string $mailto
+ * @var string  $email   the contact address (footer, and the way in while sign-up is closed)
+ * @var bool    $signup  whether streamers can sign up (e-mail is live and nobody is signed in)
+ * @var bool    $autoApprove whether sign-ups need no approval
+ * @var ?string $mailto  "write to us", only for visitors while sign-up is closed
  * @var list<array{title:string, url:string}> $art  catalogue box art for the illustrations
  * @var list<array{name:string, quote:string, detail:?string, avatar:?string, url:?string, rating:int}> $testimonials
  */
@@ -41,15 +42,19 @@ $I = [
     'chat'     => 'M4 4h16v12H8l-4 4zM8 9h8M8 12h5',
     'screen'   => 'M3 5h18v12H3zM8 21h8M12 17v4M7 9l3 2-3 2',
     'pulse'    => 'M3 12h4l3-8 4 16 3-8h4',
+    'sword'    => 'M14.5 3H21v6.5L10 20.5 3.5 14zM5 19l-2 2M7.5 16.5l-3-3M16 8l-6 6',
+    'star'     => 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
+    'key'      => 'M14 10a4 4 0 1 0-3.5 4L9 15.5V18H6.5v2.5H4v-2.6l6-6A4 4 0 0 0 14 10zM15.5 8.5h.01',
 ];
 
 $features = [
+    ['battle',  'sword',    'pink'],
     ['vault',   'lock',     'blue'],
     ['planner', 'calendar', 'violet'],
     ['catalog', 'gamepad',  'green'],
     ['twitch',  'twitch',   'twitch'],
     ['embargo', 'alert',    'orange'],
-    ['collabs', 'gift',     'pink'],
+    ['giveaways', 'gift',   'orange'],
     ['bot',     'chat',     'twitch'],
     ['overlays', 'screen',  'violet'],
     ['events',  'pulse',    'green'],
@@ -57,14 +62,16 @@ $features = [
 
 $today   = new DateTimeImmutable('today');
 $weekday = [7, 1, 2, 3, 4, 5, 6];
-$events  = [3 => ['19:00', 'ui.landing.mock_launch', 'blue'], 10 => ['16:00', 'ui.landing.mock_review', 'green'], 16 => ['20:00', 'ui.landing.mock_live', 'violet']];
+$calFrom = $today->modify('-' . ((int) $today->format('w') + 7) . ' days');
+$events  = [-8 => ['19:00', 'ui.landing.mock_launch', 'blue'], -1 => ['16:00', 'ui.landing.mock_review', 'green'], 5 => ['20:00', 'ui.landing.mock_live', 'violet']];
 $gameTag = [
     ['check', 'ui.landing.mock_key_received', 'blue', null],
     ['check', 'ui.landing.mock_in_review', 'green', null],
     ['clock', 'ui.landing.mock_embargo', 'amber', $today->modify('+14 days')->format(local_date_format('d/m'))],
 ];
 
-[$noteBefore, $noteAfter] = array_pad(explode('%s', __('ui.landing.preview_note'), 2), 2, '');
+[$noteBefore, $noteAfter] = array_pad(explode('%s', __('ui.landing.contact_note'), 2), 2, '');
+$battle = url('/sorteio-batalha');
 
 $initials = static function (string $name): string {
     preg_match_all('/\p{Lu}|\b\p{L}/u', $name, $m);
@@ -74,25 +81,7 @@ $initials = static function (string $name): string {
 <!DOCTYPE html>
 <html lang="<?= e(Lang::locale()) ?>" data-theme="dark">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= e(__('ui.app_name')) ?> · <?= e(__('ui.landing.tagline')) ?></title>
-    <meta name="description" content="<?= e(__('ui.landing.lead')) ?>">
-    <meta name="theme-color" content="#060a18">
-    <?php foreach ((array) Config::get('app.domain_locales', []) as $domain => $locale): ?>
-        <link rel="alternate" hreflang="<?= e((string) $locale) ?>" href="https://<?= e((string) $domain) ?>/">
-    <?php endforeach; ?>
-    <meta property="og:title" content="<?= e(__('ui.app_name')) ?>">
-    <meta property="og:description" content="<?= e(__('ui.landing.lead')) ?>">
-    <meta property="og:image" content="<?= e(url('/assets/brand/logo-576.png')) ?>">
-    <link rel="icon" href="<?= e(url('/assets/brand/favicon.svg')) ?>" type="image/svg+xml">
-    <link rel="icon" href="<?= e(url('/favicon.ico')) ?>" sizes="16x16 32x32 48x48">
-    <link rel="apple-touch-icon" href="<?= e(url('/assets/brand/icon-180.png')) ?>">
-    <link rel="preload" href="<?= e(url('/assets/vendor/fonts/plus-jakarta-sans-latin.woff2')) ?>" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="<?= e($asset('/assets/app.css')) ?>">
-    <link rel="stylesheet" href="<?= e($asset('/assets/landing.css')) ?>">
-    <link rel="stylesheet" href="<?= e($asset('/assets/transitions.css')) ?>">
-    <script src="<?= e($asset('/assets/landing.js')) ?>" defer></script>
+    <?= View::partial('partials/landing_head', ['title' => __('ui.app_name') . ' · ' . __('ui.landing.tagline'), 'description' => __('ui.landing.lead'), 'path' => '/', 'asset' => $asset]) ?>
 </head>
 <body class="landing">
 
@@ -103,28 +92,34 @@ $initials = static function (string $name): string {
     </a>
     <div class="landing-bar-actions">
         <?php if (!$signedIn) { require __DIR__ . '/partials/language_switch.php'; } ?>
+        <?php if (!$signedIn): ?>
+            <a class="lp-bar-link" href="<?= e(url('/login?as=viewer')) ?>" data-turbo="false"><?= e(__('ui.landing.header_viewers')) ?></a>
+        <?php endif; ?>
         <a class="lp-btn ghost small" href="<?= e($enter) ?>" data-turbo="false">
             <?= e(__($signedIn ? 'ui.landing.open_app' : 'ui.landing.sign_in')) ?>
         </a>
+        <?php if ($signup): ?>
+            <a class="lp-btn primary small lp-bar-signup" href="<?= e(url('/signup')) ?>" data-turbo="false"><?= e(__('ui.landing.header_signup')) ?></a>
+        <?php endif; ?>
     </div>
 </header>
 
 <main class="landing-main">
     <section class="lp-hero">
         <div class="lp-copy">
-            <span class="lp-badge"><?= e(__('ui.landing.badge')) ?></span>
+            <a class="lp-badge" href="<?= e($battle) ?>"><?= e(__('ui.landing.badge')) ?> →</a>
             <h1><?= e(__('ui.landing.headline')) ?> <span class="lp-gradient"><?= e(__('ui.landing.headline_accent')) ?></span></h1>
             <p class="lp-lead"><?= e(__('ui.landing.lead')) ?></p>
 
             <div class="lp-actions">
-                <a class="lp-btn primary" href="<?= e($enter) ?>" data-turbo="false">
-                    <?= $icon($I['arrow'], 'lp-btn-icon', 2.2) ?>
-                    <?= e(__($signedIn ? 'ui.landing.open_app' : 'ui.landing.use_system')) ?>
-                </a>
-                <?php if ($signup): ?>
-                    <a class="lp-btn ghost" href="<?= e(url('/signup')) ?>" data-turbo="false"><?= e(__('ui.landing.signup')) ?></a>
-                <?php elseif ($mailto !== null): ?>
-                    <a class="lp-btn ghost" href="<?= e($mailto) ?>"><?= e(__('ui.landing.request_preview')) ?></a>
+                <?php if ($signedIn): ?>
+                    <a class="lp-btn primary" href="<?= e($enter) ?>" data-turbo="false"><?= $icon($I['arrow'], 'lp-btn-icon', 2.2) ?><?= e(__('ui.landing.open_app')) ?></a>
+                <?php elseif ($signup): ?>
+                    <a class="lp-btn primary" href="<?= e(url('/signup')) ?>" data-turbo="false"><?= $icon($I['arrow'], 'lp-btn-icon', 2.2) ?><?= e(__('ui.landing.signup')) ?></a>
+                    <a class="lp-btn ghost" href="<?= e($enter) ?>" data-turbo="false"><?= e(__('ui.landing.sign_in')) ?></a>
+                <?php else: ?>
+                    <a class="lp-btn primary" href="<?= e($enter) ?>" data-turbo="false"><?= $icon($I['arrow'], 'lp-btn-icon', 2.2) ?><?= e(__('ui.landing.sign_in')) ?></a>
+                    <?php if ($mailto !== null): ?><a class="lp-btn ghost" href="<?= e($mailto) ?>"><?= e(__('ui.landing.contact_us')) ?></a><?php endif; ?>
                 <?php endif; ?>
             </div>
 
@@ -142,7 +137,9 @@ $initials = static function (string $name): string {
             <?php if (!$signedIn): ?>
                 <p class="lp-note">
                     <?= $icon($I['gift'], 'lp-note-icon') ?>
-                    <span><?= e(__('ui.landing.won_a_key')) ?> <a href="<?= e(url('/login?as=viewer')) ?>" data-turbo="false"><?= e(__('ui.landing.claim_it')) ?></a></span>
+                    <span><?= e(__('ui.landing.viewer_text')) ?>
+                        <a href="<?= e(url('/login?as=viewer')) ?>" data-turbo="false"><?= e(__('ui.landing.viewer_link')) ?></a> ·
+                        <a href="<?= e(url('/me/game/redeem')) ?>" data-turbo="false"><?= e(__('ui.landing.code_link')) ?></a></span>
                 </p>
             <?php endif; ?>
         </div>
@@ -160,10 +157,10 @@ $initials = static function (string $name): string {
                             <?php foreach ($weekday as $d): ?>
                                 <span class="lp-cal-dow"><?= e(__('ui.weekday_short.' . $d)) ?></span>
                             <?php endforeach; ?>
-                            <?php for ($day = 1; $day <= 21; $day++): ?>
-                                <span class="lp-cal-day<?= $day === 11 ? ' today' : '' ?>">
-                                    <i><?= $day ?></i>
-                                    <?php if (isset($events[$day])): [$time, $label, $tone] = $events[$day]; ?>
+                            <?php for ($c = 0; $c < 21; $c++): $date = $calFrom->modify('+' . $c . ' days'); $off = (int) $today->diff($date)->format('%r%a'); ?>
+                                <span class="lp-cal-day<?= $off === 0 ? ' today' : '' ?>">
+                                    <i><?= (int) $date->format('j') ?></i>
+                                    <?php if (isset($events[$off])): [$time, $label, $tone] = $events[$off]; ?>
                                         <b class="lp-chip <?= $tone ?>"><?= e($time) ?><small><?= e(__($label)) ?></small></b>
                                     <?php endif; ?>
                                 </span>
@@ -210,12 +207,15 @@ $initials = static function (string $name): string {
 
     <section class="lp-features">
         <?php foreach ($features as [$key, $iconName, $tone]): ?>
-            <article class="lp-feature tone-<?= $tone ?>">
+            <article class="lp-feature tone-<?= $tone ?><?= $key === 'battle' ? ' lp-feature-battle' : '' ?>">
                 <header>
                     <span class="lp-icon"><?= $icon($I[$iconName]) ?></span>
                     <h3><?= e(__('ui.landing.feature_' . $key . '_title')) ?></h3>
                 </header>
                 <p><?= e(__('ui.landing.feature_' . $key . '_text')) ?></p>
+                <?php if ($key === 'battle'): ?>
+                    <a class="lp-feature-link" href="<?= e($battle) ?>"><?= e(__('ui.landing.feature_battle_link')) ?> →</a>
+                <?php endif; ?>
                 <div class="lp-mini mini-<?= $key ?>" aria-hidden="true">
                     <?php if ($key === 'vault'): ?>
                         <span class="lp-mini-tile"><?= $icon($I['lock']) ?></span>
@@ -264,10 +264,13 @@ $initials = static function (string $name): string {
                                 <span><b class="<?= $tone ?>"><?= e(__('ui.channel_event.' . $type)) ?></b><i></i></span>
                             <?php endforeach; ?>
                         </span>
+                    <?php elseif ($key === 'battle'): ?>
+                        <iframe class="lp-mini-battle" src="<?= e(url('/games/boss-draw/preview.html?' . http_build_query(['finale' => 'sword', 'hero' => 'dwarf', 'scene' => 'graveyard', 'lang' => Lang::locale(), 'loop' => 1, 'mute' => 1, 'replay' => 0]))) ?>"
+                                title="" loading="lazy" tabindex="-1" sandbox="allow-scripts allow-same-origin"></iframe>
                     <?php else: ?>
                         <span class="lp-mini-tile"><?= $icon($I['gift']) ?></span>
                         <span class="lp-mini-claim">
-                            <b><?= e(__('ui.landing.mini_claim')) ?></b>
+                            <b><?= e(__('ui.landing.mini_prize')) ?></b>
                             <span><i></i><?= $icon($I['twitch'], '', 2) ?></span>
                         </span>
                         <span class="lp-avatar add"><?= $icon($I['users'], '', 2) ?></span>
@@ -275,6 +278,27 @@ $initials = static function (string $name): string {
                 </div>
             </article>
         <?php endforeach; ?>
+    </section>
+
+    <section class="lp-viewers">
+        <div class="lp-viewers-copy">
+            <span class="lp-eyebrow"><?= e(__('ui.landing.viewers_eyebrow')) ?></span>
+            <h2><?= e(__('ui.landing.viewers_title')) ?></h2>
+            <p><?= e(__('ui.landing.viewers_text')) ?></p>
+            <ul class="lp-viewers-list">
+                <?php foreach (['prizes' => 'gift', 'hero' => 'sword', 'codes' => 'key', 'page' => 'star', 'password' => 'lock'] as $item => $itemIcon): ?>
+                    <li><span class="lp-icon"><?= $icon($I[$itemIcon]) ?></span><span><?= e(__('ui.landing.viewers_' . $item)) ?></span></li>
+                <?php endforeach; ?>
+            </ul>
+            <div class="lp-actions">
+                <a class="lp-btn primary" href="<?= e(url('/login?as=viewer')) ?>" data-turbo="false"><?= $icon($I['arrow'], 'lp-btn-icon', 2.2) ?><?= e(__('ui.landing.viewers_button')) ?></a>
+                <a class="lp-btn ghost" href="<?= e(url('/me/game/redeem')) ?>" data-turbo="false"><?= e(__('ui.landing.code_link')) ?></a>
+            </div>
+        </div>
+        <div class="lp-viewers-art" aria-hidden="true">
+            <iframe src="<?= e(url('/games/boss-draw/preview.html?' . http_build_query(['finale' => 'classic', 'hero' => 'adventurer', 'scene' => 'royal', 'lang' => Lang::locale(), 'loop' => 1, 'side' => 'ranged', 'mute' => 1, 'replay' => 0]))) ?>"
+                    title="" loading="lazy" tabindex="-1" sandbox="allow-scripts allow-same-origin"></iframe>
+        </div>
     </section>
 
     <?php if ($testimonials !== []): ?>
@@ -341,9 +365,9 @@ $initials = static function (string $name): string {
                 <p><?= e(__($autoApprove ? 'ui.landing.signup_sub_open' : 'ui.landing.signup_sub_approval')) ?></p>
                 <a class="lp-btn primary" href="<?= e(url('/signup')) ?>" data-turbo="false"><?= $icon($I['arrow'], 'lp-btn-icon', 2.2) ?><?= e(__('ui.landing.signup')) ?></a>
             <?php else: ?>
-                <h2><?= e(__('ui.landing.cta_heading')) ?></h2>
-                <p><?= e(__('ui.landing.cta_sub')) ?></p>
-                <a class="lp-btn primary" href="<?= e($mailto) ?>"><?= $icon($I['mail'], 'lp-btn-icon') ?><?= e(__('ui.landing.request_preview')) ?></a>
+                <h2><?= e(__('ui.landing.contact_heading')) ?></h2>
+                <p><?= e(__('ui.landing.contact_sub')) ?></p>
+                <a class="lp-btn primary" href="<?= e($mailto) ?>"><?= $icon($I['mail'], 'lp-btn-icon') ?><?= e(__('ui.landing.contact_us')) ?></a>
             <?php endif; ?>
         </div>
     </section>
@@ -355,7 +379,9 @@ $initials = static function (string $name): string {
         <?php require __DIR__ . '/partials/logo.php'; ?>
         <span class="brand-word">Stream<b>Org</b></span>
     </a>
-    <span>© <?= date('Y') ?> StreamOrg · <a href="<?= e(url('/privacy')) ?>" data-turbo="false"><?= e(__('ui.privacy.title')) ?></a></span>
+    <span>© <?= date('Y') ?> StreamOrg · <a href="<?= e(url('/privacy')) ?>" data-turbo="false"><?= e(__('ui.privacy.title')) ?></a>
+        · <a href="<?= e(url('/login?as=viewer')) ?>" data-turbo="false"><?= e(__('ui.landing.footer_viewers')) ?></a>
+        · <a href="<?= e($battle) ?>"><?= e(__('ui.landing.footer_battle')) ?></a></span>
     <?php if ($email !== ''): ?>
         <a class="lp-footer-mail" href="mailto:<?= e($email) ?>"><?= $icon($I['mail']) ?><?= e($email) ?></a>
     <?php else: ?>

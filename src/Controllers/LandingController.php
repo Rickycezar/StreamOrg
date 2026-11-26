@@ -4,27 +4,41 @@ declare(strict_types=1);
 /**
  * The public home page: what StreamOrg is, a way in for people who have an
  * account, and a way to join: signing up while e-mail is live (Signups),
- * otherwise an address to ask for preview access. Rendered without the
- * app's layout — visitors have no menu to show.
+ * otherwise an address to write to. Signed-in people are only offered the
+ * way back into the app. Also the battle draw's page (/sorteio-batalha),
+ * which explains the game and opens its public version. Both are rendered
+ * without the app's layout: visitors have no menu to show.
  */
 final class LandingController
 {
     public static function index(): void
     {
-        $email = contact_email();
+        $email  = contact_email();
+        $signup = !Auth::check() && Mailer::ready();
 
         $subject = __('ui.landing.mail_subject');
         $body    = __('ui.landing.mail_body');
 
         echo View::partial('landing', [
             'signedIn' => Auth::check(),
-            'signup'   => !Auth::check() && Mailer::ready(),
+            'signup'   => $signup,
             'autoApprove' => Signups::autoApprove(),
             'email'    => $email,
             'art'      => self::art(),
             'testimonials' => Testimonials::forLocale(Lang::locale()),
-            'mailto'   => $email === '' ? null
+            'mailto'   => $email === '' || $signup || Auth::check() ? null
                 : 'mailto:' . $email . '?subject=' . rawurlencode($subject) . '&body=' . rawurlencode($body),
+        ]);
+    }
+
+    /** GET /sorteio-batalha (also /battle-draw): the battle draw explained, with its public game a click away. */
+    public static function battle(): void
+    {
+        echo View::partial('battle', [
+            'signedIn' => Auth::check(),
+            'signup'   => !Auth::check() && Mailer::ready(),
+            'game'     => url('/games/boss-draw/?' . http_build_query(['lang' => Lang::locale()])),
+            'path'     => (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/sorteio-batalha'), PHP_URL_PATH),
         ]);
     }
 

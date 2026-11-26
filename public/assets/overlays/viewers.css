@@ -1,0 +1,35 @@
+/*
+ * Viewer count overlay: one pill with an eye icon, the number and a label,
+ * in the chosen colours. Four themes (body data-theme): "classic" (a dark
+ * pill with a thick accent border), "clean" (a flat panel with an accent
+ * stripe), "neon" (a glowing outline and glowing digits) and "pastel" (a
+ * dark navy pill, the icon in a cyan-to-pink chip, the number in a
+ * gradient). The pill bumps when the number changes; .offline dims it.
+ */
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@600;800&family=Audiowide&family=Montserrat:wght@700;800;900&family=Nunito:wght@700;800&display=swap');
+:root { --viewers-accent: #9146ff; --viewers-text: #ffffff; --viewers-size: 40px; }
+.overlay-stage { display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; }
+.viewers-pill { display: inline-flex; align-items: center; gap: .4em; padding: .28em .8em .28em .32em; font-family: 'Outfit', 'Segoe UI', sans-serif; font-size: var(--viewers-size); color: var(--viewers-text); border-radius: 999px; background: rgba(12, 12, 20, .8); border: .09em solid var(--viewers-accent); box-shadow: 0 .3em .9em rgba(0, 0, 0, .45), 0 0 0 .18em color-mix(in srgb, var(--viewers-accent) 25%, transparent); transition: opacity .4s ease; }
+.viewers-pill[hidden] { display: none; }
+.viewers-pill.offline { opacity: .7; }
+.viewers-pill.bump { animation: viewersBump .5s cubic-bezier(.34, 1.56, .64, 1); }
+.viewers-icon { display: grid; place-items: center; width: 1.3em; height: 1.3em; border-radius: 50%; background: var(--viewers-accent); }
+.viewers-icon svg { width: .75em; height: .75em; }
+.viewers-pill.live .viewers-icon { box-shadow: 0 0 0 0 color-mix(in srgb, var(--viewers-accent) 70%, transparent); animation: viewersPulse 2.2s ease-out infinite; }
+.viewers-pill.no-icon .viewers-icon { display: none; }
+.viewers-pill.no-icon { padding-inline-start: .8em; }
+.viewers-number { font-weight: 800; font-variant-numeric: tabular-nums; }
+.viewers-label { font-size: .55em; font-weight: 600; opacity: .85; }
+.viewers-label:empty { display: none; }
+body[data-theme="clean"] .viewers-pill { border: 0; border-inline-start: .2em solid var(--viewers-accent); border-radius: .35em; background: rgba(18, 18, 26, .94); box-shadow: 0 .4em 1.2em rgba(0, 0, 0, .45); padding-inline: .45em .8em; }
+body[data-theme="clean"] .viewers-icon { border-radius: .25em; }
+body[data-theme="neon"] .viewers-pill { font-family: 'Audiowide', 'Segoe UI', sans-serif; border-radius: .2em; background: rgba(4, 4, 10, .55); box-shadow: 0 0 .5em var(--viewers-accent), inset 0 0 .5em color-mix(in srgb, var(--viewers-accent) 45%, transparent); }
+body[data-theme="neon"] .viewers-icon { background: transparent; color: var(--viewers-accent); box-shadow: 0 0 .4em var(--viewers-accent); border: .06em solid var(--viewers-accent); }
+body[data-theme="neon"] .viewers-number { font-weight: 400; text-shadow: 0 0 .2em var(--viewers-text), 0 0 .5em var(--viewers-accent); }
+body[data-theme="pastel"] .viewers-pill { font-family: 'Nunito', 'Segoe UI', sans-serif; border: 0; background: rgba(42, 37, 82, .96); box-shadow: inset 0 0 0 .05em rgba(255, 255, 255, .12), 0 0 1em rgba(242, 182, 251, .38), 0 .35em 1em rgba(0, 0, 0, .38); }
+body[data-theme="pastel"] .viewers-icon { width: 1.6em; border-radius: .8em; color: #2a2552; background: linear-gradient(90deg, #a8f0ff, #f2b6fb); box-shadow: 0 0 .6em rgba(242, 182, 251, .45); animation: none; }
+body[data-theme="pastel"] .viewers-number { font-family: 'Montserrat', sans-serif; font-weight: 900; background: linear-gradient(90deg, #a8f0ff, #f2b6fb); -webkit-background-clip: text; background-clip: text; color: transparent; }
+body[data-theme="pastel"] .viewers-label { font-family: 'Montserrat', sans-serif; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: #fff; }
+@keyframes viewersBump { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@keyframes viewersPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--viewers-accent) 70%, transparent); } 70%, 100% { box-shadow: 0 0 0 .5em transparent; } }
+@media (prefers-reduced-motion: reduce) { .viewers-pill.bump, .viewers-pill.live .viewers-icon { animation: none; } }

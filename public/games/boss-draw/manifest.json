@@ -7,8 +7,8 @@
     "pt-BR",
     "en"
   ],
-  "built": "2026-11-22T17:31:15Z",
-  "changes": "1.6.1: 32 new heroes (granted by StreamOrg, not free), Santa among them; catalog items carry free (true for what every viewer has: the original seven heroes, the classic finale and the five scenes); scenes in the catalog for StreamOrg's profile cards (backdrop and hero spots per side); finale icons (preview); each join asks StreamOrg for the profile again (at most every 10 s), so profile changes show from the next join; numbers follow the page language (HP, damage, counts in texts); a player without a hero of their own is always the default hero (no random heroes left); aura placement adjusted by hand for 14 heroes.",
+  "built": "2026-11-26T14:26:18Z",
+  "changes": "1.6.1: 32 new heroes (granted by StreamOrg, not free), Santa among them; catalog items carry free (true for what every viewer has: the original seven heroes, the classic finale and the five scenes); scenes in the catalog for StreamOrg's profile cards (backdrop and hero spots per side); finale icons (preview); preview.html mute=1 and replay=0; each join asks StreamOrg for the profile again (at most every 10 s), so profile changes show from the next join; numbers follow the page language (HP, damage, counts in texts); a player without a hero of their own is always the default hero (no random heroes left); aura placement adjusted by hand for 14 heroes.",
   "options": [
     {
       "key": "hearts",

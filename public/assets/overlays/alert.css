@@ -2,10 +2,14 @@
  * Custom alert overlay: one card, sliding in at the chosen height, in the
  * chosen colours. Three themes (body data-theme): "classic" (the dark
  * card with a thick accent border), "clean" (a flat panel with an accent
- * stripe, the image beside the text) and "neon" (no fill, a glowing
- * outline and glowing text in the accent colour).
+ * stripe, the image beside the text), "neon" (no fill, a glowing
+ * outline and glowing text in the accent colour) and "pastel" (a dark
+ * navy pill with a soft pink glow, the image in a rounded tile or a
+ * cyan-to-pink chip with a star, small floating plus signs, dots and
+ * sparkles, a pop with a blur-in and a light sweeping across once). The
+ * .alert-chip and .pastel-deco elements only show in "pastel".
  */
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@600;800&family=Audiowide&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@600;800&family=Audiowide&family=Montserrat:wght@700;800;900&family=Nunito:wght@700;800&display=swap');
 :root { --alert-accent: #9146ff; --alert-text: #ffffff; --alert-size: 44px; }
 .overlay-stage { display: flex; align-items: center; justify-content: center; padding: 6vh 4vw; box-sizing: border-box; }
 .overlay-stage[data-position="top"] { align-items: flex-start; }
@@ -25,3 +29,33 @@ body[data-theme="neon"] .alert-card.in { animation: neonFlicker 1.6s linear both
 body[data-theme="neon"] .alert-image { border-radius: 4px; box-shadow: 0 0 14px var(--alert-accent); }
 body[data-theme="neon"] .alert-text { font-family: 'Audiowide', 'Segoe UI', sans-serif; font-weight: 400; letter-spacing: .03em; text-shadow: 0 0 6px var(--alert-text), 0 0 18px var(--alert-accent), 0 0 34px var(--alert-accent); }
 @keyframes neonFlicker { 0%, 12%, 16%, 22% { opacity: 1; } 14%, 20% { opacity: .35; } 100% { opacity: 1; } }
+.alert-chip, .pastel-deco { display: none; }
+body[data-theme="pastel"] .alert-card { position: relative; flex-direction: row; align-items: center; gap: .55em; max-width: 86vw; padding-block: .4em; padding-inline: .4em 1.05em; font-size: var(--alert-size); border: 0; border-radius: 1.15em; background: rgba(42, 37, 82, .96); box-shadow: inset 0 0 0 .05em rgba(255, 255, 255, .12), 0 0 1.2em rgba(242, 182, 251, .38), 0 .45em 1.3em rgba(0, 0, 0, .38); opacity: 0; transform: scale(.9); filter: blur(.2em); transition: none; }
+body[data-theme="pastel"] .alert-card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .26) 48%, rgba(255, 255, 255, .08) 53%, transparent 60%) no-repeat 150% 0 / 250% 100%; }
+body[data-theme="pastel"] .alert-card.in { animation: pastelPop .6s cubic-bezier(.34, 1.56, .64, 1) forwards; }
+body[data-theme="pastel"] .alert-card.in::after { animation: pastelShine 1.1s ease-in-out .45s forwards; }
+body[data-theme="pastel"] .alert-card.out { animation: pastelOut .5s ease-in forwards; }
+body[data-theme="pastel"] .alert-image { flex-shrink: 0; max-width: min(22vw, 5em); max-height: min(26vh, 4em); padding: .07em; border: .07em solid transparent; border-radius: .95em; background: linear-gradient(#1d1a3d, #1d1a3d) padding-box, linear-gradient(90deg, #a8f0ff, #f2b6fb) border-box; box-shadow: 0 0 .7em rgba(168, 240, 255, .3); }
+body[data-theme="pastel"] .alert-chip { display: grid; place-items: center; flex-shrink: 0; width: 1.9em; height: 1.5em; border-radius: .95em; background: linear-gradient(90deg, #a8f0ff, #f2b6fb); box-shadow: 0 0 .7em rgba(242, 182, 251, .45); }
+body[data-theme="pastel"] .alert-chip::before { content: ''; width: .75em; height: .75em; background: #2a2552; clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); animation: pastelTwinkle 2.4s ease-in-out infinite; }
+body[data-theme="pastel"] .alert-text { font-family: 'Nunito', 'Segoe UI', sans-serif; font-size: 1em; font-weight: 800; line-height: 1.2; text-align: start; text-shadow: none; }
+body[data-theme="pastel"] .pastel-deco { display: block; position: absolute; inset: 0; pointer-events: none; }
+body[data-theme="pastel"] .pastel-deco i { position: absolute; display: block; width: .32em; height: .32em; color: #a8f0ff; opacity: .85; animation: pastelFloat 3.4s ease-in-out infinite alternate; }
+body[data-theme="pastel"] .pastel-deco i:nth-child(even) { color: #f2b6fb; }
+body[data-theme="pastel"] .pastel-deco .plus { background: linear-gradient(currentColor, currentColor) center / 100% 30% no-repeat, linear-gradient(currentColor, currentColor) center / 30% 100% no-repeat; border-radius: .05em; }
+body[data-theme="pastel"] .pastel-deco .dot { width: .16em; height: .16em; border-radius: 50%; background: currentColor; }
+body[data-theme="pastel"] .pastel-deco .star { width: .42em; height: .42em; background: currentColor; clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); animation: pastelTwinkle 2.6s ease-in-out infinite; }
+body[data-theme="pastel"] .pastel-deco i:nth-child(1) { inset-block-start: -.45em; inset-inline-start: 12%; }
+body[data-theme="pastel"] .pastel-deco i:nth-child(2) { inset-block-start: -.3em; inset-inline-end: 22%; animation-delay: -1.2s; }
+body[data-theme="pastel"] .pastel-deco i:nth-child(3) { inset-block-start: -.55em; inset-inline-end: -.35em; animation-delay: -.6s; }
+body[data-theme="pastel"] .pastel-deco i:nth-child(4) { inset-block-end: -.32em; inset-inline-start: 30%; animation-delay: -2s; }
+body[data-theme="pastel"] .pastel-deco i:nth-child(5) { inset-block-end: -.45em; inset-inline-end: 8%; animation-delay: -1.6s; }
+body[data-theme="pastel"] .pastel-deco i:nth-child(6) { inset-block-end: -.5em; inset-inline-start: -.3em; animation-delay: -.9s; }
+@keyframes pastelPop { 0% { opacity: 0; transform: scale(.9); filter: blur(.2em); } 60% { opacity: 1; filter: blur(0); } 100% { opacity: 1; transform: none; filter: none; } }
+@keyframes pastelOut { 0% { opacity: 1; transform: none; filter: none; } 100% { opacity: 0; transform: scale(.95); filter: blur(.2em); } }
+@keyframes pastelShine { 0% { background-position: 150% 0; } 100% { background-position: -50% 0; } }
+@keyframes pastelFloat { 0% { transform: translateY(0) rotate(0); } 100% { transform: translateY(-.18em) rotate(25deg); } }
+@keyframes pastelTwinkle { 0%, 100% { opacity: .9; transform: scale(1) rotate(0); } 50% { opacity: .45; transform: scale(.7) rotate(45deg); } }
+@media (prefers-reduced-motion: reduce) {
+    body[data-theme="pastel"] .alert-card.in::after, body[data-theme="pastel"] .alert-chip::before, body[data-theme="pastel"] .pastel-deco i { animation: none; }
+}

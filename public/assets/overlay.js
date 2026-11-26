@@ -8,21 +8,30 @@
  * mode) comes with the settings. Inside the settings page's preview, the
  * parent page sends unsaved settings and tests directly, and answers
  * channel lookups. Sounds go through the shared SoundLib (sprite parts and
- * fades included), chat through the bundled ComfyJS.
+ * fades included), chat through the bundled ComfyJS; emotes are Twitch's
+ * and the channel's BTTV, FFZ and 7TV ones (and their global sets).
  *
  * A type's script uses window.StreamOrgOverlay:
  *   on(event, fn)          "settings" (also called at once if known), "test",
  *                          "stop" (clear what is shown and waiting), and chat: "command", "chat", "reward", "sub",
- *                          "resub", "cheer", "raw" (each with one object)
+ *                          "resub", "cheer", "raw", "delete" ({id} a message removed, or {user} all of
+ *                          a chatter's, banned or timed out), "subgift", "mysterygift", "raid", and
+ *                          "follow" (sent by StreamOrg's chat bot, which sees follows) (each with one object)
  *   playSound(sound)       a sound setting {url, start, duration, volume, fade_in, fade_out}
  *   chat(fn)               fn(user, command, message, flags, extra) for chat commands
  *   allowed(flags, roles)  whether a chatter has one of the roles
  *   fill(template, data)   "{user} chegou!" → text, never HTML
  *   rich(template, data)   the same, with *words* in <strong> (a DOM fragment)
- *   message(text, emotes)  a chat message as DOM nodes, Twitch and BTTV emotes as images
+ *   message(text, emotes, options)  a chat message as DOM nodes, emotes as images; options:
+ *                          mentions (@name in <strong>), cheer (Cheer100 as a gem and 100)
  *   knownBots()            a Set of known bot logins (Twitch Insights), once
  *   lookup(login)          a channel's details for a shoutout, or null
  *   badges()               Twitch's chat badge images, {"set/version": url}, once
+ *   avatar(id)             a chatter's profile picture address by Twitch id (a promise,
+ *                          null when unknown); asked in batches, remembered
+ *   viewers()              the channel's live viewer count, {live, viewers} (a promise)
+ *   speak(text, options)   reads text aloud, after what is being read (a promise when done);
+ *                          options: provider ("browser"), lang, volume (0-1), rate; stop() ends it
  *
  * The settings' theme (a type's look) is set on <body data-theme>.
  */
@@ -36,8 +45,14 @@
     const listeners = {};
     const sound = new SoundLib('');
     const inPreview = window.parent !== window;
-    const bttv = {};
+    const thirdParty = {};
     const lookups = {};
+    const avatarCache = {};
+    const CHAT_EVENTS = ['command', 'chat', 'reward', 'sub', 'resub', 'cheer', 'raw', 'delete', 'subgift', 'mysterygift', 'raid'];
+    const speech = { queue: Promise.resolve(), current: null };
+
+    let avatarQueue = [];
+    let avatarTimer = null;
 
     let version = 0;
     let since = -1;
@@ -65,7 +80,7 @@
         on: function (event, fn) {
             (listeners[event] = listeners[event] || []).push(fn);
             if (event === 'settings' && overlay.settings) fn(overlay.settings);
-            if (['command', 'chat', 'reward', 'sub', 'resub', 'cheer', 'raw'].indexOf(event) !== -1) startChat();
+            if (CHAT_EVENTS.indexOf(event) !== -1) startChat();
         },
 
         emit: function (event, data) {
@@ -117,8 +132,36 @@
             return fragment;
         },
 
-        message: function (text, emotes) {
-            return renderMessage(String(text || ''), emotes);
+        message: function (text, emotes, options) {
+            return renderMessage(String(text || ''), emotes, options || {});
+        },
+
+        viewers: function () {
+            if (inPreview || !key) return Promise.resolve({ live: true, viewers: 1234 });
+            return fetch(body.dataset.viewersUrl, { method: 'POST', body: new URLSearchParams({ k: key }), cache: 'no-store' })
+                .then(function (r) { return r.ok ? r.json() : {}; })
+                .then(function (data) { return { live: !!data.live, viewers: typeof data.viewers === 'number' ? data.viewers : null }; })
+                .catch(function () { return { live: false, viewers: null }; });
+        },
+
+        speak: function (text, options) {
+            text = String(text || '').trim();
+            options = options || {};
+            const provider = SPEECH[options.provider || 'browser'];
+            if (!text || !provider) return Promise.resolve();
+            speech.queue = speech.queue.then(function () { return provider(text, options); }).catch(function () {});
+            return speech.queue;
+        },
+
+        avatar: function (id) {
+            id = String(id || '');
+            if (!/^[0-9]{1,20}$/.test(id) || inPreview || !key) return Promise.resolve(null);
+            if (!avatarCache[id]) {
+                avatarCache[id] = new Promise(function (resolve) { avatarQueue.push({ id: id, resolve: resolve }); });
+                clearTimeout(avatarTimer);
+                avatarTimer = setTimeout(askAvatars, avatarQueue.length >= 100 ? 0 : 400);
+            }
+            return avatarCache[id];
         },
 
         knownBots: function () {
@@ -178,9 +221,60 @@
         }
     };
 
+    /**
+     * Voices that read text aloud, by name; each takes the text and the
+     * options and resolves when it is done (or could not speak). "browser"
+     * is the browser's own speech (in OBS it depends on the voices the
+     * computer has).
+     */
+    const SPEECH = {
+        browser: function (text, options) {
+            return new Promise(function (resolve) {
+                const synth = window.speechSynthesis;
+                if (!synth || typeof SpeechSynthesisUtterance === 'undefined') { resolve(); return; }
+
+                const say = new SpeechSynthesisUtterance(text);
+                const lang = options.lang || document.documentElement.lang || 'pt-BR';
+                const voices = synth.getVoices();
+                const voice = voices.find(function (v) { return v.lang === lang; }) || voices.find(function (v) { return v.lang.slice(0, 2) === lang.slice(0, 2); });
+                if (voice) say.voice = voice;
+                say.lang = lang;
+                say.volume = Math.max(0, Math.min(1, options.volume ?? 1));
+                say.rate = Math.max(0.5, Math.min(2, options.rate ?? 1));
+                say.onend = say.onerror = function () { speech.current = null; resolve(); };
+                speech.current = say;
+                synth.speak(say);
+                setTimeout(function () { if (speech.current === say) { synth.cancel(); speech.current = null; resolve(); } }, 30000);
+            });
+        }
+    };
+
+    /** Asks StreamOrg for the waiting chatters' pictures, at most 100 at a time. */
+    function askAvatars() {
+        const batch = avatarQueue.splice(0, 100);
+        if (!batch.length) return;
+        if (avatarQueue.length) avatarTimer = setTimeout(askAvatars, 400);
+
+        const form = new URLSearchParams({ k: key });
+        batch.forEach(function (item) { form.append('ids[]', item.id); });
+
+        fetch(body.dataset.avatarsUrl, { method: 'POST', body: form, cache: 'no-store' })
+            .then(function (r) { return r.ok ? r.json() : {}; })
+            .catch(function () { return {}; })
+            .then(function (data) {
+                const found = data && data.avatars && typeof data.avatars === 'object' ? data.avatars : {};
+                batch.forEach(function (item) {
+                    const url = found[item.id];
+                    item.resolve(typeof url === 'string' && /^https:\/\/[^\s"'<>]+$/.test(url) ? url : null);
+                });
+            });
+    }
+
     /** The settings page's "Interrupt": sounds stop, and each type clears what it shows and what waits. */
     function stopAll() {
         sound.stop();
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        speech.queue = Promise.resolve();
         overlay.emit('stop');
     }
 
@@ -221,15 +315,34 @@
         return img;
     }
 
-    function renderMessage(text, emotes) {
+    /** A cheer's "Cheer100" (any cheermote): a gem and the amount. */
+    function cheerNode(amount) {
+        const span = document.createElement('span');
+        span.className = 'cheer';
+        span.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l4 6-9 12L3 9z" fill="currentColor"/><path d="M3 9h18M8 3l4 18 4-18" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/></svg>';
+        span.append(document.createTextNode(amount));
+        return span;
+    }
+
+    function renderMessage(text, emotes, options) {
         const fragment = document.createDocumentFragment();
         const chars = Array.from(text);
         let at = 0;
 
         const words = function (piece) {
             piece.split(/(\s+)/).forEach(function (word) {
-                if (bttv[word]) fragment.append(emoteImage('https://cdn.betterttv.net/emote/' + bttv[word] + '/2x', word));
-                else if (word) fragment.append(document.createTextNode(word));
+                if (thirdParty[word]) {
+                    fragment.append(emoteImage(thirdParty[word], word));
+                } else if (options.cheer && /^[A-Za-z]+\d+$/.test(word) && /\d+$/.exec(word)[0] !== word) {
+                    fragment.append(cheerNode(/\d+$/.exec(word)[0]));
+                } else if (options.mentions && /^@[A-Za-z0-9_]{2,25}[.,!?:;]*$/.test(word)) {
+                    const strong = document.createElement('strong');
+                    strong.className = 'mention';
+                    strong.textContent = word;
+                    fragment.append(strong);
+                } else if (word) {
+                    fragment.append(document.createTextNode(word));
+                }
             });
         };
 
@@ -244,22 +357,47 @@
         return fragment;
     }
 
+    function getJson(url) {
+        return fetch(url).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+    }
+
+    /**
+     * The channel's (and the global) BTTV, FFZ and 7TV emotes: their codes
+     * and image addresses. A channel's own emote wins over a global one of
+     * the same code; among providers, 7TV, then FFZ, then BTTV.
+     */
     function loadEmotes(channelId) {
         if (body.dataset.emotes !== '1' || emotesFor === (channelId || '')) return;
         emotesFor = channelId || '';
 
-        const add = function (list) {
-            (list || []).forEach(function (emote) { if (emote && emote.code && emote.id) bttv[emote.code] = emote.id; });
+        const safe = function (url) { return /^https:\/\/[^\s"'<>]+$/.test(url) ? url : null; };
+        const put = function (code, url) { if (code && safe(url)) thirdParty[code] = url; };
+        const bttvList = function (list) { (list || []).forEach(function (e) { if (e && e.code && /^[\w-]+$/.test(e.id)) put(e.code, 'https://cdn.betterttv.net/emote/' + e.id + '/2x'); }); };
+        const ffzSets = function (data) {
+            Object.values((data && data.sets) || {}).forEach(function (set) {
+                (set.emoticons || []).forEach(function (e) { const urls = e.urls || {}; put(e.name, urls['2'] || urls['1']); });
+            });
+        };
+        const sevenList = function (list) {
+            (list || []).forEach(function (e) {
+                const host = e && e.data && e.data.host;
+                if (e && e.name && host && /^\/\/cdn\.7tv\.app\//.test(host.url)) put(e.name, 'https:' + host.url + '/2x.webp');
+            });
         };
 
-        fetch('https://api.betterttv.net/3/cached/emotes/global').then(function (r) { return r.ok ? r.json() : []; }).then(add).catch(function () {});
+        const global = Promise.all([
+            getJson('https://api.betterttv.net/3/cached/emotes/global').then(bttvList),
+            getJson('https://api.frankerfacez.com/v1/set/global').then(ffzSets),
+            getJson('https://7tv.io/v3/emote-sets/global').then(function (d) { sevenList(d && d.emotes); })
+        ]);
 
-        if (channelId) {
-            fetch('https://api.betterttv.net/3/cached/users/twitch/' + encodeURIComponent(channelId))
-                .then(function (r) { return r.ok ? r.json() : {}; })
-                .then(function (data) { add(data.channelEmotes); add(data.sharedEmotes); })
-                .catch(function () {});
-        }
+        if (!channelId) return;
+
+        global.then(function () {
+            getJson('https://api.betterttv.net/3/cached/users/twitch/' + encodeURIComponent(channelId)).then(function (d) { if (d) { bttvList(d.channelEmotes); bttvList(d.sharedEmotes); } });
+            getJson('https://api.frankerfacez.com/v1/room/id/' + encodeURIComponent(channelId)).then(ffzSets);
+            getJson('https://7tv.io/v3/users/twitch/' + encodeURIComponent(channelId)).then(function (d) { sevenList(d && d.emote_set && d.emote_set.emotes); });
+        });
     }
 
     function flagsFromTags(tags) {
@@ -285,6 +423,14 @@
             overlay.emit('resub', { user: user, message: message, streak: streakMonths, months: cumulativeMonths, tier: subTierInfo, extra: extra });
         };
         C.onCheer = function (user, message, bits, flags, extra) { overlay.emit('cheer', { user: user, message: message, bits: bits, flags: flags, extra: extra }); };
+        C.onSubGift = function (user, streak, recipient, senderCount, tier, extra) {
+            overlay.emit('subgift', { user: user, recipient: recipient, total: senderCount, tier: tier, extra: extra, community: !!(extra && extra.userState && extra.userState['msg-param-community-gift-id']) });
+        };
+        C.onSubMysteryGift = function (user, count, senderCount, tier, extra) { overlay.emit('mysterygift', { user: user, count: count, total: senderCount, tier: tier, extra: extra }); };
+        C.onRaid = function (user, viewers, extra) { overlay.emit('raid', { user: user, viewers: viewers, extra: extra }); };
+        C.onMessageDeleted = function (id) { overlay.emit('delete', { id: String(id || '') }); };
+        C.onBan = function (user) { overlay.emit('delete', { user: String(user || '').toLowerCase() }); };
+        C.onTimeout = function (user) { overlay.emit('delete', { user: String(user || '').toLowerCase() }); };
         C.Init(overlay.channel);
 
         const client = C.GetClient && C.GetClient();
@@ -307,7 +453,7 @@
 
     function apply(settings, css) {
         overlay.settings = settings;
-        body.dataset.theme = typeof settings.theme === 'string' && /^[a-z]{1,20}$/.test(settings.theme) ? settings.theme : '';
+        body.dataset.theme = typeof settings.theme === 'string' && /^[a-z_]{1,20}$/.test(settings.theme) ? settings.theme : '';
         if (typeof css === 'string') customCss.textContent = css;
         preloadSounds(settings);
         overlay.emit('settings', settings);
@@ -361,10 +507,11 @@
         (state.signals || []).forEach(function (signal) {
             if (signal.kind === 'test') overlay.emit('test', signal.payload || {});
             if (signal.kind === 'stop') stopAll();
+            if (signal.kind === 'event' && signal.payload && /^[a-z]{2,20}$/.test(signal.payload.event || '')) overlay.emit(signal.payload.event, signal.payload);
             if (signal.kind === 'reload') window.location.reload();
         });
 
-        if (Object.keys(listeners).some(function (e) { return ['command', 'chat', 'reward', 'sub', 'resub', 'cheer', 'raw'].indexOf(e) !== -1; })) startChat();
+        if (Object.keys(listeners).some(function (e) { return CHAT_EVENTS.indexOf(e) !== -1; })) startChat();
         schedule(state.poll);
     }
 

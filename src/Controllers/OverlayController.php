@@ -10,6 +10,8 @@ declare(strict_types=1);
  * POST /overlay/state    the overlay's settings and signals, by key
  *                        (a plain form post, answered to any origin)
  * POST /overlay/lookup   a channel's details for a shoutout, by key
+ * POST /overlay/avatars  chatters' profile pictures (ids[]), by key
+ * POST /overlay/viewers  the channel's live viewer count, by key
  * GET  /overlay/special/<token>   a channel's special sound (OverlaySpecials)
  *
  * Pages run sandboxed (an origin of their own, no access to StreamOrg's
@@ -32,6 +34,12 @@ final class OverlayController
 
         if ($path === '/overlay/badges' && $method === 'POST') {
             self::badges();
+        }
+        if ($path === '/overlay/avatars' && $method === 'POST') {
+            self::avatars();
+        }
+        if ($path === '/overlay/viewers' && $method === 'POST') {
+            self::viewers();
         }
 
         if (preg_match('~^/overlay/special/([0-9a-f]{32})$~', $path, $m) && $method === 'GET') {
@@ -108,6 +116,26 @@ final class OverlayController
         $badges = Overlays::badges(trim((string) ($_POST['k'] ?? '')));
 
         json_response(['ok' => $badges !== null, 'badges' => (object) ($badges ?? [])], $badges !== null ? 200 : 404);
+    }
+
+    private static function avatars(): never
+    {
+        header('Access-Control-Allow-Origin: *');
+        header('Cache-Control: no-store');
+
+        $avatars = Overlays::avatars(trim((string) ($_POST['k'] ?? '')), array_map('strval', (array) ($_POST['ids'] ?? [])));
+
+        json_response(['ok' => $avatars !== null, 'avatars' => (object) ($avatars ?? [])], $avatars !== null ? 200 : 404);
+    }
+
+    private static function viewers(): never
+    {
+        header('Access-Control-Allow-Origin: *');
+        header('Cache-Control: no-store');
+
+        $count = Overlays::viewers(trim((string) ($_POST['k'] ?? '')));
+
+        json_response(['ok' => $count !== null] + ($count ?? []), $count !== null ? 200 : 404);
     }
 
     private static function state(): never

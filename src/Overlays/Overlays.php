@@ -29,6 +29,9 @@ final class Overlays
     public const MAX_CSS = 20000;
     private const LOOKUP_LIMIT = 30;
 
+    /** Most chatters' pictures one overlay may ask for at once. */
+    public const AVATARS_PER_CALL = 100;
+
     /**
      * Adds an overlay of a type, with its default settings.
      *
@@ -352,6 +355,120 @@ final class Overlays
         }
 
         return OverlayBadges::map($overlay['twitch_user_id'] !== null ? (string) $overlay['twitch_user_id'] : null);
+    }
+
+    /**
+     * Chatters' profile pictures for an overlay that shows avatars, by
+     * Twitch user id (at most AVATARS_PER_CALL): from the day-long cache,
+     * the rest asked of Twitch in one call and kept (see 073_twitch_avatars.sql).
+     * Null when the key is not an enabled overlay of such a type.
+     *
+     * @param list<string> $ids
+     * @return ?array<string, string> id => picture address (ids with no picture left out)
+     */
+    public static function avatars(string $key, array $ids): ?array
+    {
+        if ($key === '' || strlen($key) > 100) {
+            return null;
+        }
+
+        $pdo  = Database::connection();
+        $stmt = $pdo->prepare('SELECT type, is_enabled FROM overlays WHERE key_hash = ?');
+        $stmt->execute([hash('sha256', $key)]);
+        $overlay = $stmt->fetch();
+
+        if ($overlay === false || !$overlay['is_enabled'] || !OverlayConfig::enabled() || !OverlayConfig::typeAllowed((string) $overlay['type'])
+            || empty(OverlayTypes::get((string) $overlay['type'])['avatars'])) {
+            return null;
+        }
+
+        $ids = array_slice(array_values(array_unique(array_filter(array_map('strval', $ids), static fn (string $id): bool => preg_match('/^[0-9]{1,20}$/', $id) === 1))), 0, self::AVATARS_PER_CALL);
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $known = $pdo->prepare("SELECT twitch_user_id, url FROM twitch_avatars WHERE twitch_user_id = ANY(CAST(? AS text[])) AND fetched_at > now() - interval '1 day'");
+        $known->execute(['{' . implode(',', $ids) . '}']);
+        $out  = [];
+        $seen = [];
+
+        foreach ($known->fetchAll() as $row) {
+            $seen[$row['twitch_user_id']] = true;
+
+            if ($row['url'] !== null) {
+                $out[$row['twitch_user_id']] = (string) $row['url'];
+            }
+        }
+
+        $missing = array_values(array_filter($ids, static fn (string $id): bool => !isset($seen[$id])));
+
+        $fetched = $missing === [] ? [] : Twitch::avatars($missing);
+
+        if ($fetched !== null && $missing !== []) {
+            $save    = $pdo->prepare('INSERT INTO twitch_avatars (twitch_user_id, url, fetched_at) VALUES (?, ?, now())
+                                      ON CONFLICT (twitch_user_id) DO UPDATE SET url = EXCLUDED.url, fetched_at = now()');
+
+            foreach ($missing as $id) {
+                $save->execute([$id, $fetched[$id] ?? null]);
+
+                if (isset($fetched[$id])) {
+                    $out[$id] = $fetched[$id];
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The live viewer count for a viewer-count overlay's channel: from the
+     * minute-long cache (see 074_overlay_events_viewers.sql), else asked of
+     * Twitch once for every overlay of the channel. Null when the key is
+     * not an enabled overlay of that kind.
+     *
+     * @return ?array{live: bool, viewers: ?int}
+     */
+    public static function viewers(string $key): ?array
+    {
+        if ($key === '' || strlen($key) > 100) {
+            return null;
+        }
+
+        $pdo  = Database::connection();
+        $stmt = $pdo->prepare('SELECT o.type, o.is_enabled, t.twitch_user_id FROM overlays o LEFT JOIN twitch_connections t ON t.user_id = o.user_id WHERE o.key_hash = ?');
+        $stmt->execute([hash('sha256', $key)]);
+        $overlay = $stmt->fetch();
+
+        if ($overlay === false || !$overlay['is_enabled'] || !OverlayConfig::enabled() || !OverlayConfig::typeAllowed((string) $overlay['type'])
+            || empty(OverlayTypes::get((string) $overlay['type'])['viewers'])) {
+            return null;
+        }
+
+        $channel = (string) ($overlay['twitch_user_id'] ?? '');
+
+        if ($channel === '') {
+            return ['live' => false, 'viewers' => null];
+        }
+
+        $known = $pdo->prepare("SELECT viewers FROM twitch_viewer_counts WHERE twitch_user_id = ? AND fetched_at > now() - interval '1 minute'");
+        $known->execute([$channel]);
+        $row = $known->fetch();
+
+        if ($row !== false) {
+            return ['live' => $row['viewers'] !== null, 'viewers' => $row['viewers'] === null ? null : (int) $row['viewers']];
+        }
+
+        $viewers = Twitch::liveViewers($channel);
+
+        if ($viewers === false) {
+            return ['live' => false, 'viewers' => null];
+        }
+
+        $pdo->prepare('INSERT INTO twitch_viewer_counts (twitch_user_id, viewers, fetched_at) VALUES (?, ?, now())
+                       ON CONFLICT (twitch_user_id) DO UPDATE SET viewers = EXCLUDED.viewers, fetched_at = now()')->execute([$channel, $viewers]);
+
+        return ['live' => $viewers !== null, 'viewers' => $viewers];
     }
 
     public static function state(string $key, int $version, int $since): ?array

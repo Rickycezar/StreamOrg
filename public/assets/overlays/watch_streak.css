@@ -7,10 +7,14 @@
  * --streak-highlight and --streak-bottom. Three themes (body data-theme):
  * "classic" (the pixel-art card), "clean" (a rounded flat card with the
  * number in a badge of the viewer's colour) and "neon" (a dark card with
- * a glowing outline in the viewer's colour); the big streak keeps its
- * title, tape, sparks and count-up in each.
+ * a glowing outline in the viewer's colour) and "pastel" (a dark navy
+ * pill with a soft pink glow, the name in a cyan-to-pink gradient, the
+ * number in a gradient chip, floating plus signs, dots and sparkles; big
+ * streaks get a gradient border, a light sweeping across once and a
+ * small burst of stars); the big streak keeps its title, tape, sparks and
+ * count-up in each. The .pastel-deco layer only shows in "pastel".
  */
-@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Pixelify+Sans:wght@400;600&family=Outfit:wght@500;700;800&family=Audiowide&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Pixelify+Sans:wght@400;600&family=Outfit:wght@500;700;800&family=Audiowide&family=Montserrat:wght@700;800;900&family=Nunito:wght@700;800&display=swap');
 
 :root {
     --outline: #101018;
@@ -655,4 +659,336 @@ body[data-theme="neon"] .streak-tape-track {
     font-size: 17px;
     color: var(--user-light);
     text-shadow: 0 0 8px var(--user-color);
+}
+
+.pastel-deco {
+    display: none;
+}
+
+body[data-theme="pastel"] * {
+    -webkit-font-smoothing: auto;
+    font-smooth: auto;
+}
+
+body[data-theme="pastel"] .streak-alert {
+    font-size: 20px;
+}
+
+body[data-theme="pastel"] .streak-alert .grass,
+body[data-theme="pastel"] .streak-alert .earth,
+body[data-theme="pastel"] .streak-alert .streak-block::before {
+    display: none;
+}
+
+body[data-theme="pastel"] .streak-alert .pixel-card {
+    border-radius: 1.15em;
+    background: rgba(42, 37, 82, 0.96);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 0 1.3em rgba(242, 182, 251, 0.32), 0 0.8em 1.8em rgba(0, 0, 0, 0.35);
+    filter: blur(8px);
+    opacity: 0;
+    transform: scale(0.9);
+}
+
+body[data-theme="pastel"] .streak-alert.big .pixel-card {
+    border: 0.15em solid transparent;
+    background: linear-gradient(rgba(42, 37, 82, 0.97), rgba(42, 37, 82, 0.97)) padding-box, linear-gradient(90deg, #a8f0ff, #f2b6fb) border-box;
+    box-shadow: 0 0 1.6em rgba(242, 182, 251, 0.42), 0 0.8em 1.8em rgba(0, 0, 0, 0.35);
+}
+
+body[data-theme="pastel"] .streak-alert.in .pixel-card {
+    animation: wsPastelIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+body[data-theme="pastel"] .streak-alert.out .pixel-card {
+    animation: wsPastelOut 0.45s ease-in forwards;
+}
+
+body[data-theme="pastel"] .streak-alert.big .pixel-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.26) 48%, rgba(255, 255, 255, 0.08) 53%, transparent 60%) no-repeat 150% 0 / 250% 100%;
+}
+
+body[data-theme="pastel"] .streak-alert.big.in .pixel-card::after {
+    animation: wsPastelShine 1.2s ease-in-out 0.5s forwards;
+}
+
+body[data-theme="pastel"] .streak-alert .card-main,
+body[data-theme="pastel"] .streak-alert:not(.big) .card-main {
+    gap: 0.75em;
+    padding-block: 0.45em;
+    padding-inline: 0.45em 1.3em;
+    background: transparent;
+    border: 0;
+}
+
+body[data-theme="pastel"] .streak-alert .streak-block,
+body[data-theme="pastel"] .streak-alert:not(.big) .streak-block {
+    width: auto;
+    min-width: 2.6em;
+    height: 2.2em;
+    margin-top: 0;
+    padding-inline: 0.6em;
+    border-radius: 0.95em;
+    background: linear-gradient(90deg, #a8f0ff, #f2b6fb);
+    box-shadow: 0 0 0.9em rgba(168, 240, 255, 0.35);
+}
+
+body[data-theme="pastel"] .streak-alert.big .streak-block {
+    min-width: 3.6em;
+    height: 3em;
+}
+
+body[data-theme="pastel"] .streak-alert.big.in .streak-block {
+    animation: wsPastelBump 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 0.55s;
+}
+
+body[data-theme="pastel"] .streak-alert .streak-num {
+    font-family: 'Montserrat', 'Segoe UI', sans-serif;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    color: #2a2552;
+}
+
+body[data-theme="pastel"] .streak-alert:not(.big) .streak-num { font-size: 1.2em; }
+body[data-theme="pastel"] .streak-alert:not(.big) .streak-num.long { font-size: 1em; }
+body[data-theme="pastel"] .streak-alert.big .streak-num { font-size: 1.9em; }
+body[data-theme="pastel"] .streak-alert.big .streak-num.long { font-size: 1.5em; }
+
+body[data-theme="pastel"] .streak-alert .streak-content,
+body[data-theme="pastel"] .streak-alert:not(.big) .streak-content {
+    gap: 0.25em;
+    min-width: 12em;
+    max-width: 22em;
+}
+
+body[data-theme="pastel"] .streak-alert .streak-name {
+    align-self: flex-start;
+    max-width: 100%;
+    font-family: 'Montserrat', 'Segoe UI', sans-serif;
+    font-weight: 800;
+    font-size: 1.05em;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    text-shadow: none;
+    background: linear-gradient(90deg, #a8f0ff, #f2b6fb);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+body[data-theme="pastel"] .streak-alert .streak-test-tag {
+    margin: 0;
+    margin-inline-start: 0.6em;
+    padding: 0.3em 0.7em;
+    border-radius: 0.95em;
+    font-size: 0.5em;
+    letter-spacing: 0.05em;
+    color: #ffffff;
+    background: #1d1a3d;
+    box-shadow: inset 0 0 0 1px rgba(242, 182, 251, 0.55);
+}
+
+body[data-theme="pastel"] .streak-alert .streak-line,
+body[data-theme="pastel"] .streak-alert:not(.big) .streak-line {
+    font-family: 'Nunito', 'Segoe UI', sans-serif;
+    font-weight: 700;
+    font-size: 0.95em;
+    line-height: 1.25;
+    color: #ffffff;
+}
+
+body[data-theme="pastel"] .streak-alert.big .streak-line {
+    font-size: 1.1em;
+}
+
+body[data-theme="pastel"] .streak-alert .streak-line strong {
+    font-weight: 800;
+    background: linear-gradient(90deg, #a8f0ff, #f2b6fb);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+body[data-theme="pastel"] .streak-alert .streak-msg,
+body[data-theme="pastel"] .streak-alert:not(.big) .streak-msg {
+    font-family: 'Nunito', 'Segoe UI', sans-serif;
+    font-weight: 700;
+    font-size: 0.8em;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+body[data-theme="pastel"] .streak-alert .streak-msg::before {
+    content: '';
+}
+
+body[data-theme="pastel"] .streak-banner,
+body[data-theme="pastel"] .streak-dedication {
+    font-family: 'Montserrat', 'Segoe UI', sans-serif;
+    font-weight: 900;
+    font-size: 1.8em;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #ffffff;
+    text-shadow: 0 0 0.35em rgba(242, 182, 251, 0.85), 0 0.08em 0.25em rgba(29, 26, 61, 0.8);
+}
+
+body[data-theme="pastel"] .streak-dedication {
+    font-family: 'Nunito', 'Segoe UI', sans-serif;
+    font-weight: 800;
+    font-size: 1.05em;
+    letter-spacing: 0;
+    text-transform: none;
+    color: #a8f0ff;
+    text-shadow: 0 0 0.4em rgba(168, 240, 255, 0.6), 0 0.08em 0.25em rgba(29, 26, 61, 0.9);
+}
+
+body[data-theme="pastel"] .streak-alert.in .streak-banner span,
+body[data-theme="pastel"] .streak-alert.in .streak-dedication span {
+    animation-duration: 0.35s, 1s;
+    animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1), ease-in-out;
+}
+
+body[data-theme="pastel"] .streak-alert.out .streak-banner,
+body[data-theme="pastel"] .streak-alert.out .streak-dedication {
+    animation-timing-function: ease-in;
+}
+
+body[data-theme="pastel"] .streak-tape {
+    display: flex;
+    align-items: center;
+    height: 2em;
+    border: 0;
+    border-radius: 1em;
+    background: linear-gradient(90deg, #a8f0ff, #f2b6fb);
+}
+
+body[data-theme="pastel"] .streak-tape::before,
+body[data-theme="pastel"] .streak-tape::after {
+    display: none;
+}
+
+body[data-theme="pastel"] .streak-tape-track {
+    flex: none;
+    padding-top: 0;
+    font-family: 'Montserrat', 'Segoe UI', sans-serif;
+    font-weight: 800;
+    font-size: 0.8em;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #2a2552;
+}
+
+body[data-theme="pastel"] .streak-alert.in .streak-tape,
+body[data-theme="pastel"] .streak-alert.out .streak-tape {
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body[data-theme="pastel"] .spark {
+    background: #a8f0ff;
+    clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+    animation: wsPastelSpark var(--dur) cubic-bezier(0.2, 0.8, 0.3, 1) var(--delay) forwards;
+}
+
+body[data-theme="pastel"] .spark:nth-child(even) {
+    background: #f2b6fb;
+}
+
+body[data-theme="pastel"] .spark:nth-child(3n) {
+    background: #ffffff;
+}
+
+body[data-theme="pastel"] .pastel-deco {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+body[data-theme="pastel"] .pastel-deco i {
+    position: absolute;
+    display: block;
+    width: 0.6em;
+    height: 0.6em;
+    color: #a8f0ff;
+    opacity: 0.85;
+    animation: wsPastelBob 3.4s ease-in-out infinite alternate;
+}
+
+body[data-theme="pastel"] .pastel-deco i:nth-child(even) {
+    color: #f2b6fb;
+}
+
+body[data-theme="pastel"] .pastel-deco .plus {
+    background: linear-gradient(currentColor, currentColor) center / 100% 30% no-repeat, linear-gradient(currentColor, currentColor) center / 30% 100% no-repeat;
+}
+
+body[data-theme="pastel"] .pastel-deco .dot {
+    width: 0.3em;
+    height: 0.3em;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+body[data-theme="pastel"] .pastel-deco .star {
+    width: 0.85em;
+    height: 0.85em;
+    background: currentColor;
+    clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+    animation: wsPastelTwinkle 2.6s ease-in-out infinite;
+}
+
+body[data-theme="pastel"] .pastel-deco i:nth-child(1) { inset-block-start: -0.8em; inset-inline-start: 18%; }
+body[data-theme="pastel"] .pastel-deco i:nth-child(2) { inset-block-start: -0.55em; inset-inline-end: 26%; animation-delay: -1.2s; }
+body[data-theme="pastel"] .pastel-deco i:nth-child(3) { inset-block-start: -0.9em; inset-inline-end: -0.5em; animation-delay: -0.6s; }
+body[data-theme="pastel"] .pastel-deco i:nth-child(4) { inset-block-end: -0.55em; inset-inline-start: 40%; animation-delay: -2s; }
+body[data-theme="pastel"] .pastel-deco i:nth-child(5) { inset-block-end: -0.8em; inset-inline-end: 10%; animation-delay: -1.6s; }
+body[data-theme="pastel"] .pastel-deco i:nth-child(6) { inset-block-end: -0.85em; inset-inline-start: -0.5em; animation-delay: -0.9s; }
+
+@keyframes wsPastelIn {
+    0% { opacity: 0; transform: scale(0.9); filter: blur(8px); }
+    60% { opacity: 1; filter: blur(0); }
+    100% { opacity: 1; transform: none; filter: none; }
+}
+
+@keyframes wsPastelOut {
+    0% { opacity: 1; transform: none; filter: none; }
+    100% { opacity: 0; transform: scale(0.95); filter: blur(8px); }
+}
+
+@keyframes wsPastelShine {
+    0% { background-position: 150% 0; }
+    100% { background-position: -50% 0; }
+}
+
+@keyframes wsPastelBump {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.12); }
+    100% { transform: scale(1); }
+}
+
+@keyframes wsPastelSpark {
+    0% { transform: translate(-50%, -50%) scale(1) rotate(0); opacity: 1; }
+    70% { opacity: 1; }
+    100% { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(0.3) rotate(90deg); opacity: 0; }
+}
+
+@keyframes wsPastelBob {
+    0% { transform: translateY(0) rotate(0); }
+    100% { transform: translateY(-0.4em) rotate(25deg); }
+}
+
+@keyframes wsPastelTwinkle {
+    0%, 100% { opacity: 0.9; transform: scale(1) rotate(0); }
+    50% { opacity: 0.45; transform: scale(0.7) rotate(45deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body[data-theme="pastel"] .streak-alert.big.in .pixel-card::after,
+    body[data-theme="pastel"] .pastel-deco i {
+        animation: none;
+    }
 }

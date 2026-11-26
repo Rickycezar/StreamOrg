@@ -5,6 +5,89 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.14.0 — 2026-11-26
+
+This release has database migrations (073: chatters' Twitch pictures for
+the chat overlay; 074: the events overlay's signals and the viewer
+count). Release the chat bot after it (it sends follows to the events
+overlay and needs 074).
+
+### Added
+- Chat overlay, new themes "Pastel" (a pastel-night look: names in a
+  cyan-to-pink gradient above dark bubbles, badges in a floating chip,
+  gradient bubbles for highlights, sparkles) and "Pastel compact" (the
+  name in a dark chip, the message as plain text). The alert, shoutout
+  and watch-streak overlays get "Pastel" too.
+- Chat overlay options, all off by default (existing chats look as
+  before): text direction (right-to-left for Hebrew, Arabic…; each
+  message also keeps its own direction), newest messages at the top,
+  chatters' Twitch pictures (served by StreamOrg, kept a day: migration
+  073; in "Speech bubbles" the picture sits beside the bubble), the line a message replies to, big emotes when a message is only
+  emotes, marking a chatter's first message in the channel, highlighting
+  messages from chosen roles, entry effects (the name typed letter by
+  letter, emotes popping in), boxes with the last emote and its combo
+  (×N), "… is typing" a moment before each message, and the largest GIF
+  size. New test buttons: bits, first message, reply, emotes only.
+- Events overlay (1200 × 500, placed anywhere in OBS): a card for each
+  follow, sub and resub, gifted sub, cheer and raid, in five themes
+  (classic, clean, neon, pastel, and "fluid": the picture and the number
+  in morphing colour blobs, like the shoutout's), each
+  kind with its own moment: a beating heart for a follow, a badge with
+  the months and the tier for subs, a gift box that pops open with the
+  count, a gem in the colour of the amount, a raid charging in with the
+  viewers; the chatter's Twitch picture (or their initial), a tag, a
+  sound per kind, its own line of text and the sub's or cheer's message.
+  Bigger amounts make a bigger celebration. Everything is read from the channel's chat
+  by the overlay itself, except follows, which StreamOrg's chat bot sends
+  (Twitch never puts them in chat). Gifts are grouped: a community gift
+  is one card, and single gifts from the same person a moment apart
+  become one. Minimum bits and raid size; a queue with a pause between
+  cards; test buttons for each kind.
+- Text-to-speech, first version: the events overlay can read a cheer's
+  (from a minimum of bits) or a sub's message aloud with the computer's
+  own voice (in OBS, the voices of the computer it runs on), in a chosen
+  language, volume and speed, without emotes, cheer words and links, cut
+  at a length, and not at all when it has a blocked word. Other voices
+  can be added later without changing the overlay.
+- Viewer count overlay: the channel's live viewer count with an icon and
+  a label, in four themes, counting up or down to each new number;
+  StreamOrg asks Twitch at most once a minute per channel, whatever the
+  number of overlays. Offline it hides, shows 0 or shows a text.
+- A page for the battle draw (/sorteio-batalha, also /battle-draw): what
+  it is in three steps, a live finale, the free public game (no account)
+  and what a StreamOrg account adds.
+- The home shows the battle draw (a card with the game playing) and a
+  section for viewers (prizes, game profile, codes, public page, password
+  sign-in), with links to the viewer area and to redeeming a code.
+
+### Changed
+- The home no longer says "private preview": its badge leads to the
+  battle draw, creating a streamer account is the main button (with
+  "Sign in" next to it, and both in the top bar), and its texts cover
+  giveaways, bundles, the bot's !join and !profile, Streamer mode and
+  Twitch sign-in. While sign-up is closed it offers "Contact us" instead
+  of asking for early access.
+- Link previews of the home (Discord, WhatsApp, Twitter) show its
+  picture and full details.
+- The contact address (home, footers, error pages) falls back to the
+  e-mails' reply-to address when none is set in Administration →
+  Settings.
+- English texts use American spelling throughout.
+
+- Chat overlay: messages a moderator deletes disappear, and so do all of
+  a chatter's when they are banned or timed out; "/me" messages are in
+  italics and @mentions in bold; a message never shows twice; FFZ and
+  7TV emotes show (with BTTV's); a cheer's "Cheer100" shows as a gem and
+  100; a GIF shows inside its message, with its text.
+- Overlays saved before a setting existed get that setting's default
+  (in the overlay and in its settings form).
+
+### Fixed
+- A signed-in streamer opening the home was offered "request preview
+  access" and the e-mail to ask for it; now only "Open StreamOrg".
+- The home's sample calendar marks the real today, with the real dates
+  around it.
+
 ## 0.13.5 — 2026-11-25
 
 This release has a database migration (072: accounts created from

@@ -62,7 +62,7 @@ final class OverlayTypes
                 'size'  => [1920, 1080],
                 'tests' => ['alert'],
                 'fields' => [
-                    'theme'        => ['kind' => 'select', 'options' => ['classic', 'clean', 'neon'], 'default' => 'classic', 'pt' => 'tema'],
+                    'theme'        => ['kind' => 'select', 'options' => ['classic', 'clean', 'neon', 'pastel'], 'default' => 'classic', 'pt' => 'tema'],
                     'message'      => ['kind' => 'text', 'max' => 140, 'default' => 'alert_default_message', 'pt' => 'mensagem'],
                     'image'        => ['kind' => 'image', 'pt' => 'imagem'],
                     'sound'        => ['kind' => 'sound', 'pt' => 'som'],
@@ -82,7 +82,7 @@ final class OverlayTypes
                 'size'   => [900, 300],
                 'tests'  => ['shoutout'],
                 'fields' => [
-                    'theme'         => ['kind' => 'select', 'options' => ['classic', 'clean', 'neon'], 'default' => 'classic', 'pt' => 'tema'],
+                    'theme'         => ['kind' => 'select', 'options' => ['classic', 'clean', 'neon', 'pastel'], 'default' => 'classic', 'pt' => 'tema'],
                     'commands'      => ['kind' => 'list', 'items' => 'word', 'max_items' => 10, 'default' => ['so', 's2', 'sh'], 'pt' => 'comandos'],
                     'roles'         => ['kind' => 'roles', 'default' => ['broadcaster', 'mod'], 'pt' => 'quem_pode_usar'],
                     'sound'         => ['kind' => 'sound', 'pt' => 'som'],
@@ -120,7 +120,7 @@ final class OverlayTypes
                 'size'   => [800, 300],
                 'tests'  => ['streak_small', 'streak_big'],
                 'fields' => [
-                    'theme'                => ['kind' => 'select', 'options' => ['classic', 'clean', 'neon'], 'default' => 'classic', 'pt' => 'tema'],
+                    'theme'                => ['kind' => 'select', 'options' => ['classic', 'clean', 'neon', 'pastel'], 'default' => 'classic', 'pt' => 'tema'],
                     'show_seconds'         => ['kind' => 'number', 'min' => 1, 'max' => 600, 'step' => 0.5, 'default' => 11, 'pt' => 'tempo_na_tela'],
                     'show_seconds_big'     => ['kind' => 'number', 'min' => 1, 'max' => 600, 'step' => 0.5, 'default' => 15, 'pt' => 'tempo_na_tela_grande'],
                     'queue_gap'            => ['kind' => 'number', 'min' => 0, 'max' => 60, 'step' => 0.5, 'default' => 1, 'pt' => 'intervalo_entre_alertas', 'advanced' => true],
@@ -149,15 +149,86 @@ final class OverlayTypes
                     ]],
                 ],
             ],
-            'chat' => [
-                'chat'   => true,
-                'emotes' => true,
-                'badges' => true,
-                'size'   => [600, 800],
-                'tests'  => ['message', 'highlight', 'reward', 'sub', 'streak'],
+            'events' => [
+                'chat'    => true,
+                'emotes'  => true,
+                'avatars' => true,
+                'size'   => [1200, 500],
+                'tests'  => ['follow', 'subscribe', 'resub', 'gift', 'cheer', 'raid'],
                 'fields' => [
-                    'theme'           => ['kind' => 'select', 'options' => ['cards', 'outline', 'bubbles', 'neon'], 'default' => 'cards', 'pt' => 'tema'],
+                    'theme'          => ['kind' => 'select', 'options' => ['classic', 'clean', 'neon', 'pastel', 'fluid'], 'default' => 'classic', 'pt' => 'tema'],
+                    'position'       => ['kind' => 'select', 'options' => ['top', 'center', 'bottom'], 'default' => 'center', 'pt' => 'posicao'],
+                    'font_size'      => ['kind' => 'number', 'min' => 16, 'max' => 160, 'step' => 2, 'default' => 60, 'pt' => 'tamanho_do_texto'],
+                    'accent'         => ['kind' => 'color', 'default' => '#9146ff', 'pt' => 'cor_da_borda'],
+                    'text_color'     => ['kind' => 'color', 'default' => '#ffffff', 'pt' => 'cor_do_texto'],
+                    'show_seconds'   => ['kind' => 'number', 'min' => 2, 'max' => 60, 'step' => 1, 'default' => 6, 'pt' => 'tempo_na_tela'],
+                    'queue_gap'      => ['kind' => 'number', 'min' => 0, 'max' => 30, 'step' => 0.5, 'default' => 1, 'pt' => 'intervalo_entre_alertas', 'advanced' => true],
+                    'show_follows'   => ['kind' => 'toggle', 'default' => true, 'pt' => 'mostrar_follows'],
+                    'show_subs'      => ['kind' => 'toggle', 'default' => true, 'pt' => 'mostrar_inscricoes'],
+                    'show_gifts'     => ['kind' => 'toggle', 'default' => true, 'pt' => 'mostrar_presentes'],
+                    'show_cheers'    => ['kind' => 'toggle', 'default' => true, 'pt' => 'mostrar_bits'],
+                    'show_raids'     => ['kind' => 'toggle', 'default' => true, 'pt' => 'mostrar_raids'],
+                    'min_bits'       => ['kind' => 'number', 'min' => 1, 'max' => 1000000, 'step' => 1, 'default' => 1, 'pt' => 'minimo_de_bits'],
+                    'min_raid'       => ['kind' => 'number', 'min' => 1, 'max' => 1000000, 'step' => 1, 'default' => 1, 'pt' => 'minimo_da_raid', 'advanced' => true],
+                    'show_event_message' => ['kind' => 'toggle', 'default' => true, 'pt' => 'mostrar_mensagem_do_evento'],
+                    'sound_follow'   => ['kind' => 'sound', 'pt' => 'som_follow'],
+                    'sound_sub'      => ['kind' => 'sound', 'pt' => 'som_inscricao'],
+                    'sound_gift'     => ['kind' => 'sound', 'pt' => 'som_presente'],
+                    'sound_cheer'    => ['kind' => 'sound', 'pt' => 'som_bits'],
+                    'sound_raid'     => ['kind' => 'sound', 'pt' => 'som_raid'],
+                    'tts_cheers'     => ['kind' => 'toggle', 'default' => false, 'pt' => 'ler_bits_em_voz_alta'],
+                    'tts_subs'       => ['kind' => 'toggle', 'default' => false, 'pt' => 'ler_inscricoes_em_voz_alta'],
+                    'tts_min_bits'   => ['kind' => 'number', 'min' => 1, 'max' => 1000000, 'step' => 1, 'default' => 100, 'pt' => 'minimo_de_bits_para_ler'],
+                    'tts_read_name'  => ['kind' => 'toggle', 'default' => true, 'pt' => 'ler_o_nome'],
+                    'tts_volume'     => ['kind' => 'number', 'min' => 0, 'max' => 100, 'step' => 5, 'default' => 80, 'pt' => 'volume_da_voz'],
+                    'tts_lang'       => ['kind' => 'select', 'options' => ['auto', 'pt-BR', 'en-US', 'es-ES'], 'default' => 'auto', 'pt' => 'idioma_da_voz'],
+                    'tts_rate'       => ['kind' => 'number', 'min' => 0.5, 'max' => 2, 'step' => 0.1, 'default' => 1, 'pt' => 'velocidade_da_voz', 'advanced' => true],
+                    'tts_max_chars'  => ['kind' => 'number', 'min' => 20, 'max' => 500, 'step' => 10, 'default' => 200, 'pt' => 'maximo_de_letras_lidas', 'advanced' => true],
+                    'tts_provider'   => ['kind' => 'select', 'options' => ['browser'], 'default' => 'browser', 'pt' => 'voz', 'advanced' => true],
+                    'tts_blocklist'  => ['kind' => 'list', 'items' => 'text', 'max_items' => 100, 'default' => [], 'pt' => 'palavras_que_impedem_a_leitura', 'advanced' => true],
+                    'text_follow'    => ['kind' => 'text', 'max' => 120, 'default' => 'events_text_follow', 'pt' => 'texto_follow', 'advanced' => true],
+                    'text_sub'       => ['kind' => 'text', 'max' => 120, 'default' => 'events_text_sub', 'pt' => 'texto_inscricao', 'advanced' => true],
+                    'text_resub'     => ['kind' => 'text', 'max' => 120, 'default' => 'events_text_resub', 'pt' => 'texto_renovacao', 'advanced' => true],
+                    'text_gift'      => ['kind' => 'text', 'max' => 120, 'default' => 'events_text_gift', 'pt' => 'texto_presentes', 'advanced' => true],
+                    'text_gift_one'  => ['kind' => 'text', 'max' => 120, 'default' => 'events_text_gift_one', 'pt' => 'texto_presente', 'advanced' => true],
+                    'text_cheer'     => ['kind' => 'text', 'max' => 120, 'default' => 'events_text_cheer', 'pt' => 'texto_bits', 'advanced' => true],
+                    'text_raid'      => ['kind' => 'text', 'max' => 120, 'default' => 'events_text_raid', 'pt' => 'texto_raid', 'advanced' => true],
+                    'tag_follow'     => ['kind' => 'text', 'max' => 30, 'default' => 'events_tag_follow', 'pt' => 'etiqueta_follow', 'advanced' => true],
+                    'tag_sub'        => ['kind' => 'text', 'max' => 30, 'default' => 'events_tag_sub', 'pt' => 'etiqueta_inscricao', 'advanced' => true],
+                    'tag_resub'      => ['kind' => 'text', 'max' => 30, 'default' => 'events_tag_resub', 'pt' => 'etiqueta_renovacao', 'advanced' => true],
+                    'tag_gift'       => ['kind' => 'text', 'max' => 30, 'default' => 'events_tag_gift', 'pt' => 'etiqueta_presente', 'advanced' => true],
+                    'tag_cheer'      => ['kind' => 'text', 'max' => 30, 'default' => 'events_tag_cheer', 'pt' => 'etiqueta_bits', 'advanced' => true],
+                    'tag_raid'       => ['kind' => 'text', 'max' => 30, 'default' => 'events_tag_raid', 'pt' => 'etiqueta_raid', 'advanced' => true],
+                ],
+            ],
+            'viewers' => [
+                'viewers' => true,
+                'size'    => [500, 160],
+                'tests'   => [],
+                'fields'  => [
+                    'theme'        => ['kind' => 'select', 'options' => ['classic', 'clean', 'neon', 'pastel'], 'default' => 'classic', 'pt' => 'tema'],
+                    'font_size'    => ['kind' => 'number', 'min' => 12, 'max' => 160, 'step' => 2, 'default' => 40, 'pt' => 'tamanho_do_texto'],
+                    'accent'       => ['kind' => 'color', 'default' => '#9146ff', 'pt' => 'cor_da_borda'],
+                    'text_color'   => ['kind' => 'color', 'default' => '#ffffff', 'pt' => 'cor_do_texto'],
+                    'label'        => ['kind' => 'text', 'max' => 40, 'default' => 'viewers_label', 'pt' => 'rotulo'],
+                    'show_icon'    => ['kind' => 'toggle', 'default' => true, 'pt' => 'mostrar_icone'],
+                    'when_offline' => ['kind' => 'select', 'options' => ['hide', 'zero', 'text'], 'default' => 'hide', 'pt' => 'fora_do_ar'],
+                    'offline_text' => ['kind' => 'text', 'max' => 40, 'default' => 'viewers_offline', 'pt' => 'texto_fora_do_ar', 'advanced' => true],
+                    'refresh'      => ['kind' => 'number', 'min' => 30, 'max' => 600, 'step' => 10, 'default' => 60, 'pt' => 'atualizar_a_cada', 'advanced' => true],
+                ],
+            ],
+            'chat' => [
+                'chat'    => true,
+                'emotes'  => true,
+                'badges'  => true,
+                'avatars' => true,
+                'size'    => [600, 800],
+                'tests'   => ['message', 'highlight', 'reward', 'sub', 'cheer', 'streak', 'first', 'reply', 'emotes'],
+                'fields'  => [
+                    'theme'           => ['kind' => 'select', 'options' => ['cards', 'outline', 'bubbles', 'neon', 'pastel', 'pastel_compact'], 'default' => 'cards', 'pt' => 'tema'],
                     'align'           => ['kind' => 'select', 'options' => ['left', 'right'], 'default' => 'left', 'pt' => 'alinhamento'],
+                    'direction'       => ['kind' => 'select', 'options' => ['ltr', 'rtl'], 'default' => 'ltr', 'pt' => 'direcao'],
+                    'new_on_top'      => ['kind' => 'toggle', 'default' => false, 'pt' => 'novas_em_cima'],
                     'font_size'       => ['kind' => 'number', 'min' => 10, 'max' => 60, 'step' => 1, 'default' => 22, 'pt' => 'tamanho_do_texto'],
                     'emote_size'      => ['kind' => 'number', 'min' => 16, 'max' => 112, 'step' => 2, 'default' => 32, 'pt' => 'tamanho_dos_emotes', 'advanced' => true],
                     'card_color'      => ['kind' => 'color', 'default' => '#0f0f12', 'pt' => 'cor_do_cartao'],
@@ -165,6 +236,14 @@ final class OverlayTypes
                     'highlight_color' => ['kind' => 'color', 'default' => '#ffd700', 'pt' => 'cor_de_destaque', 'advanced' => true],
                     'reward_color'    => ['kind' => 'color', 'default' => '#00e5ff', 'pt' => 'cor_de_resgate', 'advanced' => true],
                     'show_badges'     => ['kind' => 'toggle', 'default' => false, 'pt' => 'mostrar_insignias'],
+                    'show_avatars'    => ['kind' => 'toggle', 'default' => false, 'pt' => 'mostrar_avatares'],
+                    'show_replies'    => ['kind' => 'toggle', 'default' => false, 'pt' => 'mostrar_respostas'],
+                    'big_emotes'      => ['kind' => 'toggle', 'default' => false, 'pt' => 'emotes_grandes'],
+                    'show_first'      => ['kind' => 'toggle', 'default' => false, 'pt' => 'destacar_primeira_mensagem'],
+                    'highlight_roles' => ['kind' => 'roles', 'default' => [], 'pt' => 'destacar_mensagens_de'],
+                    'effects'         => ['kind' => 'toggle', 'default' => false, 'pt' => 'efeitos_de_entrada'],
+                    'emote_box'       => ['kind' => 'toggle', 'default' => false, 'pt' => 'caixas_de_emote'],
+                    'typing'          => ['kind' => 'toggle', 'default' => false, 'pt' => 'mostrar_digitando'],
                     'max_messages'    => ['kind' => 'number', 'min' => 3, 'max' => 100, 'step' => 1, 'default' => 30, 'pt' => 'maximo_de_mensagens', 'advanced' => true],
                     'hide_after'      => ['kind' => 'number', 'min' => 0, 'max' => 3600, 'step' => 1, 'default' => 0, 'pt' => 'sumir_depois'],
                     'hide_known_bots' => ['kind' => 'toggle', 'default' => true, 'pt' => 'esconder_bots_conhecidos'],
@@ -176,6 +255,7 @@ final class OverlayTypes
                     'show_cheers'     => ['kind' => 'toggle', 'default' => true, 'pt' => 'mostrar_bits'],
                     'show_streaks'    => ['kind' => 'toggle', 'default' => true, 'pt' => 'mostrar_sequencias'],
                     'show_gifs'       => ['kind' => 'toggle', 'default' => true, 'pt' => 'mostrar_gifs'],
+                    'gif_max'         => ['kind' => 'number', 'min' => 80, 'max' => 800, 'step' => 10, 'default' => 300, 'pt' => 'tamanho_maximo_dos_gifs', 'advanced' => true],
                     'message_sound'   => ['kind' => 'sound', 'pt' => 'som_de_mensagem'],
                     'text_highlight'  => ['kind' => 'text', 'max' => 120, 'default' => 'chat_text_highlight', 'pt' => 'texto_destaque', 'advanced' => true],
                     'text_reward'     => ['kind' => 'text', 'max' => 120, 'default' => 'chat_text_reward', 'pt' => 'texto_resgate', 'advanced' => true],
@@ -183,6 +263,8 @@ final class OverlayTypes
                     'text_resub'      => ['kind' => 'text', 'max' => 120, 'default' => 'chat_text_resub', 'pt' => 'texto_renovacao', 'advanced' => true],
                     'text_cheer'      => ['kind' => 'text', 'max' => 120, 'default' => 'chat_text_cheer', 'pt' => 'texto_bits', 'advanced' => true],
                     'text_streak'     => ['kind' => 'text', 'max' => 120, 'default' => 'chat_text_streak', 'pt' => 'texto_sequencia', 'advanced' => true],
+                    'text_first'      => ['kind' => 'text', 'max' => 60, 'default' => 'chat_text_first', 'pt' => 'texto_primeira_mensagem', 'advanced' => true],
+                    'text_typing'     => ['kind' => 'text', 'max' => 60, 'default' => 'chat_text_typing', 'pt' => 'texto_digitando', 'advanced' => true],
                 ],
             ],
         ];
@@ -221,13 +303,14 @@ final class OverlayTypes
      * Settings as the overlay receives them: media turned into addresses
      * on the overlay's own host (a sound with its start, duration and
      * fades), and media that no longer exists left out. Rules (maps) are
-     * resolved the same way.
+     * resolved the same way. A setting the overlay was saved without (one
+     * added later) takes its default.
      *
      * @return array<string, mixed>
      */
     public static function resolve(string $type, array $settings, int $userId): array
     {
-        return self::resolveFields((array) (self::get($type)['fields'] ?? []), $settings, $userId);
+        return self::resolveFields((array) (self::get($type)['fields'] ?? []), $settings + self::defaults($type), $userId);
     }
 
     /** One value checked against its field; $fallback when it does not fit. */

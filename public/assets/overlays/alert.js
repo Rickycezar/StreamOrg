@@ -21,6 +21,18 @@
         stage.dataset.position = settings.position || 'center';
     }
 
+    /** The small plus signs, dots and stars around the card (only the "pastel" theme shows them). */
+    function decorations() {
+        const deco = document.createElement('span');
+        deco.className = 'pastel-deco';
+        ['plus', 'dot', 'star', 'dot', 'plus', 'star'].forEach(function (shape) {
+            const node = document.createElement('i');
+            node.className = shape;
+            deco.append(node);
+        });
+        return deco;
+    }
+
     function show(item) {
         const settings = overlay.settings || {};
         const mine = ++run;
@@ -35,12 +47,16 @@
             img.alt = '';
             img.src = settings.image.url;
             card.append(img);
+        } else {
+            const chip = document.createElement('span');
+            chip.className = 'alert-chip';
+            card.append(chip);
         }
 
         const text = document.createElement('div');
         text.className = 'alert-text';
         text.textContent = overlay.fill(settings.message || '{user}', { user: item.user || '' });
-        card.append(text);
+        card.append(text, decorations());
 
         stage.replaceChildren(card);
         card.getBoundingClientRect();

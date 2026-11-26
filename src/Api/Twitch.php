@@ -166,6 +166,64 @@ final class Twitch
     }
 
     /**
+     * A channel's live viewer count (Get Streams), 0 or more; null when it
+     * is not live; false when Twitch could not be asked.
+     */
+    public static function liveViewers(string $broadcasterId): int|null|false
+    {
+        if (!ctype_digit($broadcasterId) || !self::isConfigured()) {
+            return false;
+        }
+
+        $answer = self::get('streams', ['user_id' => $broadcasterId, 'type' => 'live']);
+
+        if (!isset($answer['data']) || !is_array($answer['data'])) {
+            return false;
+        }
+
+        $row = $answer['data'][0] ?? null;
+
+        return is_array($row) ? max(0, (int) ($row['viewer_count'] ?? 0)) : null;
+    }
+
+    /**
+     * Profile pictures of up to 100 accounts by Twitch user id (one call);
+     * an id Twitch does not know is left out. Null when Twitch could not
+     * be asked (not set up, or it did not answer).
+     *
+     * @param list<string> $ids
+     * @return ?array<string, string> id => picture address
+     */
+    public static function avatars(array $ids): ?array
+    {
+        $ids = array_values(array_unique(array_filter($ids, static fn ($id): bool => is_string($id) && ctype_digit($id))));
+
+        if ($ids === []) {
+            return [];
+        }
+
+        if (!self::isConfigured()) {
+            return null;
+        }
+
+        $answer = self::get('users', ['id' => array_slice($ids, 0, 100)]);
+
+        if (!isset($answer['data']) || !is_array($answer['data'])) {
+            return null;
+        }
+
+        $out = [];
+
+        foreach ($answer['data'] as $row) {
+            if (isset($row['id'], $row['profile_image_url']) && str_starts_with((string) $row['profile_image_url'], 'https://')) {
+                $out[(string) $row['id']] = (string) $row['profile_image_url'];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * A channel's current category and title, by broadcaster id.
      *
      * @return array{category_id:?string, category:?string, title:string}|null

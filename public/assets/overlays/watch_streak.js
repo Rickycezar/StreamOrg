@@ -119,6 +119,13 @@
         return fragment;
     }
 
+    /** The small plus signs, dots and stars around the card (only the "pastel" theme shows them). */
+    function decorations() {
+        const deco = el('span', 'pastel-deco');
+        ['plus', 'dot', 'star', 'dot', 'plus', 'star'].forEach(function (shape) { deco.append(el('i', shape)); });
+        return deco;
+    }
+
     function render(alert) {
         const settings = s();
         const colors = palette(alert.color, alert.user);
@@ -157,7 +164,7 @@
         }
 
         main.append(block, content);
-        card.append(main, el('div', 'earth'));
+        card.append(main, el('div', 'earth'), decorations());
         widget.append(card);
 
         const dedicated = (special(alert.login) || {}).dedication || user.dedication;
@@ -198,7 +205,8 @@
 
     function sparks(origin, color) {
         const colors = ['#f8d830', '#f8f8f8', '#80e030', color];
-        for (let i = 0; i < 28; i++) {
+        const count = document.body.dataset.theme === 'pastel' ? 14 : 28;
+        for (let i = 0; i < count; i++) {
             const spark = el('div', 'spark');
             const angle = Math.random() * Math.PI * 2;
             const dist = 90 + Math.random() * 160;

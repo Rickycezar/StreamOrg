@@ -389,13 +389,15 @@ function error_page(int $code, ?int $reference = null): never
 
 /**
  * The address people write to (landing page, footers, error pages): the
- * one set in Administration → Settings, otherwise the configured one.
+ * one set in Administration → Settings, else the e-mails' reply-to
+ * address, else the configured one.
  */
 function contact_email(): string
 {
-    $set = trim((string) Settings::get('site.contact_email', ''));
+    $set     = trim((string) Settings::get('site.contact_email', ''));
+    $replies = trim((string) Settings::get('mail.reply_to', ''));
 
-    return $set !== '' ? $set : (string) Config::get('app.contact_email', '');
+    return $set !== '' ? $set : ($replies !== '' ? $replies : (string) Config::get('app.contact_email', ''));
 }
 
 /** The address for privacy questions (the privacy policy): its own, or the contact address. */
