@@ -752,7 +752,7 @@ final class Giveaways
         $pdo  = Database::connection();
         $stmt = $pdo->prepare(
             "SELECT g.id, g.user_id, g.title, g.status, g.starts_at, g.ends_at, g.rules_note, g.keyword, g.entry_method,
-                    g.is_surprise, u.display_name AS streamer_name, u.username AS streamer_username,
+                    g.is_surprise, " . KeyTransfers::handleSql('u') . " AS streamer_name, u.username AS streamer_username,
                     u.avatar_path, u.avatar_updated_at, u.locale AS streamer_locale, t.twitch_login
                FROM giveaways g
                JOIN users u ON u.id = g.user_id AND u.is_active
@@ -891,7 +891,7 @@ final class Giveaways
         }
 
         $stmt = $pdo->prepare(
-            'SELECT g.*, u.display_name AS streamer_name, u.username AS streamer_username, u.avatar_path, u.avatar_updated_at
+            'SELECT g.*, ' . KeyTransfers::handleSql('u') . ' AS streamer_name, u.username AS streamer_username, u.avatar_path, u.avatar_updated_at
                FROM giveaways g JOIN users u ON u.id = g.user_id WHERE g.id = ?'
         );
         $stmt->execute([$winner['giveaway_id']]);
@@ -1105,7 +1105,7 @@ final class Giveaways
         $stmt = Database::connection()->prepare(
             'SELECT p.id AS prize_id, p.game_key_id AS key_id, p.sealed_code, p.claimed_at, g.*, (gv.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')) AS game_title, gv.title AS key_title, gv.id AS game_id,
                     gp.code AS platform_code, k.expires_at AS redeem_by,
-                    u.display_name AS streamer_name, u.username AS streamer_username, u.channel_handle
+                    ' . KeyTransfers::handleSql('u') . ' AS streamer_name, u.username AS streamer_username, u.channel_handle
                FROM giveaway_winners w
                JOIN giveaway_prizes p ON p.winner_id = w.id AND p.claimed_at IS NOT NULL
                JOIN giveaways g ON g.id = w.giveaway_id

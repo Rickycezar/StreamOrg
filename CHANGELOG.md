@@ -5,6 +5,15 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.14.2 — 2026-11-27
+
+### Fixed
+- Viewers saw a streamer's own name (the one typed when signing up, often
+  their real name) on public giveaway pages, the claim page and their
+  prizes; they now see the streamer's Twitch channel (the account
+  connected to StreamOrg, else the channel set in the profile, else the
+  StreamOrg username), as key transfers already did.
+
 ## 0.14.1 — 2026-11-26
 
 ### Changed

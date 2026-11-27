@@ -42,10 +42,16 @@ final class KeyTransfers
 
     private const CIPHER = 'aes-256-gcm';
 
-    /** SQL for a user's public handle: the Twitch channel, or the login. */
+    /**
+     * SQL for a user's public handle, the name viewers and other creators
+     * see (never their own name, which may be their real one): the Twitch
+     * account connected to StreamOrg, else the Twitch channel set in the
+     * profile, else the login.
+     */
     public static function handleSql(string $alias): string
     {
-        return "coalesce(CASE WHEN {$alias}.channel_platform_id = (SELECT id FROM streaming_platforms WHERE code = 'twitch')
+        return "coalesce((SELECT tc.twitch_login FROM twitch_connections tc WHERE tc.user_id = {$alias}.id),
+                         CASE WHEN {$alias}.channel_platform_id = (SELECT id FROM streaming_platforms WHERE code = 'twitch')
                               THEN nullif({$alias}.channel_handle, '') END, {$alias}.username::text)";
     }
 
