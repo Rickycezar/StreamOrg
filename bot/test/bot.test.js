@@ -65,6 +65,7 @@ function fakeStore(replies = { enabled: true, typesOff: [], rows: [] }) {
             { userId: null, code: 'heartbeat', trigger: 'heartbeat', response: '💓 @{user} in {channel}', enabled: true, permission: 'everyone', cooldown: 30 },
             { userId: null, locale: 'pt-BR', code: 'heartbeat', trigger: 'batida', response: '💓 Oi @{user}', enabled: true, permission: 'everyone', cooldown: 30 },
             { userId: 9, code: 'heartbeat', trigger: 'ping', response: 'pong {user}', enabled: true, permission: 'moderator', cooldown: 0 },
+            { userId: null, code: 'giveaway', trigger: 'giveaway', response: '@{user} open: {list}', enabled: true, permission: 'everyone', cooldown: 0, messages: { none: '@{user} no giveaway now' } },
         ],
         channels: async () => [
             { userId: 5, login: 'museu_do_cass', twitchId: '100', scopes: ['channel:bot'], access: 'unknown', checkedAt: 0 },
@@ -384,4 +385,26 @@ test('the heartbeat shows the bot\'s version to the streamer and moderators only
         ['💓 @Viewer in museu_do_cass', '💓 @Mod in museu_do_cass · vtest', '💓 @Boss in museu_do_cass · vtest']);
     assert.equal(withVersion('x'.repeat(600), '1.2.3').length, 500);
     assert.match(withVersion('x'.repeat(600), '1.2.3'), / · v1\.2\.3$/);
+});
+
+test('in a shared chat, other channels only reach the giveaways, which answer everywhere', async () => {
+    const { bot, store, helix } = await started();
+    store.giveaways = async () => [];
+    const partner = (text, id = 'p1') => ({ ...chat('100', text, [], 'Partner', id), source_broadcaster_user_id: '777' });
+
+    await bot.onChat(partner('!heartbeat'));
+    await bot.onChat(partner('!giveaway'));
+    await bot.onChat(chat('100', '!heartbeat'));
+    await bot.onNotice({ broadcaster_user_id: '100', source_broadcaster_user_id: '777', notice_type: 'shared_chat_sub', chatter_user_id: 'p2', shared_chat_sub: { sub_tier: '1000' } });
+    store.outbox.push({ id: 1, userId: 5, message: 'Winners: @a' });
+    await bot.drainOutbox();
+    await new Promise((r) => setTimeout(r, 20));
+
+    const sent = helix.calls.filter((c) => c.path === 'chat/messages').map((c) => c.body);
+    assert.deepEqual(sent.map((b) => [b.message, b.for_source_only]), [
+        ['@Partner no giveaway now', false],
+        ['💓 @Viewer in museu_do_cass', true],
+        ['Winners: @a', false],
+    ]);
+    assert.equal(store.events.length, 0, 'Another channel\'s sub is not ours.');
 });

@@ -77,6 +77,15 @@ function validTimezone(zone) {
     }
 }
 
+/** The commands of a giveaway, which viewers of the other channels of a shared chat may use too. */
+export const GIVEAWAY_COMMANDS = ['giveaway', 'join', 'prizes'];
+
+/** Whether an EventSub chat event came from another channel of a shared chat session. */
+export function fromSharedChat(event) {
+    const source = event.source_broadcaster_user_id;
+    return Boolean(source) && String(source) !== String(event.broadcaster_user_id);
+}
+
 /**
  * EventSub chat badges -> {broadcaster: '1', moderator: '1', …}. A Lead
  * Moderator shows the lead_moderator badge instead of moderator; they are
@@ -118,7 +127,7 @@ export class Bot {
         this.cooldowns = new Cooldowns();
         this.timers = new Timers();
         this.queue = new ChatQueue({
-            send: (channel, text, replyTo) => this.post(channel, text, replyTo),
+            send: (channel, text, replyTo, everywhere) => this.post(channel, text, replyTo, everywhere),
             onDrop: (channel, reason) => this.dropped(channel, reason),
             gapMs: sendGapMs,
             limit: SEND_LIMIT,
@@ -598,7 +607,12 @@ export class Bot {
         await this.tracker.tick().catch((e) => console.error('tracker:', e.message));
     }
 
-    /** A chat message: counted for the statistics, and answered when it calls a command. */
+    /**
+     * A chat message: counted for the statistics, and answered when it
+     * calls a command. In a shared chat session (Twitch's "Shared Chat"),
+     * a message from another channel only counts for the giveaways: its
+     * viewers may enter them and ask for their prizes, and nothing else.
+     */
     async onChat(event) {
         const channel = this.channels.get(String(event.broadcaster_user_id));
         if (!channel || String(event.chatter_user_id) === this.account?.userId) return;
@@ -609,6 +623,11 @@ export class Bot {
             displayName: event.chatter_user_name || event.chatter_user_login,
             badges: badgesOf(event),
         };
+
+        if (fromSharedChat(event)) {
+            await this.answer({ channel, id: event.message_id, text: event.message?.text || '', user, shared: true });
+            return;
+        }
 
         this.tracker.countMessage(channel.twitchId, { id: user.id, login: user.login, name: user.displayName });
         if (this.tracker.isLive(channel.twitchId)) this.timers.countMessage(channel.userId);
@@ -626,14 +645,19 @@ export class Bot {
      * Runs the command a chat message calls, if any, within its permission
      * and cooldown.
      *
+     * A giveaway's commands answer in every channel of a shared chat (who
+     * entered from another channel sees it); the others only here, and
+     * from another channel (shared) only the giveaway's are run.
+     *
      * @returns {Promise<boolean>} whether the message called one of the bot's commands
      */
-    async answer({ channel, id, text, user }) {
+    async answer({ channel, id, text, user, shared = false }) {
         if (!this.account) return false;
 
         const locale = channel.locale || 'en';
         const command = this.commands.match(channel.userId, this.account.prefix, text, locale);
         if (!command) return false;
+        if (shared && !GIVEAWAY_COMMANDS.includes(command.code)) return true;
         if (!allowed(command.permission, user.badges)) return true;
 
         const privileged = 'broadcaster' in user.badges || 'moderator' in user.badges;
@@ -662,7 +686,9 @@ export class Bot {
 
         if (command.code === 'heartbeat' && privileged) texts[0] = withVersion(texts[0], this.config.version);
 
-        if (await this.say(channel, texts, id, { key: `command:${command.code}:${command.trigger}` })) {
+        const everywhere = GIVEAWAY_COMMANDS.includes(command.code);
+
+        if (await this.say(channel, texts, id, { key: `command:${command.code}:${command.trigger}`, everywhere })) {
             await this.store.log(channel.userId, 'info', `Answered ${this.account.prefix}${command.trigger}`);
         }
 
@@ -731,7 +757,7 @@ export class Bot {
     /** A chat notification: recorded as an event; a watch streak shared in chat gets the overlay's reply. */
     async onNotice(event) {
         const channel = this.channels.get(String(event.broadcaster_user_id));
-        if (!channel) return;
+        if (!channel || fromSharedChat(event)) return;
 
         const recorded = fromNotice(event);
         if (recorded) await this.record(channel, recorded);
@@ -799,7 +825,7 @@ export class Bot {
                 continue;
             }
 
-            this.say(channel, row.message, null, { key: `outbox:${row.id}`, ttlMs: OUTBOX_TTL }).then((sent) => {
+            this.say(channel, row.message, null, { key: `outbox:${row.id}`, ttlMs: OUTBOX_TTL, everywhere: true }).then((sent) => {
                 if (sent) this.store.log(channel.userId, 'info', 'Posted a message from StreamOrg').catch(() => {});
             });
         }
@@ -816,11 +842,12 @@ export class Bot {
      * limits. Several texts go out as consecutive messages.
      *
      * @param {string|string[]} text
-     * @param {{key?: ?string, ttlMs?: number}} options key: a repeat waiting with the same key is dropped
+     * @param {{key?: ?string, ttlMs?: number, everywhere?: boolean}} options key: a repeat waiting with
+     *        the same key is dropped; everywhere: shown in every channel of a shared chat, not only this one
      * @returns {Promise<boolean>} whether it was posted
      */
-    say(channel, text, replyTo = null, { key = null, ttlMs = 60_000 } = {}) {
-        return this.queue.push(channel, { texts: Array.isArray(text) ? text : [text], replyTo, key, ttlMs });
+    say(channel, text, replyTo = null, { key = null, ttlMs = 60_000, everywhere = false } = {}) {
+        return this.queue.push(channel, { texts: Array.isArray(text) ? text : [text], replyTo, key, ttlMs, everywhere });
     }
 
     /** A reply the queue dropped: noted in the channel's activity, at most once a minute. */
@@ -835,12 +862,17 @@ export class Bot {
         this.store.log(channel.userId, 'warn', `Skipped a reply to keep under Twitch's chat limits (${why})`).catch(() => {});
     }
 
-    /** Sends one chat message as the bot (the queue decides when). */
-    async post(channel, text, replyTo = null) {
+    /**
+     * Sends one chat message as the bot (the queue decides when). In a
+     * shared chat session it stays in this channel's chat unless it is
+     * for everywhere (the giveaways').
+     */
+    async post(channel, text, replyTo = null, everywhere = false) {
         const result = await this.helix.app('POST', 'chat/messages', {
             body: {
                 broadcaster_id: channel.twitchId,
                 sender_id: this.account.userId,
+                for_source_only: !everywhere,
                 message: String(text).replace(/[\r\n]+/g, ' ').slice(0, MESSAGE_MAX),
                 ...(replyTo ? { reply_parent_message_id: replyTo } : {}),
             },

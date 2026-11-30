@@ -16,7 +16,7 @@
  */
 export class ChatQueue {
     /**
-     * @param {{send: (channel: object, text: string, replyTo: ?string) => Promise<boolean>,
+     * @param {{send: (channel: object, text: string, replyTo: ?string, everywhere: boolean) => Promise<boolean>,
      *          onDrop?: (channel: object, reason: string) => void, gapMs?: number, limit?: number,
      *          windowMs?: number, maxPending?: number, now?: () => number, sleep?: (ms: number) => Promise<void>}} deps
      */
@@ -34,10 +34,10 @@ export class ChatQueue {
 
     /**
      * @param {{twitchId: string}} channel
-     * @param {{texts: string[], key?: ?string, replyTo?: ?string, ttlMs?: number}} message
+     * @param {{texts: string[], key?: ?string, replyTo?: ?string, ttlMs?: number, everywhere?: boolean}} message
      * @returns {Promise<boolean>} whether every part was posted
      */
-    push(channel, { texts, key = null, replyTo = null, ttlMs = 60_000 }) {
+    push(channel, { texts, key = null, replyTo = null, ttlMs = 60_000, everywhere = false }) {
         const state = this.state(channel.twitchId);
         const parts = texts.filter((t) => String(t).trim() !== '');
 
@@ -54,7 +54,7 @@ export class ChatQueue {
         }
 
         return new Promise((resolve) => {
-            state.items.push({ channel, texts: parts, key, replyTo, ttlMs, at: this.now(), resolve });
+            state.items.push({ channel, texts: parts, key, replyTo, ttlMs, everywhere, at: this.now(), resolve });
             if (!state.running) this.run(state);
         });
     }
@@ -102,7 +102,7 @@ export class ChatQueue {
 
                     state.last = this.now();
                     state.sent.push(state.last);
-                    ok = await this.send(item.channel, item.texts[i], i === 0 ? item.replyTo : null).catch(() => false);
+                    ok = await this.send(item.channel, item.texts[i], i === 0 ? item.replyTo : null, item.everywhere).catch(() => false);
                 }
 
                 state.items.shift();

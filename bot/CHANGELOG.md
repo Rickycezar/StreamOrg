@@ -10,6 +10,24 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
+## 0.7.1 — 2026-11-30
+
+No new migration (still needs 074; StreamOrg 0.15.1 is released first).
+
+### Changed
+- Shared chat (Twitch's "Shared Chat"): the bot's messages stay in its
+  own streamer's chat, except the giveaways' (entries, the giveaway and
+  prize commands, and the messages StreamOrg posts, like winners' links),
+  which every channel of the shared chat sees.
+- Viewers of the other channels of a shared chat may still enter the
+  giveaways and ask for their prizes, and nothing else: their messages no
+  longer run other commands, alerts or shoutouts, nor count for the
+  statistics.
+
+### Fixed
+- Subs, gifts and other notices from another channel of a shared chat were
+  recorded as this channel's events.
+
 ## 0.7.0 — 2026-11-26
 
 Needs StreamOrg migration 074 (StreamOrg 0.14.0, released first).

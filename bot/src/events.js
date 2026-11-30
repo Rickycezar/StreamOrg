@@ -22,7 +22,7 @@ function actor(event) {
 
 /** @returns {?object} the event to record for a channel.chat.notification, or null */
 export function fromNotice(event) {
-    const type = String(event.notice_type || '').replace(/^shared_chat_/, '');
+    const type = String(event.notice_type || '');
     const who = actor(event);
 
     switch (type) {
