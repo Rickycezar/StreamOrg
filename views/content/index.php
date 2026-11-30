@@ -360,6 +360,10 @@ $fcLocale = strtolower(Lang::locale()) === 'pt-br' ? 'pt-br' : 'en';
                                 data-modal-title="<?= e($row['title']) ?>">
                             <?= icon_label('edit', __('ui.action.edit')) ?>
                         </button>
+                        <button type="button" class="btn small" data-content-copy="<?= (int) $row['id'] ?>"
+                                data-modal-title="<?= e(__('ui.action.duplicate_content')) ?>">
+                            <?= icon_label('copy', __('ui.action.duplicate')) ?>
+                        </button>
                     </td>
                     <td data-col="scheduled" data-sort="<?= e(sort_key($row['scheduled_start'])) ?>" data-label="<?= e(__('ui.field.scheduled')) ?>">
                         <?php if ($row['scheduled_start']): ?>

@@ -126,6 +126,8 @@ let chatTimer = null;
 let speed = 1;
 let chatOpen = false;
 let connectedChannel = null;
+/** The seed field was typed in since the last draw: the next start replays that seed. */
+let seedTyped = false;
 let phase = null;
 /** Players' profiles from StreamOrg (looks only): login → {melee, ranged, effect, finale}, or null for none. */
 const profiles = new Map();
@@ -1199,9 +1201,11 @@ function startDraw(newSeed, replacement = false) {
         lobby.destroy();
         lobby = null;
     }
-    if (newSeed) {
+    // a seed typed in the field replays that draw (once); otherwise a fresh one
+    if (newSeed && !seedTyped) {
         $('seed').value = '';
     }
+    seedTyped = false;
     if (playback) {
         playback.destroy();
     }
@@ -2364,6 +2368,9 @@ $('back').addEventListener('click', () => {
     openLobby(lockedEntrants);
     chatOpen = false;
     refreshHint();
+});
+$('seed').addEventListener('input', () => {
+    seedTyped = $('seed').value.trim() !== '';
 });
 $('rerun').addEventListener('click', () => startDraw(true));
 $('redraw').addEventListener('click', () => startDraw(true, true));

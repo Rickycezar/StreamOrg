@@ -366,6 +366,29 @@ final class Overlays
      * @param list<string> $ids
      * @return ?array<string, string> id => picture address (ids with no picture left out)
      */
+    /**
+     * The overlay a key opens, when it may read text aloud with
+     * StreamOrg's voice (an enabled overlay of a type that speaks), as
+     * its id; null otherwise.
+     */
+    public static function speaker(string $key): ?int
+    {
+        if ($key === '' || strlen($key) > 100) {
+            return null;
+        }
+
+        $stmt = Database::connection()->prepare('SELECT id, type, is_enabled FROM overlays WHERE key_hash = ?');
+        $stmt->execute([hash('sha256', $key)]);
+        $overlay = $stmt->fetch();
+
+        if ($overlay === false || !$overlay['is_enabled'] || !OverlayConfig::enabled() || !OverlayConfig::typeAllowed((string) $overlay['type'])
+            || empty(OverlayTypes::get((string) $overlay['type'])['speech'])) {
+            return null;
+        }
+
+        return (int) $overlay['id'];
+    }
+
     public static function avatars(string $key, array $ids): ?array
     {
         if ($key === '' || strlen($key) > 100) {

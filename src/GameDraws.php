@@ -104,13 +104,29 @@ final class GameDraws
         return array_column(self::freePrizes((int) $giveaway['id'], array_map('intval', explode(',', $ids))), 'id');
     }
 
-    /** @return list<string> the logins already winning this giveaway, who cannot enter again */
+    /**
+     * The logins already winning this giveaway, who cannot enter again:
+     * the one each won with and their current one (by Twitch id, from
+     * the viewers and chatters StreamOrg knows), so a renamed winner stays
+     * out too.
+     *
+     * @return list<string>
+     */
     public static function winnerLogins(int $giveawayId): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT DISTINCT lower(twitch_login) FROM giveaway_winners WHERE giveaway_id = ? AND cancelled_at IS NULL AND twitch_login IS NOT NULL ORDER BY 1'
+            'SELECT login FROM (
+                 SELECT lower(w.twitch_login) AS login FROM giveaway_winners w
+                  WHERE w.giveaway_id = ? AND w.cancelled_at IS NULL AND w.twitch_login IS NOT NULL
+                 UNION
+                 SELECT lower(v.twitch_login) FROM giveaway_winners w JOIN viewers v ON v.twitch_user_id = w.twitch_user_id
+                  WHERE w.giveaway_id = ? AND w.cancelled_at IS NULL
+                 UNION
+                 SELECT lower(c.login) FROM giveaway_winners w JOIN chat_viewers c ON c.twitch_user_id = w.twitch_user_id
+                  WHERE w.giveaway_id = ? AND w.cancelled_at IS NULL
+             ) l WHERE login IS NOT NULL ORDER BY 1'
         );
-        $stmt->execute([$giveawayId]);
+        $stmt->execute([$giveawayId, $giveawayId, $giveawayId]);
 
         return array_slice($stmt->fetchAll(PDO::FETCH_COLUMN), 0, 500);
     }
@@ -184,7 +200,9 @@ final class GameDraws
      * Records a game's result as the giveaway's winners, in its order (in
      * a giveaway with a prize set per winner, the first winner gets the
      * first prize, or with a round of chosen prizes the first of the
-     * round), all or none, and keeps the result. The options it was
+     * round), all or none, and keeps the result (with how many played,
+     * on each winner). The same result is never recorded twice (a second
+     * "confirm" while the first was still saving). The options it was
      * played with become the creator's next ones.
      *
      * Then the bot posts the winners' claim links in the chat, when the
@@ -228,16 +246,26 @@ final class GameDraws
             $accounts[] = $account;
         }
 
-        $again  = !Games::preferences($userId, $game)['exclude_winners'];
-        $tokens = Database::transaction(static function (PDO $pdo) use ($giveaway, $game, $result, $accounts, $again, $round): array {
+        $again    = !Games::preferences($userId, $game)['exclude_winners'];
+        $hash     = hash('sha256', (string) json_encode($result, JSON_UNESCAPED_UNICODE));
+        $entrants = is_int($result['entrants'] ?? null) ? max(0, $result['entrants']) : (is_array($result['players'] ?? null) ? count($result['players']) : null);
+        $tokens   = Database::transaction(static function (PDO $pdo) use ($giveaway, $game, $result, $accounts, $again, $round, $hash, $entrants): array {
+            $pdo->prepare('SELECT id FROM giveaways WHERE id = ? FOR UPDATE')->execute([$giveaway['id']]);
+            $seen = $pdo->prepare('SELECT 1 FROM giveaway_game_draws WHERE giveaway_id = ? AND result_hash = ?');
+            $seen->execute([$giveaway['id'], $hash]);
+
+            if ($seen->fetchColumn()) {
+                throw new UserError(__('ui.message.game_result_saved'));
+            }
+
             $tokens = [];
 
             foreach ($accounts as $i => $account) {
-                $tokens[] = Giveaways::addDrawnWinner($giveaway, $account, $again, $round[$i] ?? null);
+                $tokens[] = Giveaways::addDrawnWinner($giveaway, $account, $again, $round[$i] ?? null, $entrants);
             }
 
-            $pdo->prepare('INSERT INTO giveaway_game_draws (giveaway_id, game, version, winners, result) VALUES (?, ?, ?, ?, CAST(? AS jsonb))')
-                ->execute([$giveaway['id'], $game, mb_substr((string) $result['version'], 0, 20), count($accounts), json_encode($result, JSON_UNESCAPED_UNICODE)]);
+            $pdo->prepare('INSERT INTO giveaway_game_draws (giveaway_id, game, version, winners, result, result_hash) VALUES (?, ?, ?, ?, CAST(? AS jsonb), ?)')
+                ->execute([$giveaway['id'], $game, mb_substr((string) $result['version'], 0, 20), count($accounts), json_encode($result, JSON_UNESCAPED_UNICODE), $hash]);
             $pdo->prepare('UPDATE giveaways SET drawn_at = now() WHERE id = ?')->execute([$giveaway['id']]);
 
             return $tokens;

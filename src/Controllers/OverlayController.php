@@ -12,6 +12,7 @@ declare(strict_types=1);
  * POST /overlay/lookup   a channel's details for a shoutout, by key
  * POST /overlay/avatars  chatters' profile pictures (ids[]), by key
  * POST /overlay/viewers  the channel's live viewer count, by key
+ * POST /overlay/speech   a text read aloud with StreamOrg's voice (WAV), by key
  * GET  /overlay/special/<token>   a channel's special sound (OverlaySpecials)
  *
  * Pages run sandboxed (an origin of their own, no access to StreamOrg's
@@ -40,6 +41,9 @@ final class OverlayController
         }
         if ($path === '/overlay/viewers' && $method === 'POST') {
             self::viewers();
+        }
+        if ($path === '/overlay/speech' && $method === 'POST') {
+            self::speech();
         }
 
         if (preg_match('~^/overlay/special/([0-9a-f]{32})$~', $path, $m) && $method === 'GET') {
@@ -73,7 +77,7 @@ final class OverlayController
         header('Cache-Control: no-cache');
         header('Content-Security-Policy: sandbox allow-scripts; default-src \'none\'; script-src \'self\'; '
             . 'style-src \'self\' \'unsafe-inline\' https://fonts.googleapis.com; font-src \'self\' https://fonts.gstatic.com data:; '
-            . 'img-src \'self\' https: data:; media-src \'self\' https:; '
+            . 'img-src \'self\' https: data:; media-src \'self\' https: blob:; '
             . 'connect-src \'self\' wss://irc-ws.chat.twitch.tv https://api.betterttv.net https://7tv.io https://api.frankerfacez.com https://api.twitchinsights.net' . ($live !== '' ? ' ' . $live : '') . '; '
             . 'base-uri \'none\'; form-action \'none\'; frame-ancestors \'self\'');
 
@@ -126,6 +130,38 @@ final class OverlayController
         $avatars = Overlays::avatars(trim((string) ($_POST['k'] ?? '')), array_map('strval', (array) ($_POST['ids'] ?? [])));
 
         json_response(['ok' => $avatars !== null, 'avatars' => (object) ($avatars ?? [])], $avatars !== null ? 200 : 404);
+    }
+
+    /** A text read aloud (k, text, voice, lang, rate): the WAV, or 503 when StreamOrg's voice cannot read it now. */
+    private static function speech(): never
+    {
+        header('Access-Control-Allow-Origin: *');
+
+        $overlay = Overlays::speaker(trim((string) ($_POST['k'] ?? '')));
+
+        if ($overlay === null) {
+            http_response_code(404);
+            exit;
+        }
+
+        $file = Speech::audio('overlay:' . $overlay, (string) ($_POST['text'] ?? ''), (string) ($_POST['voice'] ?? ''), (string) ($_POST['lang'] ?? ''), (float) ($_POST['rate'] ?? 1));
+
+        self::sendAudio($file);
+    }
+
+    /** Sends a reading's WAV, or 503 without one. */
+    public static function sendAudio(?string $file): never
+    {
+        if ($file === null) {
+            http_response_code(503);
+            exit;
+        }
+
+        header('Content-Type: audio/wav');
+        header('Content-Length: ' . (string) filesize($file));
+        header('Cache-Control: private, max-age=3600');
+        readfile($file);
+        exit;
     }
 
     private static function viewers(): never

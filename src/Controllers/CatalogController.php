@@ -62,7 +62,7 @@ final class CatalogController
                       WHERE i.game_id = g.id AND i.kind IN ('header', 'capsule')
                    ORDER BY i.kind = 'header' DESC LIMIT 1
                  ) cover ON true
-                 WHERE 1 = 1";
+                 WHERE g.source_provider IS DISTINCT FROM 'streamorg'";
 
         $params = ['user' => Auth::id()];
 
@@ -82,7 +82,7 @@ final class CatalogController
         $games = $stmt->fetchAll();
 
         $needsDate = (int) $pdo->query(
-            "SELECT count(*) FROM games WHERE release_date IS NULL OR release_precision <> 'day'"
+            "SELECT count(*) FROM games WHERE (release_date IS NULL OR release_precision <> 'day') AND source_provider IS DISTINCT FROM 'streamorg'"
         )->fetchColumn();
 
         $provider = self::defaultProvider();

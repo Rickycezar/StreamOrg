@@ -338,6 +338,7 @@
     });
 
     overlay.on('chat', function (c) {
+        if (c.shared && s().shared_chat === false) return;
         const highlighted = c.flags && c.flags.highlighted;
         if (highlighted && s().show_highlights === false) return;
         add(highlighted ? 'highlight' : 'chat', Object.assign(details(c), {

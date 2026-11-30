@@ -227,7 +227,7 @@ final class AdminController
               LEFT JOIN publishers p ON p.id = g.publisher_id
               LEFT JOIN developers d ON d.id = g.developer_id
               ' . GameImages::artJoin('g.id')
-                . ($manualOnly ? ' WHERE g.source_provider IS NULL' : '') . '
+                . ($manualOnly ? ' WHERE g.source_provider IS NULL' : " WHERE g.source_provider IS DISTINCT FROM 'streamorg'") . '
                ORDER BY g.title'
             )->fetchAll(),
         ], __('ui.nav.games'));

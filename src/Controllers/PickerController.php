@@ -18,6 +18,9 @@ final class PickerController
     /**
      * GET /pickers/games?q=…  or  ?ids=1,2
      *
+     * A search leaves out the catalog entries StreamOrg keeps for game
+     * looks given as prizes; asked by id, they are still found.
+     *
      * Each item carries what the picker shows (cover, year, studios) and
      * what the content form's title helper needs (developer, publisher).
      */
@@ -35,6 +38,10 @@ final class PickerController
              LEFT JOIN game_images t ON t.game_id = g.id AND t.kind = 'thumb'";
 
         [$where, $params, $order] = self::filter('g.title', 'g.id');
+
+        if (trim((string) ($_GET['ids'] ?? '')) === '') {
+            $where = ($where === '' ? 'WHERE ' : $where . ' AND ') . "g.source_provider IS DISTINCT FROM 'streamorg'";
+        }
 
         $stmt = Database::connection()->prepare("{$sql} {$where} {$order} LIMIT " . self::LIMIT);
         $stmt->execute($params);

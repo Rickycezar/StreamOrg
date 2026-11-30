@@ -123,6 +123,7 @@ final class Config
         return [
             'db'       => $db,
             'security' => ['app_key' => (string) $env('APP_KEY', '')],
+            'tts'      => ['url' => $env('TTS_URL', ''), 'token' => $env('TTS_TOKEN', '')],
             'app'      => [
                 'name'            => 'StreamOrg',
                 'env'             => $env('APP_ENV', 'production'),

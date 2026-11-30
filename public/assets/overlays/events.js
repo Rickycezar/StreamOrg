@@ -284,17 +284,32 @@
         return clean;
     }
 
+    /**
+     * Reads an event's message aloud, when it is set to: the message alone,
+     * after the name, or in the announcement's sentence ("… cheered 500
+     * bits and said: …"). Resolves when it has been read (at once when
+     * nothing is read).
+     */
     function speakFor(item) {
         const settings = s();
-        if (!item.message) return;
-        if (item.kind === 'cheer' && (!settings.tts_cheers || item.amount < (settings.tts_min_bits || 1))) return;
-        if (item.kind === 'sub' && !settings.tts_subs) return;
+        if (!item.message) return Promise.resolve();
+        if (item.kind === 'cheer' && (!settings.tts_cheers || item.amount < (settings.tts_min_bits || 1))) return Promise.resolve();
+        if (item.kind === 'sub' && !settings.tts_subs) return Promise.resolve();
 
         const text = speakable(item.message, item.emotes);
-        if (!text) return;
+        if (!text) return Promise.resolve();
 
-        overlay.speak((settings.tts_read_name ? item.user + ': ' : '') + text, {
-            provider: settings.tts_provider || 'browser',
+        const name = String(item.user).replace(/_+/g, ' ');
+        const months = item.data && item.data.months;
+        const sentence = settings[item.kind === 'cheer' ? 'tts_text_cheer' : (months ? 'tts_text_resub' : 'tts_text_sub')] || '';
+        const values = { user: name, bits: item.amount || '', months: months || '', message: text };
+        const said = settings.tts_announce && sentence.indexOf('{message}') !== -1
+            ? sentence.replace(/\{(user|bits|months|message)\}/g, function (all, key) { return String(values[key]); })
+            : (settings.tts_read_name ? name + ': ' : '') + text;
+
+        return overlay.speak(said, {
+            provider: settings.tts_provider || 'streamorg',
+            voice: settings.tts_voice || '',
             lang: settings.tts_lang && settings.tts_lang !== 'auto' ? settings.tts_lang : '',
             volume: (settings.tts_volume ?? 80) / 100,
             rate: settings.tts_rate || 1
@@ -365,10 +380,12 @@
         if (built.num) countUp(built.num, item.amount, mine);
 
         const sound = settings['sound_' + item.kind];
-        if (sound) overlay.playSound(sound);
-        speakFor(item);
+        const played = sound ? overlay.playSound(sound) : null;
+        const wait = function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); };
+        const soundDone = played && played.done ? Promise.race([played.done, wait(15000)]) : Promise.resolve();
+        const spoken = soundDone.then(function () { return mine === run ? speakFor(item) : null; });
 
-        setTimeout(function () {
+        Promise.all([wait(Math.max(2, settings.show_seconds || 6) * 1000), spoken]).then(function () {
             if (mine !== run) return;
             scene.classList.add('out');
             overlay.sound.stop(0.6);
@@ -378,7 +395,7 @@
                 busy = false;
                 setTimeout(next, Math.max(0, settings.queue_gap ?? 1) * 1000);
             }, 650);
-        }, Math.max(2, settings.show_seconds || 6) * 1000);
+        });
     }
 
     function next() {

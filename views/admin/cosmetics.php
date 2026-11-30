@@ -10,19 +10,21 @@
  *
  * @var list<string> $games @var string $game @var string $tab
  * @var array<string, array<string, array>> $looks kind => id => item @var array<string, array<string, true>> $free
+ * @var array<string, string> $tied heroes that bring a finale of their own => that finale (never given on its own)
  * @var array<string, array> $settings @var array<string, string> $texts @var string $login
  * @var list<array> $codes @var ?list<string> $created @var ?array{login: string, links: list<array{item: string, link: string}>} $links
  */
 $kinds   = ['hero' => __('ui.cosmetics.kind_hero'), 'effect' => __('ui.cosmetics.kind_effect'), 'finale' => __('ui.cosmetics.kind_finale'), 'scene' => __('ui.cosmetics.kind_scene')];
 $nameOf  = static fn (string $kind, string $id): string => isset($looks[$kind][$id]) ? ($texts[$looks[$kind][$id]['name']] ?? $id) : $id;
 $preview = static fn (array $item): ?string => $item['preview'] !== null ? url('/games/' . $game . '/' . $item['preview']) : null;
-$itemPicker = static function (string $name) use ($looks, $kinds, $nameOf, $preview, $free): string {
+$skip = static fn (string $kind, string $id): bool => isset($free[$kind][$id]) || ($kind === 'finale' && in_array($id, $tied, true));
+$itemPicker = static function (string $name) use ($looks, $kinds, $nameOf, $preview, $skip): string {
     ob_start(); ?>
     <div class="cos-pick">
-        <?php foreach ($looks as $kind => $items): if (array_diff_key($items, $free[$kind] ?? []) === []) { continue; } ?>
+        <?php foreach ($looks as $kind => $items): if (array_filter(array_keys($items), static fn ($id): bool => !$skip($kind, (string) $id)) === []) { continue; } ?>
             <fieldset>
                 <legend><?= e($kinds[$kind]) ?></legend>
-                <?php foreach ($items as $id => $item): if (isset($free[$kind][$id])) { continue; } ?>
+                <?php foreach ($items as $id => $item): if ($skip($kind, (string) $id)) { continue; } ?>
                     <label class="cos-chip">
                         <input type="checkbox" name="<?= e($name) ?>[]" value="<?= e($kind . ':' . $id) ?>">
                         <?php if ($preview($item) !== null): ?><img src="<?= e($preview($item)) ?>" alt=""><?php endif; ?>
@@ -88,6 +90,8 @@ $itemPicker = static function (string $name) use ($looks, $kinds, $nameOf, $prev
                             </div>
                             <?php if ($item['default']): ?>
                                 <span class="badge"><?= e(__('ui.cosmetics.default_free')) ?></span>
+                            <?php elseif ($kind === 'finale' && in_array($id, $tied, true)): ?>
+                                <span class="badge"><?= e(sprintf(__('ui.cosmetics.comes_with'), implode(', ', array_map(static fn ($h): string => $nameOf('hero', (string) $h), array_keys($tied, $id, true))))) ?></span>
                             <?php else: ?>
                                 <label class="cos-free"><input type="checkbox" name="free" value="1"<?= ($set['free'] ?? $item['free']) ? ' checked' : '' ?>> <?= e(__('ui.cosmetics.free')) ?></label>
                             <?php endif; ?>

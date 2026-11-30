@@ -47,6 +47,7 @@
     const inPreview = window.parent !== window;
     const thirdParty = {};
     const lookups = {};
+    const speakers = {};
     const avatarCache = {};
     const CHAT_EVENTS = ['command', 'chat', 'reward', 'sub', 'resub', 'cheer', 'raw', 'delete', 'subgift', 'mysterygift', 'raid'];
     const speech = { queue: Promise.resolve(), current: null };
@@ -221,13 +222,49 @@
         }
     };
 
+    /** Plays a reading's audio at the options' volume; resolves when it ends (or cannot play). */
+    function playSpeech(blob, options) {
+        return new Promise(function (resolve) {
+            const src = URL.createObjectURL(blob);
+            const audio = new Audio(src);
+            const done = function () { if (speech.current === audio) speech.current = null; URL.revokeObjectURL(src); resolve(); };
+            audio.volume = Math.max(0, Math.min(1, options.volume ?? 1));
+            audio.onended = audio.onerror = done;
+            speech.current = audio;
+            audio.play().catch(done);
+            setTimeout(function () { if (speech.current === audio) { audio.pause(); done(); } }, 60000);
+        });
+    }
+
     /**
      * Voices that read text aloud, by name; each takes the text and the
-     * options and resolves when it is done (or could not speak). "browser"
-     * is the browser's own speech (in OBS it depends on the voices the
+     * options and resolves when it is done (or could not speak).
+     * "streamorg" is StreamOrg's voice, read on the server (in the preview,
+     * the settings page plays it); without it, the browser's. "browser" is
+     * the browser's own speech (in OBS it depends on the voices the
      * computer has).
      */
     const SPEECH = {
+        streamorg: function (text, options) {
+            const lang = options.lang || document.documentElement.lang || '';
+            const ask = { text: text, voice: options.voice || '', lang: lang, rate: String(options.rate ?? 1) };
+
+            if (inPreview) {
+                return new Promise(function (resolve) {
+                    const id = ++lookupSeq;
+                    speakers[id] = resolve;
+                    window.parent.postMessage(Object.assign({ type: 'streamorg-preview-speech', id: id, volume: options.volume ?? 1 }, ask), '*');
+                    setTimeout(function () { if (speakers[id]) { delete speakers[id]; resolve(true); } }, 60000);
+                }).then(function (spoken) { return spoken ? null : SPEECH.browser(text, options); });
+            }
+            if (!key || !body.dataset.speechUrl) return SPEECH.browser(text, options);
+
+            return fetch(body.dataset.speechUrl, { method: 'POST', body: new URLSearchParams(Object.assign({ k: key }, ask)), cache: 'no-store' })
+                .then(function (r) { return r.ok ? r.blob() : null; })
+                .catch(function () { return null; })
+                .then(function (blob) { return blob && blob.size ? playSpeech(blob, options) : SPEECH.browser(text, options); });
+        },
+
         browser: function (text, options) {
             return new Promise(function (resolve) {
                 const synth = window.speechSynthesis;
@@ -274,7 +311,10 @@
     function stopAll() {
         sound.stop();
         if (window.speechSynthesis) window.speechSynthesis.cancel();
+        if (speech.current && typeof speech.current.pause === 'function') speech.current.pause();
+        speech.current = null;
         speech.queue = Promise.resolve();
+        if (inPreview) window.parent.postMessage({ type: 'streamorg-preview-speech-stop' }, '*');
         overlay.emit('stop');
     }
 
@@ -410,24 +450,35 @@
         };
     }
 
+    /**
+     * Whether a chat event came from another channel of a shared chat
+     * session (Twitch's "Shared Chat"): its source room is not this one.
+     */
+    function fromSharedChat(extra) {
+        const tags = (extra && extra.userState) || {};
+        const source = tags['source-room-id'];
+        return Boolean(source) && String(source) !== String(tags['room-id'] || (extra && extra.roomId) || '');
+    }
+
     function startChat() {
         if (chatStarted || !overlay.channel || !window.ComfyJS || inPreview) return;
         chatStarted = true;
 
         const C = window.ComfyJS;
-        C.onCommand = function (user, command, message, flags, extra) { overlay.emit('command', { user: user, command: command, message: message, flags: flags, extra: extra }); };
-        C.onChat = function (user, message, flags, self, extra) { overlay.emit('chat', { user: user, message: message, flags: flags, extra: extra }); };
-        C.onReward = function (user, reward, cost, message, extra) { overlay.emit('reward', { user: user, reward: reward, cost: cost, message: message, extra: extra }); };
-        C.onSub = function (user, message, subTierInfo, extra) { overlay.emit('sub', { user: user, message: message, tier: subTierInfo, extra: extra }); };
+        const own = function (extra, fn) { if (!fromSharedChat(extra)) fn(); };
+        C.onCommand = function (user, command, message, flags, extra) { own(extra, function () { overlay.emit('command', { user: user, command: command, message: message, flags: flags, extra: extra }); }); };
+        C.onChat = function (user, message, flags, self, extra) { overlay.emit('chat', { user: user, message: message, flags: flags, extra: extra, shared: fromSharedChat(extra) }); };
+        C.onReward = function (user, reward, cost, message, extra) { own(extra, function () { overlay.emit('reward', { user: user, reward: reward, cost: cost, message: message, extra: extra }); }); };
+        C.onSub = function (user, message, subTierInfo, extra) { own(extra, function () { overlay.emit('sub', { user: user, message: message, tier: subTierInfo, extra: extra }); }); };
         C.onResub = function (user, message, streakMonths, cumulativeMonths, subTierInfo, extra) {
-            overlay.emit('resub', { user: user, message: message, streak: streakMonths, months: cumulativeMonths, tier: subTierInfo, extra: extra });
+            own(extra, function () { overlay.emit('resub', { user: user, message: message, streak: streakMonths, months: cumulativeMonths, tier: subTierInfo, extra: extra }); });
         };
-        C.onCheer = function (user, message, bits, flags, extra) { overlay.emit('cheer', { user: user, message: message, bits: bits, flags: flags, extra: extra }); };
+        C.onCheer = function (user, message, bits, flags, extra) { own(extra, function () { overlay.emit('cheer', { user: user, message: message, bits: bits, flags: flags, extra: extra }); }); };
         C.onSubGift = function (user, streak, recipient, senderCount, tier, extra) {
-            overlay.emit('subgift', { user: user, recipient: recipient, total: senderCount, tier: tier, extra: extra, community: !!(extra && extra.userState && extra.userState['msg-param-community-gift-id']) });
+            own(extra, function () { overlay.emit('subgift', { user: user, recipient: recipient, total: senderCount, tier: tier, extra: extra, community: !!(extra && extra.userState && extra.userState['msg-param-community-gift-id']) }); });
         };
-        C.onSubMysteryGift = function (user, count, senderCount, tier, extra) { overlay.emit('mysterygift', { user: user, count: count, total: senderCount, tier: tier, extra: extra }); };
-        C.onRaid = function (user, viewers, extra) { overlay.emit('raid', { user: user, viewers: viewers, extra: extra }); };
+        C.onSubMysteryGift = function (user, count, senderCount, tier, extra) { own(extra, function () { overlay.emit('mysterygift', { user: user, count: count, total: senderCount, tier: tier, extra: extra }); }); };
+        C.onRaid = function (user, viewers, extra) { own(extra, function () { overlay.emit('raid', { user: user, viewers: viewers, extra: extra }); }); };
         C.onMessageDeleted = function (id) { overlay.emit('delete', { id: String(id || '') }); };
         C.onBan = function (user) { overlay.emit('delete', { user: String(user || '').toLowerCase() }); };
         C.onTimeout = function (user) { overlay.emit('delete', { user: String(user || '').toLowerCase() }); };
@@ -530,6 +581,10 @@
         if (data.type === 'streamorg-preview-badges-result' && badgeWaiter) {
             badgeWaiter(data.badges && typeof data.badges === 'object' ? data.badges : {});
             badgeWaiter = null;
+        }
+        if (data.type === 'streamorg-preview-speech-done' && speakers[data.id]) {
+            speakers[data.id](data.spoken !== false);
+            delete speakers[data.id];
         }
         if (data.type === 'streamorg-preview-lookup-result' && lookups[data.id]) {
             lookups[data.id](data.channel || null);

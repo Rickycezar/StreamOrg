@@ -5,6 +5,53 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.15.1 — 2026-11-30
+
+This release has database migrations (075: fairer draws; 076: the events
+overlays use StreamOrg's voice) and a new app to deploy, the voice service
+(see the server setup).
+
+### Added
+- Content list: "Duplicate" opens a new content form filled with that
+  content's title, platform, game, category, key, embargo, length and
+  notes; its start, deadline and status start fresh.
+- StreamOrg's voice: the events overlay reads bits and subs aloud with a
+  natural voice made on StreamOrg's server (Piper, the new `tts/` app),
+  which OBS always captures; the computer's voice remains as a choice and
+  as the fallback. Voices: Faber, Cadu and Jeff (Portuguese), Linda and
+  John (English), Dave and Ald (Spanish). Saved events overlays switch to
+  it (migration 076).
+- Events overlay: reading aloud can announce what happened first ("… cheered
+  500 bits and said: …", "… has been subscribed for 12 months and said:
+  …"), with sentences the creator can change.
+- Each drawn winner keeps how many people were in that draw, so draws can
+  be checked for fairness later.
+
+### Changed
+- The game catalog (and Administration's games) no longer lists the entries
+  StreamOrg keeps for game looks given as prizes, nor offers them when
+  searching for a game.
+- Events overlay: a message is read aloud after the alert's sound ends, and
+  the alert stays on screen until it has been read.
+- Shared chat (Twitch's "Shared Chat"): the overlays no longer react to
+  subs, gifts, bits, raids or commands from the other channels. The chat
+  overlay still shows their messages, unless "Show messages from other
+  channels in a shared chat" is turned off. Giveaways and the battle draw
+  still take their viewers.
+- Draws: who already won a giveaway is left out of its later draws by
+  default, for every creator ("Leave out who already won" can still be
+  turned off), and a winner who renamed on Twitch stays out too.
+- Game looks administration: a finale that comes with a hero (the
+  Priestess's Angel Choir) is no longer offered to give, put in codes or
+  give to everybody; the looks list says which hero it comes with.
+- Battle draw 1.6.1 rebuilt: the Healer is now the Priestess; which winner
+  gets which prize is drawn at random (no longer by who joined first), and a
+  seed typed under Advanced replays that draw.
+
+### Fixed
+- A battle draw's result can no longer be recorded twice (a second
+  "confirm" while the first was still saving).
+
 ## 0.15.0 — 2026-11-30
 
 ### Added

@@ -707,6 +707,77 @@
         if (select) contentGameChanged(select, false);
     });
 
+    /** Picks a value in a select (a picker or a plain one), adding it as a choice with its text when missing. */
+    function pickValue(select, value, text) {
+        if (!select) return;
+        value = String(value || '');
+        if (select.tomselect) {
+            const ts = select.tomselect;
+            if (value === '') { ts.clear(true); return; }
+            if (!ts.options[value]) ts.addOption({ [ts.settings.valueField]: value, [ts.settings.labelField]: text });
+            ts.setValue(value, true);
+            return;
+        }
+        if (value !== '' && !Array.from(select.options).some(function (o) { return o.value === value; })) select.append(new Option(text, value));
+        select.value = value;
+    }
+
+    /**
+     * "Duplicate": opens the new content form filled with a content's
+     * details (title, platform, game, category, key, embargo, length and
+     * notes), but not its start, deadline or status: those start fresh.
+     */
+    document.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-content-copy]');
+        if (!button) return;
+
+        const from = document.querySelector('#edit-content-' + button.dataset.contentCopy + ' form');
+        const to = document.getElementById('add-content');
+        const opener = document.querySelector('[data-modal-form="#add-content"]');
+        if (!from || !to || !opener) return;
+
+        const field = function (form, name) { return form.querySelector('[name="' + name + '"]'); };
+        const chosen = function (name) {
+            const select = field(from, name);
+            const option = select && select.selectedOptions[0];
+            return option ? { value: option.value, text: option.textContent.trim() } : { value: '', text: '' };
+        };
+
+        to.reset();
+        to.querySelectorAll('select[data-picker]').forEach(function (s) { if (s.tomselect) s.tomselect.clear(true); });
+
+        pickValue(field(to, 'platform'), chosen('platform').value, chosen('platform').text);
+
+        const game = chosen('game_id');
+        const gameSelect = field(to, 'game_id');
+        pickValue(gameSelect, game.value, game.text);
+        if (gameSelect) contentGameChanged(gameSelect, false);
+
+        const category = chosen('category_id');
+        pickValue(field(to, 'category_id'), category.value, category.text);
+
+        const key = chosen('game_key_id');
+        pickValue(field(to, 'game_key_id'), key.value, key.text);
+
+        ['embargo_until', 'planned_minutes', 'notes'].forEach(function (name) {
+            const source = field(from, name);
+            const target = field(to, name);
+            if (source && target && !target.disabled) target.value = source.value;
+        });
+
+        const title = field(to, 'title');
+        if (title && field(from, 'title')) {
+            title.value = field(from, 'title').value;
+            title.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        const minutes = field(to, 'planned_minutes');
+        if (minutes) minutes.dispatchEvent(new Event('input', { bubbles: true }));
+
+        opener.dataset.modalTitle = button.dataset.modalTitle || opener.dataset.modalTitle;
+        opener.click();
+        opener.dataset.modalTitle = opener.textContent.trim();
+    });
+
     onPage(function () {
         const contentGame = document.getElementById('content-game');
 
@@ -7274,6 +7345,7 @@
         scale();
         if (window.ResizeObserver) new ResizeObserver(scale).observe(box);
 
+        let previewVoice = null;
         window.addEventListener('message', async function (event) {
             if (event.source !== frame.contentWindow || !event.data) return;
             if (event.data.type === 'streamorg-preview-badges') {
@@ -7282,6 +7354,30 @@
                     badges = (await (await fetch(url('/overlays/badges?id=' + encodeURIComponent(editor.dataset.id)), { headers: { 'Accept': 'application/json' } })).json()).badges || {};
                 } catch (e) { }
                 send({ type: 'streamorg-preview-badges-result', badges: badges });
+                return;
+            }
+            if (event.data.type === 'streamorg-preview-speech-stop') {
+                if (previewVoice) previewVoice.pause();
+                previewVoice = null;
+                return;
+            }
+            if (event.data.type === 'streamorg-preview-speech') {
+                const d = event.data;
+                const query = new URLSearchParams({ id: editor.dataset.id, text: String(d.text || ''), voice: String(d.voice || ''), lang: String(d.lang || ''), rate: String(d.rate || 1) });
+                const audio = new Audio(url('/overlays/speech?' + query.toString()));
+                audio.volume = Math.max(0, Math.min(1, Number(d.volume ?? 1)));
+                previewVoice = audio;
+                let answered = false;
+                const done = function (spoken) {
+                    if (answered) return;
+                    answered = true;
+                    if (previewVoice === audio) previewVoice = null;
+                    send({ type: 'streamorg-preview-speech-done', id: d.id, spoken: spoken });
+                };
+                audio.onended = function () { done(true); };
+                audio.onpause = function () { done(true); };
+                audio.onerror = function () { done(false); };
+                audio.play().catch(function () { done(false); });
                 return;
             }
             if (event.data.type !== 'streamorg-preview-lookup') return;

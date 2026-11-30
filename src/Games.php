@@ -322,7 +322,7 @@ final class Games
             'options'  => self::cleanOptions($game, $row ? (array) json_decode((string) $row['options'], true) : []),
             'settings' => $row && $row['settings'] !== null ? (json_decode((string) $row['settings'], true) ?: null) : null,
             'sync_winners'    => $row !== false && (bool) $row['sync_winners'],
-            'exclude_winners' => $row !== false && (bool) $row['exclude_winners'],
+            'exclude_winners' => $row === false || (bool) $row['exclude_winners'],
         ];
     }
 

@@ -1,0 +1,7 @@
+pt_BR-faber-medium
+pt_BR-cadu-medium
+pt_BR-jeff-medium
+en_US-ljspeech-medium
+en_US-john-medium
+es_ES-davefx-medium
+es_MX-ald-medium

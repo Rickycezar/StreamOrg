@@ -206,20 +206,50 @@ final class GameDrawsTest extends DatabaseTestCase
         self::assertSame(1, (int) $this->pdo->query("SELECT count(*) FROM giveaway_game_draws WHERE giveaway_id = {$g}")->fetchColumn());
     }
 
-    public function testPastWinnersMayWinAgainUnlessLeftOut(): void
+    public function testPastWinnersAreLeftOutUnlessTheCreatorLetsThemIn(): void
     {
         $g = $this->giveaway('pick', 3);
-        GameDraws::record($this->user, $g, self::GAME, $this->gameResult(['lucky_one']));
+        GameDraws::record($this->user, $g, self::GAME, $this->gameResult(['lucky_one'], ['seed' => 's1']));
 
-        self::assertSame([], GameDraws::config($this->user, Giveaways::find($this->user, $g), self::GAME)['exclude'], 'Off by default: past winners may enter.');
-        self::assertSame(1, GameDraws::record($this->user, $g, self::GAME, $this->gameResult(['lucky_one']))['count']);
-        self::assertSame(2, (int) $this->pdo->query("SELECT count(*) FROM giveaway_winners WHERE giveaway_id = {$g} AND twitch_login = 'lucky_one'")->fetchColumn(), 'A second prize for the same viewer.');
+        self::assertSame(['lucky_one'], GameDraws::config($this->user, Giveaways::find($this->user, $g), self::GAME)['exclude'], 'On by default: past winners stay out.');
+        self::assertSame(12, (int) $this->pdo->query("SELECT entrants FROM giveaway_winners WHERE giveaway_id = {$g} AND twitch_login = 'lucky_one'")->fetchColumn(), 'How many played is kept.');
 
-        GameDraws::saveRules($this->user, self::GAME, false, true);
-        self::assertSame(['lucky_one'], GameDraws::config($this->user, Giveaways::find($this->user, $g), self::GAME)['exclude']);
+        try {
+            GameDraws::record($this->user, $g, self::GAME, $this->gameResult(['lucky_one'], ['seed' => 's2']));
+            self::fail('A past winner cannot win again while they are left out.');
+        } catch (UserError) {
+        }
 
-        $this->expectException(UserError::class);
-        GameDraws::record($this->user, $g, self::GAME, $this->gameResult(['lucky_one']));
+        GameDraws::saveRules($this->user, self::GAME, false, false);
+        self::assertSame([], GameDraws::config($this->user, Giveaways::find($this->user, $g), self::GAME)['exclude']);
+        self::assertSame(1, GameDraws::record($this->user, $g, self::GAME, $this->gameResult(['lucky_one'], ['seed' => 's3']))['count']);
+        self::assertSame(2, (int) $this->pdo->query("SELECT count(*) FROM giveaway_winners WHERE giveaway_id = {$g} AND twitch_login = 'lucky_one'")->fetchColumn(), 'Let in, a second prize for the same viewer.');
+    }
+
+    public function testTheSameResultIsNeverRecordedTwice(): void
+    {
+        $g = $this->giveaway('pick', 3);
+        GameDraws::saveRules($this->user, self::GAME, false, false);
+        $result = $this->gameResult(['twice_clicked'], ['seed' => 'same']);
+        GameDraws::record($this->user, $g, self::GAME, $result);
+
+        try {
+            GameDraws::record($this->user, $g, self::GAME, $result);
+            self::fail('A second confirm of the same result is refused.');
+        } catch (UserError) {
+        }
+
+        self::assertSame(1, (int) $this->pdo->query("SELECT count(*) FROM giveaway_winners WHERE giveaway_id = {$g}")->fetchColumn());
+    }
+
+    public function testARenamedWinnerStaysOut(): void
+    {
+        $g = $this->giveaway('pick', 3);
+        GameDraws::record($this->user, $g, self::GAME, $this->gameResult(['old_name'], ['seed' => 'r1']));
+        $id = (string) $this->pdo->query("SELECT twitch_user_id FROM giveaway_winners WHERE giveaway_id = {$g}")->fetchColumn();
+        $this->pdo->prepare("INSERT INTO viewers (twitch_user_id, twitch_login) VALUES (?, 'new_name') ON CONFLICT (twitch_user_id) DO UPDATE SET twitch_login = 'new_name'")->execute([$id]);
+
+        self::assertSame(['new_name', 'old_name'], GameDraws::config($this->user, Giveaways::find($this->user, $g), self::GAME)['exclude']);
     }
 
     public function testMoreWinnersThanPrizesLeftIsRefused(): void

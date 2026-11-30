@@ -27,6 +27,11 @@ return [
         'maintenance_db' => 'postgres',
     ],
 
+    'tts' => [
+        'url'   => '',
+        'token' => '',
+    ],
+
     'security' => [
         'app_key' => 'CHANGE_ME_generate_with_base64_of_32_random_bytes',
     ],

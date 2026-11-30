@@ -8,19 +8,37 @@
  *
  * Rules: every player has a few hits of life and is either melee or ranged.
  * Every tick each living player chips the boss's HP. Every few seconds the
- * boss attacks one side (melee or ranged, preferring the bigger one), hitting part of its living players
+ * boss attacks one side (melee or ranged), hitting part of its living players
  * for one hit each. An attack never leaves fewer than `winners` players
  * untouched. With minWipesSide 'no', the minimum number of targets never hits
  * every member of a side while the other side still has players (the ratio
  * alone still can). When the boss dies the survivors heal to full and a
  * stronger boss spawns (extra hearts from the rules come back only with
- * extraRegen; otherwise survivors heal up to the normal hearts). The last `winners` players standing win, in the
- * order they joined (`joined`, else their place in the list): the first
- * gets the first prize.
+ * extraRegen; otherwise survivors heal up to the normal hearts). The last
+ * `winners` players standing win, in a random order drawn from the seed
+ * (the first gets the first prize).
+ *
+ * Side targeting (targeting 'weighted', the default): each attack picks one
+ * side (by its living count to the power of bossFocus) and hits part of it
+ * (targetRatio, at least minTargets), so the side a player is on matters.
+ * Fair targeting (targeting 'fair', an option): whatever the sizes of the
+ * sides, every living player stands exactly like every other.
+ * An attack draws its targets among all living players alike (targetRatio
+ * of half the living, or of the living / the entrants with targetBase
+ * 'alive' / 'entrants', at least minTargets); when they are on both sides
+ * the boss strikes one side and, FAIR_SECOND_STRIKE_MS later, the other
+ * (one event each). Hitting a share of one chosen side instead would not be
+ * fair: players of a side would fall together, and a small side's players
+ * would outlast the rest more often. bossFocus has no effect then. The
+ * prize order is drawn from the seed (prizeOrder 'drawn'); results of 1.6.0
+ * and before replay with prizeOrder 'joined' (the order they joined).
  *
  * @author Henrique Cezar
  * @license MIT
  */
+
+/** With fair targeting, the time between the boss's strikes on the two sides in one attack. */
+const FAIR_SECOND_STRIKE_MS = 900;
 
 /** Default parameters; every one of them can be overridden per draw. */
 const DRAW_DEFAULTS = {
@@ -42,6 +60,14 @@ const DRAW_DEFAULTS = {
     targetBase: 'side',
     minTargets: 3,
     minWipesSide: 'yes',
+    /**
+     * 'weighted' (default): the boss attacks one side at a time, so the side a
+     * player picks matters; 'fair': targets drawn among all living players
+     * alike, a player's chance not depending on their side (an option).
+     */
+    targeting: 'weighted',
+    /** The prize order among a battle's winners: 'drawn' from the seed, or 'joined' (the rule of 1.6.0 and before). */
+    prizeOrder: 'drawn',
     respawnMs: 3000,
     maxDurationMs: 900000,
     /** Whether extra hearts (bonus over hitsPerPlayer) come back when a boss falls. */
@@ -177,9 +203,8 @@ function simulateDraw(entrants, overrides = {}, seed) {
     events.push({ t, type: 'start', cycle, bossHp, bossMaxHp });
 
     const finish = (reason) => {
-        const winners = living()
-            .slice()
-            .sort((a, b) => a.joined - b.joined)
+        // the prize order: drawn from the seed (the old rule: the order they joined)
+        const winners = (params.prizeOrder === 'joined' ? living().slice().sort((a, b) => a.joined - b.joined) : drawPick(living(), living().length, rng))
             .map(p => p.id);
         events.push({ t, type: 'end', winners, reason });
         return {
@@ -237,10 +262,61 @@ function simulateDraw(entrants, overrides = {}, seed) {
         }
 
         nextAttack = t + between(params.attackMinMs, params.attackMaxMs);
-        const kind = drawPickSide(living(), params.bossFocus, rng);
-        const side = living().filter(p => p.kind === kind);
-
         const alive = living();
+        if (params.targeting !== 'weighted') {
+            // fair: the targets are drawn among every living player alike, whatever their side
+            const base = params.targetBase === 'alive' ? alive.length
+                : params.targetBase === 'entrants' ? players.length
+                : alive.length / 2;
+            let count = Math.min(alive.length, Math.max(params.minTargets, Math.floor(base * params.targetRatio)));
+            let targets = drawPick(alive, count, rng);
+            const kinds = [...new Set(alive.map(p => p.kind))];
+            if (params.minWipesSide === 'no' && kinds.length > 1 && count > Math.floor(base * params.targetRatio)) {
+                // the minimum (not the ratio) would take a whole side: one of them is left out
+                for (const k of kinds) {
+                    const sideAll = alive.filter(p => p.kind === k);
+                    if (sideAll.length > 1 && sideAll.every(p => targets.includes(p))) {
+                        const keep = drawPick(sideAll, 1, rng)[0];
+                        targets = targets.filter(p => p !== keep);
+                    }
+                }
+            }
+            const spared = [];
+            const untouched = alive.length - targets.length;
+            if (untouched < params.winners) {
+                for (const p of drawPick(targets, params.winners - untouched, rng)) {
+                    spared.push(p);
+                }
+                targets = targets.filter(p => !spared.includes(p));
+            }
+            // shown as the boss striking one side, then the other (in a random order) a moment later
+            const order = drawPick(kinds.filter(k => targets.some(p => p.kind === k) || spared.some(p => p.kind === k)), kinds.length, rng);
+            order.forEach((kind, n) => {
+                const at = t + n * FAIR_SECOND_STRIKE_MS;
+                const hits = [];
+                const deaths = [];
+                for (const p of targets.filter(p => p.kind === kind)) {
+                    p.hp--;
+                    hits.push({ id: p.id, hp: p.hp });
+                    if (p.hp === 0) {
+                        deaths.push(p.id);
+                        eliminated.push({ id: p.id, t: at, cycle });
+                    }
+                }
+                events.push({ t: at, type: 'attack', kind, hits, spared: spared.filter(p => p.kind === kind).map(p => p.id), deaths });
+            });
+            if (order.length > 1) {
+                t += (order.length - 1) * FAIR_SECOND_STRIKE_MS;
+                nextTick = Math.max(nextTick, t);
+                nextAttack = Math.max(nextAttack, t + params.attackMinMs);
+            }
+            if (living().length <= params.winners) {
+                return finish('last-standing');
+            }
+            continue;
+        }
+        const kind = drawPickSide(alive, params.bossFocus, rng);
+        const side = alive.filter(p => p.kind === kind);
         const base = params.targetBase === 'alive' ? alive.length
             : params.targetBase === 'entrants' ? players.length
             : side.length;

@@ -7,7 +7,7 @@
  * taken back, redeemed, given to many at once or sent as a prize link.
  *
  * @var array $viewer (with creator: the streamer's username, when it is one)
- * @var array<string, array{looks: array, free: array, owned: array, texts: array}> $games
+ * @var array<string, array{looks: array, free: array, owned: array, texts: array, tied: array<string, string>}> $games
  * @var list<array> $grants @var list<array> $history
  */
 $kinds   = ['hero' => __('ui.cosmetics.kind_hero'), 'effect' => __('ui.cosmetics.kind_effect'), 'finale' => __('ui.cosmetics.kind_finale'), 'scene' => __('ui.cosmetics.kind_scene')];
@@ -74,7 +74,7 @@ foreach ($grants as $g) {
             </div>
         <?php endif; ?>
 
-        <?php $left = []; foreach ($g['looks'] as $kind => $items) { foreach ($items as $id => $item) { if (!isset($g['free'][$kind][$id]) && !isset($g['owned'][$kind][$id])) { $left[$kind][$id] = $item; } } } ?>
+        <?php $left = []; foreach ($g['looks'] as $kind => $items) { foreach ($items as $id => $item) { if (!isset($g['free'][$kind][$id]) && !isset($g['owned'][$kind][$id]) && !($kind === 'finale' && in_array($id, $g['tied'], true))) { $left[$kind][$id] = $item; } } } ?>
         <h3><?= e(__('ui.cosmetics.give')) ?></h3>
         <?php if ($left === []): ?>
             <p class="empty"><?= e(__('ui.cosmetics.has_everything')) ?></p>

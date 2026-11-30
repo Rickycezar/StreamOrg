@@ -112,7 +112,8 @@ class SoundLib {
      * @param {string} nameOrFile - The cache alias, or the full filename (including extension) if not cached.
      * @param {Object} [playOptions={}] - Manual overrides for playback parameters.
      *                                    Object structure: { volume, start, duration, fadeIn, fadeOut }
-     * @returns {Object} An object containing a `stop` method to halt this specific playback instance.
+     * @returns {Object} An object containing a `stop` method to halt this specific playback instance,
+     *                   and `done`, a promise resolved when it ends, is stopped or cannot play.
      */
     play(nameOrFile, playOptions = {}) {
         let defaultOptions = { volume: 1, start: 0, duration: null, fadeIn: 0, fadeOut: 0 };
@@ -138,6 +139,8 @@ class SoundLib {
 
         let fadeOutTriggered = false;
         let fadeInterval = null;
+        let finish;
+        const done = new Promise((resolve) => { finish = resolve; });
 
         const performFade = (startVol, endVol, durationSec) => {
             if (fadeInterval) clearInterval(fadeInterval);
@@ -172,6 +175,7 @@ class SoundLib {
             audioInstance.removeEventListener('timeupdate', timeUpdateHandler);
             if (fadeInterval) clearInterval(fadeInterval);
             this.activePlaybacks.delete(stopPlayback);
+            finish();
         };
 
         stopPlayback.fadeOut = (durationSec) => {
@@ -203,13 +207,16 @@ class SoundLib {
         };
 
         audioInstance.addEventListener('timeupdate', timeUpdateHandler);
+        audioInstance.addEventListener('ended', stopPlayback);
+        audioInstance.addEventListener('error', stopPlayback);
 
         audioInstance.play().catch(err => {
             console.error("Playback failed:", err);
             this.activePlaybacks.delete(stopPlayback);
+            finish();
         });
 
-        return { stop: stopPlayback };
+        return { stop: stopPlayback, done };
     }
 
     /**

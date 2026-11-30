@@ -29,6 +29,7 @@ final class CosmeticsAdminController
             'tab'      => in_array($_GET['tab'] ?? '', ['items', 'grants', 'codes', 'everybody'], true) ? (string) $_GET['tab'] : ($login !== '' ? 'grants' : 'items'),
             'looks'    => $game === '' ? [] : Cosmetics::looks($game),
             'free'     => $game === '' ? [] : Cosmetics::owned(null, $game),
+            'tied'     => $game === '' ? [] : GameProfiles::heroFinales($game),
             'settings' => $game === '' ? [] : Cosmetics::settings($game),
             'texts'    => $game === '' ? [] : Games::texts($game, Lang::locale()),
             'login'    => $login,
@@ -57,6 +58,7 @@ final class CosmeticsAdminController
             $games[$game] = [
                 'looks' => Cosmetics::looks($game),
                 'free'  => Cosmetics::owned(null, $game),
+                'tied'  => GameProfiles::heroFinales($game),
                 'owned' => Cosmetics::owned((int) $viewer['id'], $game),
                 'texts' => Games::texts($game, Lang::locale()),
             ];

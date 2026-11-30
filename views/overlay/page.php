@@ -26,6 +26,7 @@ $asset = static fn (string $path): string => url($path) . '?v=' . (@filemtime(di
       data-badges-url="<?= e(url('/overlay/badges')) ?>"
       data-avatars-url="<?= e(url('/overlay/avatars')) ?>"
       data-viewers-url="<?= e(url('/overlay/viewers')) ?>"
+      data-speech-url="<?= e(url('/overlay/speech')) ?>"
       data-emotes="<?= !empty($definition['emotes']) ? '1' : '0' ?>"
       data-missing-key="<?= e(__('ui.overlay.missing_key')) ?>" data-unknown-key="<?= e(__('ui.overlay.unknown_key')) ?>">
     <div class="overlay-stage" id="overlay-stage"></div>

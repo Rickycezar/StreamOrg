@@ -488,7 +488,7 @@ final class Giveaways
         }
 
         $pick = $entries[random_int(0, count($entries) - 1)];
-        $token = self::recordWinner($giveaway, $pick['twitch_user_id'], $pick['twitch_login'], $pick['display_name'], 'draw', $prizeId);
+        $token = self::recordWinner($giveaway, $pick['twitch_user_id'], $pick['twitch_login'], $pick['display_name'], 'draw', $prizeId, false, count($entries));
 
         Database::connection()->prepare('UPDATE giveaways SET drawn_at = now() WHERE id = ?')->execute([$giveawayId]);
 
@@ -504,9 +504,9 @@ final class Giveaways
      *
      * @param array{ref:string, login:string, name:string} $account
      */
-    public static function addDrawnWinner(array $giveaway, array $account, bool $again = false, ?int $prizeId = null): string
+    public static function addDrawnWinner(array $giveaway, array $account, bool $again = false, ?int $prizeId = null, ?int $entrants = null): string
     {
-        return self::recordWinner($giveaway, $account['ref'], $account['login'], $account['name'], 'draw', $prizeId, $again);
+        return self::recordWinner($giveaway, $account['ref'], $account['login'], $account['name'], 'draw', $prizeId, $again, $entrants);
     }
 
     /**
@@ -1280,13 +1280,13 @@ final class Giveaways
         }
     }
 
-    private static function recordWinner(array $giveaway, ?string $twitchId, string $login, ?string $name, string $method, ?int $prizeId, bool $again = false): string
+    private static function recordWinner(array $giveaway, ?string $twitchId, string $login, ?string $name, string $method, ?int $prizeId, bool $again = false, ?int $entrants = null): string
     {
         if (!in_array($method, ['draw', 'external', 'manual'], true)) {
             $method = 'manual';
         }
 
-        return Database::transaction(static function (PDO $pdo) use ($giveaway, $twitchId, $login, $name, $method, $prizeId, $again): string {
+        return Database::transaction(static function (PDO $pdo) use ($giveaway, $twitchId, $login, $name, $method, $prizeId, $again, $entrants): string {
             $dupe = $pdo->prepare('SELECT 1 FROM giveaway_winners WHERE giveaway_id = ? AND twitch_user_id = ? AND cancelled_at IS NULL');
             $dupe->execute([$giveaway['id'], $twitchId]);
 
@@ -1298,10 +1298,10 @@ final class Giveaways
 
             $stmt = $pdo->prepare(
                 'INSERT INTO giveaway_winners (giveaway_id, twitch_user_id, twitch_login, display_name, method,
-                                               claim_token_hash, claim_token, expires_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, now() + make_interval(days => ?)) RETURNING id'
+                                               claim_token_hash, claim_token, expires_at, entrants)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, now() + make_interval(days => ?), ?) RETURNING id'
             );
-            $stmt->execute([$giveaway['id'], $twitchId, $login, $name, $method, hash('sha256', $token), Crypto::encrypt($token), (int) $giveaway['claim_days']]);
+            $stmt->execute([$giveaway['id'], $twitchId, $login, $name, $method, hash('sha256', $token), Crypto::encrypt($token), (int) $giveaway['claim_days'], $entrants]);
             $winnerId = (int) $stmt->fetchColumn();
 
             if ($giveaway['winner_mode'] === 'assigned') {

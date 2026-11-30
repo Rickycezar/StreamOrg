@@ -163,6 +163,24 @@ final class OverlayStudioController
         json_response(['ok' => $details !== null, 'channel' => $details], $details !== null ? 200 : 404);
     }
 
+    /**
+     * GET /overlays/speech?id=&text=&voice=&lang=&rate= — a text read
+     * aloud with StreamOrg's voice for the preview of an overlay that
+     * speaks (WAV; 503 when it cannot be read now).
+     */
+    public static function speech(): void
+    {
+        Auth::requireLogin();
+        $overlay = Overlays::find(filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?: 0, (int) Auth::id());
+
+        if ($overlay === null || empty(OverlayTypes::get((string) $overlay['type'])['speech'])) {
+            http_response_code(404);
+            exit;
+        }
+
+        OverlayController::sendAudio(Speech::audio('creator:' . Auth::id(), (string) ($_GET['text'] ?? ''), (string) ($_GET['voice'] ?? ''), (string) ($_GET['lang'] ?? ''), (float) ($_GET['rate'] ?? 1)));
+    }
+
     /** GET /overlays/badges?id= — the chat badge images for the preview of an overlay that shows them (JSON). */
     public static function badges(): void
     {
