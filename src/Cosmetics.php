@@ -90,7 +90,29 @@ final class Cosmetics
             }
         }
 
+        foreach ($out as $id => $owned) {
+            $out[$id] = self::withHeroFinales($game, $owned);
+        }
+
         return $out;
+    }
+
+    /**
+     * What is owned, with the finale each owned hero brings (see
+     * GameProfiles::heroFinale): it comes with the hero.
+     *
+     * @param array<string, array<string, true>> $owned
+     * @return array<string, array<string, true>>
+     */
+    private static function withHeroFinales(string $game, array $owned): array
+    {
+        foreach (GameProfiles::heroFinales($game) as $hero => $finale) {
+            if (isset($owned['hero'][$hero])) {
+                $owned['finale'][$finale] = true;
+            }
+        }
+
+        return $owned;
     }
 
     /** @return array<string, array<string, true>> the looks everybody owns: the defaults and the free ones */
@@ -113,7 +135,7 @@ final class Cosmetics
             }
         }
 
-        return self::$everybody[$game] = $owned;
+        return self::$everybody[$game] = self::withHeroFinales($game, $owned);
     }
 
     /** Forgets what is cached in this request (after settings change). */

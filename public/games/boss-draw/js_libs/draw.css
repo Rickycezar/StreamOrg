@@ -678,6 +678,35 @@
 /* a boss struck by a heavy blow: a pure white silhouette for the hit and its freeze */
 .draw-lane-white .draw-sprite { filter: brightness(0) invert(1) drop-shadow(0 0 6px #fff) !important; }
 .draw-impact { position: absolute; width: 0; height: 0; z-index: 5; pointer-events: none; }
+/* the holy finale: angel cats, their bolts and sparks, the power gathering into the healer, the boss lighting up, the explosion */
+.draw-angelcat, .draw-catshot, .draw-holyboom { position: absolute; width: 0; height: 0; pointer-events: none; }
+.draw-angelcat { z-index: 4; }
+/* the dark pact finale */
+.draw-ground-clip { position: absolute; top: 0; width: 0; height: 0; pointer-events: none; clip-path: inset(-3000px -3000px 0 -3000px); }
+.draw-pact-ghost { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.draw-pact-ghost .draw-sprite { opacity: .82; filter: drop-shadow(0 0 5px #c9b8ff) drop-shadow(0 0 14px rgba(120, 70, 255, .6)); }
+.draw-pact-fire { position: absolute; width: 0; height: 0; z-index: 4; pointer-events: none; transform-origin: 0 0; }
+.draw-pact-fire .draw-sprite { filter: drop-shadow(0 0 6px #ff7a1a) drop-shadow(0 0 16px rgba(255, 60, 0, .6)); }
+.draw-pact-dark { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 60%, rgba(20, 0, 30, .35), rgba(5, 0, 12, .7)); pointer-events: none; }
+.draw-pact-circle { position: absolute; width: 0; height: 0; z-index: 0; pointer-events: none; }
+.draw-pact-circle .draw-sprite { filter: drop-shadow(0 0 6px #b24bff) drop-shadow(0 0 18px rgba(170, 60, 255, .7)); }
+.draw-pact-flame { position: absolute; width: 0; height: 0; pointer-events: none; }
+.draw-pact-flame .draw-sprite { filter: drop-shadow(0 0 5px #ff8a2a); }
+.draw-pact-glow .draw-sprite { animation: draw-pact-glow 1.1s ease-in-out infinite alternate; }
+@keyframes draw-pact-glow {
+    from { filter: drop-shadow(0 0 2px #ff5a2a) drop-shadow(0 0 6px rgba(140, 30, 255, .5)); }
+    to { filter: drop-shadow(0 0 5px #ff7a2a) drop-shadow(0 0 16px rgba(160, 40, 255, .9)); }
+}
+.draw-pact-held .draw-sprite { animation: draw-pact-shiver .1s steps(2) infinite; }
+@keyframes draw-pact-shiver { from { translate: -2px 0; } to { translate: 2px 0; } }
+.draw-blackout { position: absolute; inset: 0; z-index: 30; background: #000; opacity: 0; pointer-events: none; }
+.draw-angelcat .draw-sprite { filter: drop-shadow(0 0 4px #fff6c8) drop-shadow(0 0 12px #ffd86b); }
+.draw-catshot { z-index: 5; }
+.draw-catshot .draw-sprite { filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 8px #ff8fb0); }
+.draw-angel-channel { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 4; }
+.draw-angel-channel .draw-sprite { filter: brightness(1.4) drop-shadow(0 0 4px #fff) drop-shadow(0 0 12px rgba(255, 255, 255, .8)); }
+.draw-holyboom { z-index: 6; }
+.draw-holyboom .draw-sprite { filter: drop-shadow(0 0 18px #fff3c0); }
 .draw-impact .draw-sprite { filter: brightness(1.2) drop-shadow(0 0 6px #fff) drop-shadow(0 0 14px #6fd0ff); }
 .draw-converge.draw-converge-blue { filter: brightness(.5) sepia(1) saturate(12) hue-rotate(165deg) brightness(1.9) drop-shadow(0 0 5px #4fc8ff); }
 .draw-slash {

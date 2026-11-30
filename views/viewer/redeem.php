@@ -53,7 +53,14 @@ $tones = ['valid' => 'ok', 'nothing' => 'warn', 'key_unavailable' => 'warn', 'us
                                 <?php if ($hint !== null): ?><p class="vk-help"><?= e($hint) ?></p><?php endif; ?>
                                 <?php if ($item['owned']): ?><span class="vk-ok gp-check-owned"><?= e(__('ui.viewer_game.already_owned')) ?></span><?php endif; ?>
                                 <?php if ($item['kind'] === 'finale' && $preview !== null): ?>
-                                    <?php $side = $item['look']['sides'][0] ?? 'melee'; ?>
+                                    <?php
+                                    $side = $item['look']['sides'][0] ?? null;
+                                    if ($side === null) {
+                                        $only = $item['look']['heroes'][0] ?? null;
+                                        $pools = GameProfiles::catalog((string) $game) ?? [];
+                                        $side = $only !== null && !in_array($only, array_column($pools['melee'] ?? [], 'id'), true) && in_array($only, array_column($pools['ranged'] ?? [], 'id'), true) ? 'ranged' : 'melee';
+                                    }
+                                    ?>
                                     <button type="button" class="gp-preview-btn" data-gp-preview="<?= e($item['id']) ?>" data-game="<?= e((string) $game) ?>" data-side="<?= e($side) ?>"
                                             data-hero="<?= e($item['look']['heroes'][0] ?? ($look[$side] ?? '')) ?>">▶ <?= e(__('ui.viewer_game.preview')) ?></button>
                                 <?php endif; ?>

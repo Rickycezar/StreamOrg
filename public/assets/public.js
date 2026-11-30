@@ -410,17 +410,24 @@
     /**
      * A side's finales follow its hero: those limited to other sides or
      * heroes hide, and a chosen one that no longer fits falls back to the
-     * default.
+     * default; a hero that brings a finale of their own hides the choice
+     * and shows that finale.
      */
     const fitFinales = function (form, side, hero) {
         const list = form.querySelector('[data-gp-finales="' + side + '"]');
         if (!list) return;
 
+        const heroInput = form.querySelector('input[name="' + side + '"][value="' + hero + '"]');
+        const own = heroInput ? heroInput.dataset.ownFinale || '' : '';
+        list.querySelectorAll('[data-gp-own-finale]').forEach(function (option) {
+            option.hidden = option.dataset.gpOwnFinale !== own || option.dataset.heroes.split(',').indexOf(hero) === -1;
+        });
+
         let lost = false;
         list.querySelectorAll('[data-gp-finale]').forEach(function (option) {
             const sides = option.dataset.sides ? option.dataset.sides.split(',') : null;
             const heroes = option.dataset.heroes ? option.dataset.heroes.split(',') : null;
-            const fits = (!sides || sides.indexOf(side) !== -1) && (!heroes || heroes.indexOf(hero) !== -1);
+            const fits = !own && (!sides || sides.indexOf(side) !== -1) && (!heroes || heroes.indexOf(hero) !== -1);
             option.hidden = !fits;
             const radio = option.querySelector('input');
             if (!fits && radio.checked) {

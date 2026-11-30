@@ -42,7 +42,7 @@ const DRAW_GAME = {
     cosmetics: {
         defaultHero: 'adventurer',
         effects: ['sparkles'],
-        finales: ['classic', 'sword'],
+        finales: ['classic', 'sword', 'holy', 'pact'],
         /**
          * Battle scenes as a cosmetic of StreamOrg's profile pages (not of the
          * battle, where the streamer picks the scene): a backdrop of each scene
@@ -65,7 +65,8 @@ const DRAW_GAME = {
          * the default hero and picks any free one in their profile.
          */
         free: {
-            heroes: ['adventurer', 'dwarf', 'shadow_blade', 'elven_druid', 'archaeologist', 'battle_mage', 'elven_druid_of_the_raven'],
+            heroes: ['adventurer', 'dwarf', 'shadow_blade', 'elven_druid', 'archaeologist', 'battle_mage', 'elven_druid_of_the_raven',
+                'adventurer_female'],
             effects: [],
             finales: ['classic'],
             scenes: ['royal', 'volcano', 'graveyard', 'dungeon', 'swamp']
@@ -76,7 +77,13 @@ const DRAW_GAME = {
          * the manifest; StreamOrg only offers a finale where it fits, and the
          * game plays the default finale where it does not.
          */
-        finaleRules: {},
+        finaleRules: { holy: { heroes: ['healer'] } },
+        /**
+         * Heroes with a finale of their own: they always play it, whatever
+         * finale the profile chose, and no other finale can be used with
+         * them (published as `finale` on those heroes in the manifest).
+         */
+        heroFinales: { healer: 'holy' },
         /**
          * How each added effect looks, drawn by the game (DRAW_EFFECTS) and
          * published in the manifest for StreamOrg's previews: an animation

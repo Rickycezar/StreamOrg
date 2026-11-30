@@ -739,9 +739,12 @@ final class Giveaways
     /**
      * What the public prize page shows: the giveaway (never a direct gift,
      * a cancelled one, or a surprise before it opens), its streamer, and
-     * each prize — the game, and who won it — never a code.
+     * each prize — the game (with its description, release date,
+     * developer, and the other games of a bundle), and who won it — never a
+     * code; and the games' art by game: backdrop (the hero, else the
+     * header), logo, box (the portrait) and wide (the header).
      *
-     * @return array{giveaway:array, prizes:list<array>}|null
+     * @return array{giveaway:array, prizes:list<array>, art:array<int, array<string, string>>}|null
      */
     public static function publicView(string $code): ?array
     {
@@ -769,19 +772,56 @@ final class Giveaways
 
         $stmt = $pdo->prepare(
             "SELECT p.id, k.game_id, (g.title || coalesce((SELECT ' + ' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), '')) AS game_title, gp.code AS platform_code, p.claimed_at,
+                    g.title AS base_title, g.description, g.release_date, d.name AS developer,
                     CASE WHEN w.id IS NULL OR w.removed_at IS NOT NULL THEN NULL
                          ELSE coalesce(nullif(w.display_name, ''), w.twitch_login) END AS winner_name
                FROM giveaway_prizes p
                JOIN game_keys k            ON k.id = p.game_key_id
                JOIN games g                ON g.id = k.game_id
+          LEFT JOIN developers d           ON d.id = g.developer_id
           LEFT JOIN game_platforms gp      ON gp.id = k.game_platform_id
           LEFT JOIN giveaway_winners w     ON w.id = p.winner_id AND w.cancelled_at IS NULL
               WHERE p.giveaway_id = ?
            ORDER BY (w.id IS NOT NULL), lower(g.title), p.id"
         );
         $stmt->execute([$giveaway['id']]);
+        $prizes = $stmt->fetchAll();
 
-        return ['giveaway' => $giveaway, 'prizes' => $stmt->fetchAll()];
+        $extras = [];
+
+        if ($prizes !== []) {
+            $more = $pdo->prepare(
+                'SELECT x.prize_id, g.id AS game_id, g.title FROM giveaway_prize_extras x
+                   JOIN game_keys k ON k.id = x.game_key_id JOIN games g ON g.id = k.game_id
+                  WHERE x.prize_id = ANY(CAST(? AS bigint[])) ORDER BY x.id'
+            );
+            $more->execute(['{' . implode(',', array_map(static fn (array $p): int => (int) $p['id'], $prizes)) . '}']);
+
+            foreach ($more->fetchAll() as $row) {
+                $extras[(int) $row['prize_id']][] = ['game_id' => (int) $row['game_id'], 'title' => (string) $row['title']];
+            }
+        }
+
+        $gameIds = [];
+
+        foreach ($prizes as $i => $prize) {
+            $prizes[$i]['extras'] = $extras[(int) $prize['id']] ?? [];
+            $gameIds[] = (int) $prize['game_id'];
+
+            foreach ($prizes[$i]['extras'] as $extra) {
+                $gameIds[] = $extra['game_id'];
+            }
+        }
+
+        $art = [];
+
+        foreach (['backdrop' => ['hero', 'header', 'capsule'], 'logo' => ['logo'], 'box' => ['portrait'], 'wide' => ['header', 'capsule', 'hero']] as $use => $kinds) {
+            foreach (GameImages::artFor($pdo, $gameIds, $kinds) as $gameId => $row) {
+                $art[$gameId][$use] = GameImages::publicUrl($row['path'], $row['updated_at']);
+            }
+        }
+
+        return ['giveaway' => $giveaway, 'prizes' => $prizes, 'art' => $art];
     }
 
     /**

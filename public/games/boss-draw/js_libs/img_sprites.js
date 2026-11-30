@@ -82,6 +82,37 @@ class SpriteAnimator {
     }
 
     /**
+     * Defines an animation from part of another one: a range of its frames
+     * (`start` to `end`, both included), optionally played backwards and/or
+     * looping. A channelling loop inside a longer spell, or an arrival made
+     * from a disappearance played in reverse. Does nothing when `from` is
+     * not defined.
+     * @param {string} name - New animation name.
+     * @param {string} from - Animation to take the frames from.
+     * @param {object} [options]
+     * @param {number} [options.start] - First step taken (default 0).
+     * @param {number} [options.end] - Last step taken (default: the last).
+     * @param {boolean} [options.reverse] - Play the range backwards.
+     * @param {boolean} [options.loop] - Repeat it.
+     * @returns {SpriteAnimator} The current instance.
+     */
+    defineSlice(name, from, options = {}) {
+        const source = this.animations[from];
+        if (!source || !source.sequence.length) {
+            return this;
+        }
+        const last = source.sequence.length - 1;
+        const start = Math.min(last, Math.max(0, options.start ?? 0));
+        const end = Math.min(last, Math.max(start, options.end ?? last));
+        const sequence = source.sequence.slice(start, end + 1);
+        if (options.reverse) {
+            sequence.reverse();
+        }
+        this.defineAnimation(name, sequence, !!options.loop);
+        return this;
+    }
+
+    /**
      * Adjusts the speed multiplier of all animations dynamically.
      * @param {number} rate - Playback rate multiplier (e.g., 0.5 for half speed, 2.0 for double speed).
      * @returns {SpriteAnimator} The current instance.

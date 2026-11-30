@@ -4,11 +4,12 @@
  * winner screen), with a replay button. No chat, no config. For StreamOrg's
  * customization page, in an iframe:
  *
- *   preview.html?finale=sword&hero=dwarf&side=melee&lang=pt-BR[&name=Ana][&scene=graveyard][&loop=1][&mute=1][&replay=0]
+ *   preview.html?finale=sword&hero=dwarf&side=melee&lang=pt-BR[&name=Ana][&scene=graveyard][&loop=1][&mute=1][&replay=0][&size=small]
  *
  * mute=1 plays without any sound (the sound code is not even loaded: its
  * library opens an audio context as it loads); replay=0 never shows the replay button
- * (a looping decoration).
+ * (a looping decoration); size=small plays the finale's small version (the
+ * one of a winner speaking in the showdown) instead of the full one.
  *
  * Unknown values fall back to the defaults (the default finale, the default
  * hero, melee, the royal scene). A finale that may not be used with that
@@ -25,6 +26,9 @@ const scene = DRAW_DATA.scenes[query.get('scene')] ? query.get('scene') : 'royal
 const loop = query.get('loop') === '1';
 const mute = query.get('mute') === '1';
 const showReplay = query.get('replay') !== '0';
+const small = query.get('size') === 'small';
+/** How long a small finale is given before it counts as over (they run 1.5–2 s after a short pause). */
+const SMALL_MS = 3200;
 
 drawSetLanguage(drawPickLanguage(query.get('lang') || navigator.language || 'pt-BR'));
 document.documentElement.lang = drawTexts.lang;
@@ -43,6 +47,15 @@ if (!mute) {
 let playback = null;
 let loopTimer = null;
 
+/** The finale is over: the replay button, and the next round when looping. */
+function ended() {
+    replay.hidden = !showReplay;
+    if (loop) {
+        clearTimeout(loopTimer);
+        loopTimer = setTimeout(run, small ? 1200 : 3500);
+    }
+}
+
 /** Plays the finale once: a field of one hero and the boss, straight into the finisher scene. */
 function run() {
     clearTimeout(loopTimer);
@@ -56,14 +69,15 @@ function run() {
         sound,
         scene,
         cosmetics: { you: { melee: hero, ranged: hero, [`finale_${side}`]: finale } },
-        onEnd: () => {
-            replay.hidden = !showReplay;
-            if (loop) {
-                loopTimer = setTimeout(run, 3500);
-            }
-        }
+        onEnd: ended
     });
-    playback.playFinisher(['you']);
+    if (small) {
+        playback.playSmallFinale('you');
+        loopTimer = setTimeout(ended, SMALL_MS);
+    }
+    else {
+        playback.playFinisher(['you']);
+    }
 }
 
 /** Scales the 1280×720 stage to fit the frame. */

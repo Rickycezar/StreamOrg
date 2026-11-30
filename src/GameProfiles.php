@@ -62,6 +62,7 @@ final class GameProfiles
                         'free'        => ($item['free'] ?? false) === true,
                         'sides'       => $slot === 'finales' ? $list($item['sides'] ?? null) : null,
                         'heroes'      => $slot === 'finales' ? $list($item['heroes'] ?? null) : null,
+                        'finale'      => in_array($slot, self::SIDES, true) && is_string($item['finale'] ?? null) && preg_match('/^[a-z0-9_]{1,40}$/', $item['finale']) ? $item['finale'] : null,
                         'backdrop'    => $slot === 'scenes' ? $image($item['backdrop'] ?? null) : null,
                         'spots'       => $slot === 'scenes' ? self::spots($item['spots'] ?? null) : null,
                         'heroScale'   => $slot === 'scenes' && is_numeric($item['heroScale'] ?? null) ? max(.5, (float) $item['heroScale']) : 3.0,
@@ -70,7 +71,50 @@ final class GameProfiles
             }
         }
 
+        $finaleIds = array_column($catalog['finales'], 'id');
+
+        foreach (self::SIDES as $side) {
+            foreach ($catalog[$side] as $i => $hero) {
+                if ($hero['finale'] !== null && !in_array($hero['finale'], $finaleIds, true)) {
+                    $catalog[$side][$i]['finale'] = null;
+                }
+            }
+        }
+
         return $catalog['melee'] === [] && $catalog['ranged'] === [] ? null : $catalog;
+    }
+
+    /**
+     * The finale a hero brings with them (a hero item's "finale" in the
+     * manifest): the game always plays it for that hero, no other finale
+     * may go with them, and owning the hero means owning it. Null when the
+     * hero has none.
+     */
+    public static function heroFinale(string $game, string $side, ?string $hero): ?string
+    {
+        foreach (self::catalog($game)[$side] ?? [] as $item) {
+            if ($item['id'] === $hero) {
+                return $item['finale'];
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array<string, string> every hero that brings a finale of their own => that finale */
+    public static function heroFinales(string $game): array
+    {
+        $out = [];
+
+        foreach (self::SIDES as $side) {
+            foreach (self::catalog($game)[$side] ?? [] as $item) {
+                if ($item['finale'] !== null) {
+                    $out[$item['id']] = $item['finale'];
+                }
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -284,7 +328,8 @@ final class GameProfiles
     /**
      * A whole look: the choices over the defaults, each side's finale
      * checked against that side's hero (the default finale when it does
-     * not fit, none when not even that does).
+     * not fit, none when not even that does); a hero that brings a finale
+     * of their own always gets it.
      *
      * @return array<string, string>
      */
@@ -296,6 +341,12 @@ final class GameProfiles
 
         foreach (self::SIDES as $side) {
             $key = 'finale_' . $side;
+            $own = self::heroFinale($game, $side, $look[$side] ?? null);
+
+            if ($own !== null) {
+                $look[$key] = $own;
+                continue;
+            }
 
             if (isset($look[$key]) && !self::finaleFits($finales[$look[$key]], $side, $look[$side] ?? null)) {
                 unset($look[$key]);

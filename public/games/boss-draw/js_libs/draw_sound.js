@@ -27,6 +27,7 @@ import { ZZFX, ZZFXSound } from './vendor/zzfx/zzfx-1.3.2.js';
 import { DrawMusic } from './draw_music.js';
 import { BATTLE_SONG_V2 } from './music/battle_song_v2.js';
 import { HURRY_SONG } from './music/hurry_theme.js';
+import { OMINOUS_SONG } from './music/ominous_theme.js';
 
 /** Output gain at full page volume; keeps sounds up to volume 1.4 from clipping. */
 const HEADROOM = 0.7;
@@ -60,7 +61,22 @@ export const DRAW_SOUND_DEFAULTS = {
     holy_air: { zzfx: [.1, .05, 784, .8, 1.2, 1.5, 1, 1, , , , , , .05, , , .3, .7, .1, .2], notes: [0, 7, 12], step: 140 },
     shin: { zzfx: [.7, 0, 2400, .003, .08, .9, 0, 1.5, 6, , 900, .03, , , 2, , .12, .6, .02] },
     swell: { zzfx: [.5, 0, 110, 1.1, .3, .2, 2, 1, 2.5, , , , .04, , , .06, , .7, .2] },
-    slash: { zzfx: [.9, .05, 1400, .005, .04, .22, 3, 2.2, -38, , , , , 1.2, , .15, , .5, .02] }
+    slash: { zzfx: [.9, .05, 1400, .005, .04, .22, 3, 2.2, -38, , , , , 1.2, , .15, , .5, .02] },
+    // the holy finale: an angel cat arriving (a harp-like rising chime), its bolt, the boss lighting up, the final blast
+    angel: { zzfx: [.22, 0, 880, .005, .12, .45, 0, 1, , , , , , , , , .12, .6, .05], notes: [0, 7, 12, 19], step: 45 },
+    // a blaster bolt: instant attack, a fast dive from high, a buzzy metallic (saw + FM) tone and a short springy ring
+    cat_zap: { zzfx: [.32, .04, 1900, 0, .02, .2, 2, 1.3, -75, -1.5, , , , .05, 9, , .035, .55, .05], gap: 35 },
+    radiance: { zzfx: [.35, 0, 260, .8, .7, .4, 0, 1, 9, , , , .05, , 4, , .15, .7, .1] },
+    holy_boom: { zzfx: [1.6, .05, 48, .01, .45, 1.3, 4, 2, -2, , , , , 2.4, , .5, .22, .45, .3] },
+    // the dark pact finale: the hero's low hum, the fire breath, a ghost rising, the grab, little flames, the sinking
+    pact_hum: { zzfx: [.45, 0, 55, .6, 1.4, .8, 1, 1, , , , , , , 6, , .1, .6, .2] },
+    fire_roar: { zzfx: [.45, .1, 90, .15, .8, .5, 4, 1, , , , , , 3, , .3, , .6, .1] },
+    ghost_rise: { zzfx: [.22, 0, 260, .45, .35, .6, 0, 1, 7, , , , , , 7, , .25, .7, .1] },
+    grab: { zzfx: [.9, .05, 70, .005, .1, .35, 4, 1.5, -6, , , , , 1.2, , .2] },
+    flame_pop: { zzfx: [.3, .1, 220, .005, .05, .15, 4, 1, -10, , , , , 1, , .3], gap: 40 },
+    sink: { zzfx: [.75, .05, 60, .2, 1.2, .7, 4, 1, -1.5, , , , , 1.8, , .3, .1] },
+    // the boss dragged under: a hollow moan sliding down, with an echo and a little earthy grit
+    drag_down: { zzfx: [.5, 0, 220, .25, .9, 1, 1, 1, -1.6, , , , , .25, 2, , .22, .7, .2, .18] }
 };
 
 /**
@@ -79,6 +95,7 @@ export class DrawSound {
         this.musicMuted = false;
         this.music = new DrawMusic(BATTLE_SONG_V2);
         this.hurry = new DrawMusic(HURRY_SONG);
+        this.ominous = new DrawMusic(OMINOUS_SONG);
         this.active = null;
         this.musicGain = null;
         this._stopTimer = null;
@@ -187,6 +204,7 @@ export class DrawSound {
     prepareMusic() {
         this.music.prepare();
         setTimeout(() => this.hurry.prepare(), 4000);
+        setTimeout(() => this.ominous.prepare(), 8000);
     }
 
     /**
@@ -208,14 +226,15 @@ export class DrawSound {
     }
 
     /**
-     * Starts a music in a loop: the battle song, or the showdown's hurry loop
-     * (whatever was playing fades out quickly first).
+     * Starts a music in a loop: the battle song, the showdown's hurry loop or
+     * the dark pact finale's ominous loop (whatever was playing fades out
+     * quickly first).
      *
      * @param {number} [fadeMs] - Fade-in time.
-     * @param {string} [which] - 'battle' or 'hurry'.
+     * @param {string} [which] - 'battle', 'hurry' or 'ominous'.
      */
     playMusic(fadeMs = 600, which = 'battle') {
-        const song = which === 'hurry' ? this.hurry : this.music;
+        const song = which === 'hurry' ? this.hurry : which === 'ominous' ? this.ominous : this.music;
         if (this.active === song && song.playing) {
             return;
         }
@@ -258,7 +277,9 @@ export class DrawSound {
             return;
         }
         const ctx = ZZFX.audioContext;
-        const target = this.muted || this.musicMuted ? 0 : this.musicVolume * MUSIC_LEVEL * HEADROOM;
+        // a song may ask to be louder than the battle music (song.level, 1 by default)
+        const level = (this.active.song && this.active.song.level) || 1;
+        const target = this.muted || this.musicMuted ? 0 : this.musicVolume * MUSIC_LEVEL * HEADROOM * level;
         const g = this.musicGain.gain;
         g.cancelScheduledValues(ctx.currentTime);
         g.setValueAtTime(g.value, ctx.currentTime);

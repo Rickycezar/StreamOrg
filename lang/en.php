@@ -640,6 +640,10 @@ return [
             'activate_streamorg' => 'Activate on StreamOrg',
             'nav_redeem' => 'Redeem a code',
             'area_link' => 'My viewer area',
+            'prize_keys' => '%d keys',
+            'prize_featured' => 'Featured',
+            'prize_includes' => 'Includes %d more',
+            'prizes_in_play' => '%d games to win',
         ],
 
         'privacy' => [
@@ -3818,6 +3822,7 @@ Sonic Lost World GGGGG-HHHHH-IIIII',
             'scene_help' => 'Where your heroes stand here and on your public page: each one in its own square of the scene.',
             'state_key_unavailable' => 'This key can\'t be used now: it is in a giveaway, on its way in a transfer, part of a bundle, or was already redeemed.',
             'state_nothing' => 'This code doesn\'t give anything right now: its looks are no longer in the game.',
+            'own_finale' => "This hero's own finale, always comes with them",
         ],
 
         'cosmetics' => [

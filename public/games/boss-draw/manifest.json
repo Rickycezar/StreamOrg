@@ -7,8 +7,8 @@
     "pt-BR",
     "en"
   ],
-  "built": "2026-11-26T14:26:18Z",
-  "changes": "1.6.1: 32 new heroes (granted by StreamOrg, not free), Santa among them; catalog items carry free (true for what every viewer has: the original seven heroes, the classic finale and the five scenes); scenes in the catalog for StreamOrg's profile cards (backdrop and hero spots per side); finale icons (preview); preview.html mute=1 and replay=0; each join asks StreamOrg for the profile again (at most every 10 s), so profile changes show from the next join; numbers follow the page language (HP, damage, counts in texts); a player without a hero of their own is always the default hero (no random heroes left); aura placement adjusted by hand for 14 heroes.",
+  "built": "2026-11-30T16:18:29Z",
+  "changes": "1.6.1: new finales Coro dos Anjos (holy, the Healer's own: she always plays it) and Pacto Sombrio (pact, any hero, with its own ominous music); finales play without the battle music; preview.html size=small; 34 new heroes (granted by StreamOrg, not free, except the Adventuress, free for all on both sides), among them Santa, the Healer (ranged) and the Succubus; catalog items carry free (true for what every viewer has: the original seven heroes, the Adventuress, the classic finale and the five scenes); heroes may have a finale of their own (finale on the hero item); scenes in the catalog for StreamOrg's profile cards (backdrop and hero spots per side); finale icons (preview); preview.html mute=1 and replay=0; each join asks StreamOrg for the profile again (at most every 10 s), so profile changes show from the next join; numbers follow the page language (HP, damage, counts in texts); a player without a hero of their own is always the default hero (no random heroes left); sprite engine: animations from a frame range, backwards (defineSlice); aura placement adjusted by hand for 14 heroes.",
   "options": [
     {
       "key": "hearts",
@@ -1063,10 +1063,13 @@
                 29
               ]
             },
-            "attack_kick": {
-              "row": 4,
-              "count": 6,
+            "attack_spin_kick": {
+              "row": 5,
+              "count": 9,
               "durations": [
+                100,
+                100,
+                100,
                 100,
                 100,
                 100,
@@ -1077,9 +1080,9 @@
               "loop": false,
               "box": [
                 3,
-                31,
-                37,
-                33
+                29,
+                47,
+                35
               ]
             },
             "attack_throw": {
@@ -1105,10 +1108,152 @@
             "melee": [
               "attack_attack",
               "attack_attack_2",
-              "attack_kick"
+              "attack_spin_kick"
             ],
             "ranged": [
               "attack_throw"
+            ]
+          }
+        }
+      },
+      {
+        "id": "succubus",
+        "name": "cosmetic.hero.succubus",
+        "preview": "imagens/previews/hero_succubus.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/succubus/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 64
+          },
+          "anchor": [
+            28.5,
+            64
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                14,
+                39,
+                26,
+                25
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                14,
+                36,
+                26,
+                28
+              ]
+            },
+            "death": {
+              "row": 5,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                14,
+                40,
+                33,
+                24
+              ]
+            },
+            "hurt": {
+              "row": 4,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                14,
+                39,
+                26,
+                25
+              ]
+            },
+            "attack_whip": {
+              "row": 2,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                8,
+                32,
+                53,
+                32
+              ]
+            },
+            "attack_kiss": {
+              "row": 3,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                14,
+                40,
+                45,
+                24
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_whip"
+            ],
+            "ranged": [
+              "attack_kiss"
             ]
           }
         }
@@ -1118,7 +1263,7 @@
         "name": "cosmetic.hero.adventurer_female",
         "preview": "imagens/previews/hero_adventurer_female.png",
         "default": false,
-        "free": false,
+        "free": true,
         "sprite": {
           "sheet": "imagens/game/heroes/adventurer_female/sheet.png",
           "frame": {
@@ -1275,7 +1420,9 @@
           "attacks": {
             "melee": [
               "attack_attack",
-              "attack_attack_2",
+              "attack_attack_2"
+            ],
+            "ranged": [
               "attack_attack_3"
             ]
           }
@@ -3898,10 +4045,13 @@
                 29
               ]
             },
-            "attack_kick": {
-              "row": 4,
-              "count": 6,
+            "attack_spin_kick": {
+              "row": 5,
+              "count": 9,
               "durations": [
+                100,
+                100,
+                100,
                 100,
                 100,
                 100,
@@ -3912,9 +4062,9 @@
               "loop": false,
               "box": [
                 3,
-                31,
-                37,
-                33
+                29,
+                47,
+                35
               ]
             },
             "attack_throw": {
@@ -3940,10 +4090,470 @@
             "melee": [
               "attack_attack",
               "attack_attack_2",
-              "attack_kick"
+              "attack_spin_kick"
             ],
             "ranged": [
               "attack_throw"
+            ]
+          }
+        }
+      },
+      {
+        "id": "healer",
+        "name": "cosmetic.hero.healer",
+        "preview": "imagens/previews/hero_healer.png",
+        "default": false,
+        "free": false,
+        "finale": "holy",
+        "sprite": {
+          "sheet": "imagens/game/heroes/healer/sheet.png",
+          "frame": {
+            "w": 32,
+            "h": 32
+          },
+          "anchor": [
+            15.5,
+            32
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                7,
+                12,
+                21,
+                20
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                5,
+                9,
+                22,
+                23
+              ]
+            },
+            "death": {
+              "row": 5,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                3,
+                12,
+                29,
+                20
+              ]
+            },
+            "hurt": {
+              "row": 4,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                6,
+                12,
+                22,
+                20
+              ]
+            },
+            "holy_spell": {
+              "row": 6,
+              "count": 16,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                0,
+                2,
+                30,
+                30
+              ]
+            },
+            "attack_attack": {
+              "row": 3,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                4,
+                12,
+                27,
+                20
+              ]
+            }
+          },
+          "attacks": {
+            "ranged": [
+              "attack_attack"
+            ]
+          }
+        }
+      },
+      {
+        "id": "succubus",
+        "name": "cosmetic.hero.succubus",
+        "preview": "imagens/previews/hero_succubus.png",
+        "default": false,
+        "free": false,
+        "sprite": {
+          "sheet": "imagens/game/heroes/succubus/sheet.png",
+          "frame": {
+            "w": 64,
+            "h": 64
+          },
+          "anchor": [
+            28.5,
+            64
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                14,
+                39,
+                26,
+                25
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                14,
+                36,
+                26,
+                28
+              ]
+            },
+            "death": {
+              "row": 5,
+              "count": 5,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                14,
+                40,
+                33,
+                24
+              ]
+            },
+            "hurt": {
+              "row": 4,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                14,
+                39,
+                26,
+                25
+              ]
+            },
+            "attack_whip": {
+              "row": 2,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                8,
+                32,
+                53,
+                32
+              ]
+            },
+            "attack_kiss": {
+              "row": 3,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                14,
+                40,
+                45,
+                24
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_whip"
+            ],
+            "ranged": [
+              "attack_kiss"
+            ]
+          }
+        }
+      },
+      {
+        "id": "adventurer_female",
+        "name": "cosmetic.hero.adventurer_female",
+        "preview": "imagens/previews/hero_adventurer_female.png",
+        "default": false,
+        "free": true,
+        "sprite": {
+          "sheet": "imagens/game/heroes/adventurer_female/sheet.png",
+          "frame": {
+            "w": 32,
+            "h": 32
+          },
+          "anchor": [
+            13.5,
+            31
+          ],
+          "faces": "right",
+          "animations": {
+            "idle": {
+              "row": 0,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                4,
+                10,
+                19,
+                21
+              ]
+            },
+            "walk": {
+              "row": 1,
+              "count": 8,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": true,
+              "box": [
+                4,
+                8,
+                18,
+                23
+              ]
+            },
+            "death": {
+              "row": 4,
+              "count": 7,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                0,
+                9,
+                26,
+                22
+              ]
+            },
+            "hurt": {
+              "row": 3,
+              "count": 4,
+              "durations": [
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                0,
+                9,
+                25,
+                22
+              ]
+            },
+            "attack_attack": {
+              "row": 2,
+              "count": 9,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                4,
+                7,
+                27,
+                24
+              ]
+            },
+            "attack_attack_2": {
+              "row": 5,
+              "count": 9,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                3,
+                11,
+                26,
+                21
+              ]
+            },
+            "attack_attack_3": {
+              "row": 6,
+              "count": 6,
+              "durations": [
+                100,
+                100,
+                100,
+                100,
+                100,
+                100
+              ],
+              "loop": false,
+              "box": [
+                4,
+                12,
+                28,
+                20
+              ]
+            }
+          },
+          "attacks": {
+            "melee": [
+              "attack_attack",
+              "attack_attack_2"
+            ],
+            "ranged": [
+              "attack_attack_3"
             ]
           }
         }
@@ -6358,6 +6968,25 @@
         "name": "cosmetic.finale.sword",
         "description": "cosmetic.finale.sword.hint",
         "preview": "imagens/previews/finale_sword.png",
+        "default": false,
+        "free": false
+      },
+      {
+        "id": "holy",
+        "name": "cosmetic.finale.holy",
+        "description": "cosmetic.finale.holy.hint",
+        "preview": "imagens/previews/finale_holy.png",
+        "default": false,
+        "free": false,
+        "heroes": [
+          "healer"
+        ]
+      },
+      {
+        "id": "pact",
+        "name": "cosmetic.finale.pact",
+        "description": "cosmetic.finale.pact.hint",
+        "preview": "imagens/previews/finale_pact.png",
         "default": false,
         "free": false
       }

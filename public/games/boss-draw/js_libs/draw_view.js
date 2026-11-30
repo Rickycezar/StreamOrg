@@ -95,10 +95,11 @@ function drawLookHero(look, kind) {
 }
 
 /**
- * The finale a profile plays for a player: the one chosen for the side they
- * fought on (finale_melee / finale_ranged, else "finale" from an older
- * StreamOrg), when the game has it and it may be used with that side and
- * hero (DRAW_GAME.cosmetics.finaleRules); otherwise null (the default).
+ * The finale a profile plays for a player: the hero's own finale when it
+ * has one (DRAW_GAME.cosmetics.heroFinales), else the one chosen for the
+ * side they fought on (finale_melee / finale_ranged, else "finale" from an
+ * older StreamOrg), when the game has it and it may be used with that side
+ * and hero (DRAW_GAME.cosmetics.finaleRules); otherwise null (the default).
  *
  * @param {object|null} look - Profile.
  * @param {string} kind - melee or ranged.
@@ -106,6 +107,11 @@ function drawLookHero(look, kind) {
  * @returns {string|null}
  */
 function drawFinaleFor(look, kind, hero) {
+    // a hero with a finale of its own always plays it
+    const own = (DRAW_GAME.cosmetics.heroFinales || {})[hero];
+    if (own && DRAW_FINALES[own]) {
+        return own;
+    }
     const id = look && (look[`finale_${kind}`] || look.finale);
     if (!id || !DRAW_FINALES[id]) {
         return null;
@@ -1248,6 +1254,14 @@ const DRAW_FINALES = {
     sword: {
         small: (playback, hero) => playback._swordSmall(hero),
         full: (playback, hero) => playback._swordFull(hero)
+    },
+    holy: {
+        small: (playback, hero) => playback._holySmall(hero),
+        full: (playback, hero) => playback._holyFull(hero)
+    },
+    pact: {
+        small: (playback, hero) => playback._pactSmall(hero),
+        full: (playback, hero) => playback._pactFull(hero)
     }
 };
 
@@ -1572,7 +1586,7 @@ class DrawPlayback {
         this.arena.root.style.transform = '';
         this.arena.el.getAnimations().forEach(a => a.cancel());
         Object.assign(this.arena.el.style, { transform: '', transition: '', transformOrigin: '' });
-        for (const el of this.arena.el.querySelectorAll('.draw-whiteout, .draw-slash')) {
+        for (const el of this.arena.root.querySelectorAll('.draw-whiteout, .draw-slash, .draw-blackout')) {
             el.remove();
         }
         this._closeShowdown(true);
@@ -2042,6 +2056,23 @@ class DrawPlayback {
     }
 
     /**
+     * The finisher scene with one hero playing their finale's small version
+     * (the one of a winner speaking in a showdown), for the finale preview:
+     * the boss is knocked back and stays; nothing ends the scene.
+     *
+     * @param {string} id - The hero's id.
+     */
+    playSmallFinale(id) {
+        if (this.sound) {
+            this.sound.stopMusic(600);
+        }
+        const { width } = this._buildScene([id], false);
+        this.showdownBoss.box.style.left = `${Math.round(width * 0.68)}px`;
+        const hero = this.showdownHeroes.get(id);
+        this._after(() => this._finaleOf(hero).small(this, hero), 700);
+    }
+
+    /**
      * The finisher scene (when there is no showdown): the winners face the
      * boss and the first winner's finale fells it, then the winner screen.
      *
@@ -2443,7 +2474,7 @@ class DrawPlayback {
      * The spectral sword finale, full (about 6 s): a holy light and a chorus
      * rise around the hero (who keeps idling, glowing blue) as the camera
      * slowly closes in; the big spinning sword appears blade down and rises
-     * high over them, slowly turns to the boss while the music swells, draws
+     * high over them, slowly turns to the boss as a swell rises (no music), draws
      * power in, pulls back and darts at the boss with a ringing "shin", and
      * its white slash across the screen widens into the winner screen.
      *
@@ -2494,16 +2525,12 @@ class DrawPlayback {
         const onSword = look(path.x0, path.y0, 1.9);
 
         this._after(() => {
-            // it slowly turns to the boss while the music swells, and the camera closes in on it until the dart
+            // it slowly turns to the boss as the swell rises, and the camera closes in on it until the dart
             sword.aim(path.angle, 1800);
             Object.assign(el.style, { transition: 'none', transformOrigin: '0 0', transform: onHero });
             el.animate([{ transform: onHero }, { transform: onSword }], { duration: 2700, easing: 'cubic-bezier(.4, 0, .3, 1)', fill: 'forwards' });
             this._sfx('swell', { force: true });
             this._sfx('swell', { force: true, volume: 0.8, pitch: 1.5 }, 900);
-            if (this.sound) {
-                this.sound.playMusic(300, 'battle');
-                this.sound.setMusicMood('epic');
-            }
         }, 2000);
 
         this._after(() => {
@@ -2717,6 +2744,574 @@ class DrawPlayback {
     }
 
     /**
+     * The scene camera as explicit transforms of the arena (origin 0 0):
+     * `look(x, y, zoom)` centres a lane point at a zoom, kept inside the
+     * arena (no black past its edges).
+     *
+     * @returns {Function}
+     */
+    _cameraLook() {
+        const el = this.arena.el;
+        const laneTop = this.showdownLane.offsetTop;
+        return (x, y, zoom) => {
+            const [w, h] = [el.offsetWidth, el.offsetHeight];
+            const tx = Math.min(0, Math.max(w * (1 - zoom), w / 2 - zoom * x));
+            const ty = Math.min(0, Math.max(h * (1 - zoom), h / 2 - zoom * (y + laneTop)));
+            return `translate(${Math.round(tx)}px, ${Math.round(ty)}px) scale(${zoom})`;
+        };
+    }
+
+    /** Moves the scene camera from one transform to another (see _cameraLook). */
+    _cameraMove(from, to, ms, easing = 'cubic-bezier(.4, 0, .25, 1)') {
+        const el = this.arena.el;
+        el.getAnimations().forEach(a => a.cancel());
+        Object.assign(el.style, { transition: 'none', transformOrigin: '0 0', transform: to });
+        el.animate([{ transform: from }, { transform: to }], { duration: ms, easing, fill: 'forwards' });
+    }
+
+    /**
+     * Where the boss's body is in the lane: its middle and its size (lane pixels).
+     *
+     * @returns {{x: number, y: number, w: number, h: number}}
+     */
+    _bossBody() {
+        const [, , bw, bh] = this._idleBox(this.arena.bossDef);
+        return { x: parseFloat(getComputedStyle(this.showdownBoss.box).left), y: -bh * DRAW_SCALE / 2, w: bw * DRAW_SCALE, h: bh * DRAW_SCALE };
+    }
+
+    /**
+     * An angel cat (the holy cat effect) in the lane at a point, arriving:
+     * its disappearing played backwards, then hovering. Faces right unless
+     * flipped.
+     *
+     * @param {number} x - Lane pixels.
+     * @param {number} y
+     * @param {boolean} [flip] - Face left.
+     * @returns {{box: HTMLElement, sprite: Sprite}}
+     */
+    _angelCat(x, y, flip = false) {
+        const box = drawEl('div', 'draw-angelcat');
+        Object.assign(box.style, { left: `${Math.round(x)}px`, top: `${Math.round(y)}px` });
+        const sprite = new Sprite(box, DRAW_DATA.showdownFx.holy_cat, { scale: 3, pivot: 'center', flip, className: 'draw-sprite' });
+        sprite.animator.defineSlice('arrive', 'vanish', { reverse: true });
+        sprite.animator.playAnimation('arrive').playAnimation('idle');
+        this.arena.track(sprite.animator, true);
+        this.showdownLane.appendChild(box);
+        return { box, sprite, x, y };
+    }
+
+    /** An angel cat disappears (its last frame is a few specks, so it is taken away when it ends). */
+    _catVanish(cat) {
+        cat.sprite.animator.stop().playAnimation('vanish', { onSequenceEnd: () => cat.box.remove() });
+    }
+
+    /**
+     * An angel cat shoots the boss: its attack, a holy bolt flying to a point
+     * of the boss's body, and a spark where it hits.
+     *
+     * @param {object} cat - From _angelCat (its position moved to x, y).
+     * @param {{x: number, y: number}} at - Where the bolt hits (lane pixels).
+     * @param {number} [volume]
+     */
+    _catShot(cat, at, volume = 0.5) {
+        cat.sprite.animator.stop().playAnimation('attack').playAnimation('idle');
+        const shot = DRAW_DATA.showdownFx.cat_shot;
+        const angle = Math.atan2(at.y - cat.y, at.x - cat.x) * 180 / Math.PI;
+        const bolt = drawEl('div', 'draw-catshot');
+        Object.assign(bolt.style, { left: `${Math.round(cat.x)}px`, top: `${Math.round(cat.y)}px` });
+        const anim = new Sprite(bolt, shot, { scale: 3, pivot: 'center', className: 'draw-sprite' }).animator;
+        anim.playAnimation('play');
+        this.arena.track(anim, true);
+        this.showdownLane.appendChild(bolt);
+        const flight = 200;
+        bolt.animate([
+            { transform: `translate(0, 0) rotate(${angle}deg)` },
+            { transform: `translate(${Math.round(at.x - cat.x)}px, ${Math.round(at.y - cat.y)}px) rotate(${angle}deg)` }
+        ], { duration: flight, easing: 'linear', fill: 'forwards' });
+        this._sfx('cat_zap', { force: true, volume, pitch: 0.9 + Math.random() * 0.25 });
+        this._after(() => {
+            bolt.remove();
+            const hit = drawEl('div', 'draw-catshot');
+            Object.assign(hit.style, { left: `${Math.round(at.x)}px`, top: `${Math.round(at.y)}px` });
+            const spark = new Sprite(hit, DRAW_DATA.showdownFx.cat_hit, { scale: 3, pivot: 'center', className: 'draw-sprite' }).animator;
+            spark.playAnimation('play');
+            this.arena.track(spark, true);
+            this.showdownLane.appendChild(hit);
+            this._after(() => hit.remove(), 400, true);
+        }, flight, true);
+    }
+
+    /**
+     * The holy finale (the Healer's, about 7 s): a holy light pours on her as
+     * she rises into her spell, the camera closes in while golden power
+     * gathers and she channels with her wings beating; four angel cats
+     * appear one by one in front of her, the camera shifts to the boss as
+     * they fly to their places around it, they shoot it again and again
+     * while it lights up whiter and whiter, a huge explosion bursts from it
+     * and its light floods the screen into the winner screen.
+     *
+     * @param {object} hero - Scene hero.
+     */
+    _holyFull(hero) {
+        const boss = this.showdownBoss;
+        boss.box.style.left = getComputedStyle(boss.box).left;
+        boss.box.style.transition = 'none';
+        boss.animator.stop().playAnimation('idle');
+        hero.box.style.zIndex = '3';
+        const spell = hero.animator;
+        spell.defineSlice('holy_rise', 'holy_spell', { start: 0, end: 5 });
+        spell.defineSlice('holy_channel', 'holy_spell', { start: 6, end: 10, loop: true });
+        spell.defineSlice('holy_land', 'holy_spell', { start: 11 });
+        spell.stop().playAnimation('holy_rise').playAnimation('holy_channel');
+        this._holyLight(hero, true);
+        this._sfx('holy', { force: true });
+        this._sfx('holy_air', { force: true }, 300);
+
+        let channel = null;
+        // the camera closes in on her as she rises
+        const el = this.arena.el;
+        const look = this._cameraLook();
+        const heroX = parseFloat(hero.box.style.left);
+        const heroH = this._idleBox(hero.state.def)[3] * hero.scale;
+        const onHer = look(heroX + 120, hero.y - heroH * 0.7, 1.35);
+        this._cameraMove('translate(0px, 0px) scale(1)', onHer, 1800);
+
+        this._after(() => {
+            // she channels: a white spell swirl over her and the ground trembles
+            this._sfx('charge', { force: true });
+            this._sfx('swell', { force: true, volume: 0.7 }, 300);
+            const root = this.arena.root;
+            const started = performance.now();
+            clearInterval(this._rumbleTimer);
+            this._rumbleTimer = setInterval(() => {
+                const amp = 0.5 + 2.5 * Math.min(1, (performance.now() - started) / 1500);
+                root.style.transform = `translate(${((Math.random() * 2 - 1) * amp).toFixed(1)}px, ${((Math.random() * 2 - 1) * amp * 0.7).toFixed(1)}px)`;
+            }, 40);
+            // a white spell swirl over her while she channels
+            const loop = DRAW_DATA.effects.sparkle;
+            const [, , cw, ch] = loop.anims.play.box;
+            channel = drawEl('div', 'draw-angel-channel');
+            // centred on her body as she floats in the spell (about 6 of her pixels above where she stands)
+            Object.assign(channel.style, { left: `${heroX}px`, top: `${Math.round(hero.y - heroH * 0.55 - 6 * hero.scale)}px` });
+            const swirl = new Sprite(channel, loop, { scale: Math.max(2, Math.round(heroH * 1.5 / Math.max(cw, ch))), pivot: 'center', className: 'draw-sprite' });
+            swirl.animator.playAnimation('play');
+            this.arena.track(swirl.animator, true);
+            channel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, fill: 'both' });
+            this.showdownLane.appendChild(channel);
+        }, 900);
+
+        // four angel cats appear one by one in front of her
+        const front = [[95, -0.95], [150, -0.45], [150, -1.45], [205, -0.95]];
+        const cats = [];
+        front.forEach(([dx, dy], i) => this._after(() => {
+            cats.push(this._angelCat(heroX + dx, hero.y + dy * heroH, false));
+            this._sfx('angel', { force: true, pitch: 1 + i * 0.12 });
+        }, 1900 + i * 280));
+
+        // the camera shifts to the boss and the cats fly to their places around it
+        const body = this._bossBody();
+        const onBoss = look(body.x, body.y, 1.25);
+        const around = [
+            [body.x - body.w * 0.95, body.y - body.h * 0.55, false],
+            [body.x - body.w * 1.05, body.y + body.h * 0.2, false],
+            [body.x + body.w * 0.95, body.y - body.h * 0.55, true],
+            [body.x, body.y - body.h * 1.05, false]
+        ];
+        this._after(() => {
+            clearInterval(this._rumbleTimer);
+            this.arena.root.style.transform = '';
+            this._cameraMove(onHer, onBoss, 1000);
+            this._sfx('swell', { force: true, volume: 0.8, pitch: 1.4 });
+            cats.forEach((cat, i) => this._after(() => {
+                const [tx, ty, flip] = around[i];
+                cat.sprite.animator.stop().playAnimation('move');
+                if (flip !== cat.sprite.flip) {
+                    cat.box.style.transform = 'scaleX(-1)';
+                }
+                cat.box.animate([{ left: `${cat.x}px`, top: `${cat.y}px` }, { left: `${Math.round(tx)}px`, top: `${Math.round(ty)}px` }],
+                    { duration: 850, easing: 'cubic-bezier(.45, 0, .25, 1)', fill: 'forwards' });
+                this._after(() => {
+                    Object.assign(cat.box.style, { left: `${Math.round(tx)}px`, top: `${Math.round(ty)}px` });
+                    cat.box.getAnimations().forEach(a => a.cancel());
+                    cat.x = tx;
+                    cat.y = ty;
+                    cat.sprite.animator.stop().playAnimation('idle');
+                }, 860);
+            }, i * 110));
+        }, 3200);
+
+        // they shoot it again and again while it lights up
+        let glow = null;
+        this._after(() => {
+            // (animated on the sprite itself: the boss's own styles would win over a class)
+            const sprite = boss.box.querySelector('.draw-sprite');
+            glow = sprite && sprite.animate([
+                { filter: 'brightness(1) drop-shadow(0 0 0 rgba(255, 245, 200, 0))' },
+                { filter: 'brightness(2.8) saturate(.35) drop-shadow(0 0 10px #fff) drop-shadow(0 0 30px #ffe58a)' }
+            ], { duration: 1500, easing: 'ease-in', fill: 'forwards' });
+            this._sfx('radiance', { force: true });
+            for (let n = 0; n < 6; n++) {
+                cats.forEach((cat, i) => this._after(() => {
+                    const at = { x: body.x + (Math.random() - 0.5) * body.w * 0.5, y: body.y + (Math.random() - 0.5) * body.h * 0.5 };
+                    this._catShot(cat, at, 0.35);
+                    if ((n + i) % 3 === 0) {
+                        this._flash(boss.box, 'draw-lane-hit', 160);
+                    }
+                }, n * 260 + i * 65));
+            }
+            this._after(() => boss.animator.stop().playAnimation('hurt').playAnimation('idle'), 300);
+        }, 4300);
+
+        // a huge explosion bursts from it and its light floods the screen
+        this._after(() => {
+            // a ground blast: the ring at the bottom of its drawing goes under the boss's feet
+            const fx = DRAW_DATA.showdownFx.big_boom;
+            const boom = drawEl('div', 'draw-holyboom');
+            Object.assign(boom.style, { left: `${Math.round(body.x)}px`, top: '0px' });
+            const anim = new Sprite(boom, fx, { scale: 3, pivot: { x: fx.w / 2, y: 122 }, className: 'draw-sprite' }).animator;
+            anim.playAnimation('play');
+            this.arena.track(anim, true);
+            this.showdownLane.appendChild(boom);
+            this._sfx('holy_boom', { force: true });
+            this._sfx('holy', { force: true, volume: 0.7, pitch: 1.5 }, 120);
+            this._flash(this.arena.root, 'draw-shake', 500);
+            if (glow) {
+                glow.cancel();
+            }
+            this._bossFalls(true);
+            for (const cat of cats) {
+                this._catVanish(cat);
+            }
+            spell.stop().playAnimation('holy_land').playAnimation('idle');
+            if (channel) {
+                channel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' });
+                this._after(() => channel.remove(), 320, true);
+            }
+            this._after(() => {
+                this._whiteout(boom);
+                // the camera goes home under the light
+                this._after(() => {
+                    el.getAnimations().forEach(a => a.cancel());
+                    Object.assign(el.style, { transform: '', transition: '', transformOrigin: '' });
+                }, 700, true);
+            }, 750);
+        }, 5900);
+    }
+
+    /**
+     * The holy finale, small (about 1.6 s): a brief holy light, one angel cat
+     * appears in front of the hero, flies at the boss and shoots it three
+     * times, knocking it back.
+     *
+     * @param {object} hero - Scene hero.
+     */
+    _holySmall(hero) {
+        const flash = this._holyLight(hero, false);
+        this._after(() => flash.remove(), 1600, true);
+        hero.animator.stop().playAnimation('attack_attack').playAnimation('idle');
+        const heroX = parseFloat(hero.box.style.left);
+        const heroH = this._idleBox(hero.state.def)[3] * hero.scale;
+        const cat = this._angelCat(heroX + 90, hero.y - heroH * 0.9);
+        this._sfx('angel', { force: true, volume: 0.6 });
+        const body = this._bossBody();
+        const tx = body.x - body.w * 0.9;
+        const ty = body.y - body.h * 0.4;
+        this._after(() => {
+            cat.sprite.animator.stop().playAnimation('move');
+            cat.box.animate([{ left: `${cat.x}px`, top: `${cat.y}px` }, { left: `${Math.round(tx)}px`, top: `${Math.round(ty)}px` }],
+                { duration: 420, easing: 'cubic-bezier(.45, 0, .25, 1)', fill: 'forwards' });
+        }, 500);
+        this._after(() => {
+            cat.box.getAnimations().forEach(a => a.cancel());
+            Object.assign(cat.box.style, { left: `${Math.round(tx)}px`, top: `${Math.round(ty)}px` });
+            cat.x = tx;
+            cat.y = ty;
+            cat.sprite.animator.stop().playAnimation('idle');
+            for (let n = 0; n < 3; n++) {
+                this._after(() => {
+                    if (this.inScene) {
+                        this._catShot(cat, { x: body.x, y: body.y + (n - 1) * 14 }, 0.3);
+                    }
+                }, n * 180);
+            }
+        }, 930);
+        this._after(() => {
+            if (!this.inScene) {
+                return;
+            }
+            const here = parseFloat(getComputedStyle(this.showdownBoss.box).left);
+            this.showdownBoss.box.classList.add('draw-lane-white');
+            this._after(() => this.showdownBoss.box.classList.remove('draw-lane-white'), 160, true);
+            this._knockBack(here);
+            this._catVanish(cat);
+        }, 1530);
+        this._after(() => cat.box.remove(), 2100, true);
+    }
+
+    /**
+     * A holder standing on the ground line of the lane at x, which hides
+     * whatever goes below the ground: what is inside it rises out of the
+     * ground or sinks into it (move its content down past y 0).
+     *
+     * @param {number} x - Lane pixels.
+     * @returns {HTMLElement}
+     */
+    _groundHolder(x) {
+        const holder = drawEl('div', 'draw-ground-clip');
+        holder.style.left = `${Math.round(x)}px`;
+        this.showdownLane.appendChild(holder);
+        return holder;
+    }
+
+    /**
+     * The screen fades to black; the winner screen is put in place while it
+     * is all black, then the dark fades away from it.
+     */
+    _blackout() {
+        const dark = drawEl('div', 'draw-blackout');
+        this.arena.root.appendChild(dark);
+        dark.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-in', fill: 'forwards' });
+        this._after(() => {
+            const el = this.arena.el;
+            el.getAnimations().forEach(a => a.cancel());
+            Object.assign(el.style, { transform: '', transition: '', transformOrigin: '' });
+            this._closeShowdown();
+            dark.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1100, delay: 250, easing: 'ease-out', fill: 'forwards' });
+            this._after(() => dark.remove(), 1400, true);
+        }, 750);
+    }
+
+    /**
+     * A townsfolk ghost of the dark pact (1 to 3) rising out of the ground at
+     * a point of the lane: a ground holder, a lifter that moves it up and
+     * down (lane pixels, 0 = standing on the ground) and its sprite.
+     *
+     * @param {number} n - Which ghost.
+     * @param {number} x - Lane pixels.
+     * @param {number} rise - How long it takes to come out (ms).
+     * @returns {{n: number, holder: HTMLElement, lifter: HTMLElement, sprite: Sprite, x: number, y: number}}
+     */
+    _pactGhost(n, x, rise) {
+        const fx = DRAW_DATA.showdownFx.ghosts;
+        const holder = this._groundHolder(x);
+        const lifter = drawEl('div', 'draw-pact-ghost');
+        holder.appendChild(lifter);
+        // mirrors the ghost (it faces right) without moving it: its feet are on the mirror's axis
+        const face = drawEl('div', 'draw-pact-ghost');
+        lifter.appendChild(face);
+        const sprite = new Sprite(face, fx, { scale: 4, pivot: { x: 16, y: 93 }, className: 'draw-sprite' });
+        sprite.animator.playAnimation(`g${n}_idle`);
+        // the move row's middle frames, looped: arms raised, to drag the boss down
+        sprite.animator.defineSlice(`g${n}_raise`, `g${n}_move`, { start: 2, end: 4, loop: true });
+        this.arena.track(sprite.animator, true);
+        const below = fx.anims.g1_idle.box[3] * 4 + 8;
+        lifter.animate([{ transform: `translateY(${below}px)` }, { transform: 'translateY(0)' }],
+            { duration: rise, easing: 'cubic-bezier(.2, .6, .35, 1)', fill: 'forwards' });
+        return { n, holder, lifter, sprite, x, y: 0, face: (left) => { face.style.transform = left ? 'scaleX(-1)' : ''; } };
+    }
+
+    /** Moves a pact ghost to a point (lane pixels; y is how high it floats, negative up), its holder along the ground. */
+    _ghostTo(ghost, x, y, ms) {
+        ghost.sprite.animator.stop().playAnimation(`g${ghost.n}_move`);
+        ghost.holder.animate([{ left: `${ghost.x}px` }, { left: `${Math.round(x)}px` }], { duration: ms, easing: 'cubic-bezier(.45, 0, .3, 1)', fill: 'forwards' });
+        ghost.lifter.getAnimations().forEach(a => a.cancel());
+        ghost.lifter.animate([{ transform: `translateY(${ghost.y}px)` }, { transform: `translateY(${Math.round(y)}px)` }],
+            { duration: ms, easing: 'cubic-bezier(.45, 0, .3, 1)', fill: 'forwards' });
+        ghost.x = x;
+        ghost.y = y;
+        this._after(() => ghost.sprite.animator.stop().playAnimation(`g${ghost.n}_idle`), ms, true);
+    }
+
+    /**
+     * Fire breathing out of both sides of a hero, angled up, looping (the
+     * left one mirrored).
+     *
+     * @param {object} hero - Scene hero.
+     * @returns {HTMLElement[]}
+     */
+    _pactFires(hero) {
+        const fx = DRAW_DATA.showdownFx.firebreath;
+        const [, , bw, bh] = this._idleBox(hero.state.def);
+        const heroX = parseFloat(hero.box.style.left);
+        // close to the hero, from its feet on the ground, behind it (the hero stands at depth 3)
+        return [-1, 1].map((side) => {
+            const box = drawEl('div', 'draw-pact-fire');
+            Object.assign(box.style, { left: `${Math.round(heroX + side * bw * hero.scale * 0.1)}px`, top: `${Math.round(hero.y - 4)}px`,
+                transform: `scaleX(${side}) rotate(-38deg)`, zIndex: '2' });
+            // the flame comes out of the left end of its drawing: that point goes on the hero's side
+            const sprite = new Sprite(box, fx, { scale: 3, pivot: { x: 6, y: 18 }, className: 'draw-sprite' });
+            sprite.animator.playAnimation('play');
+            this.arena.track(sprite.animator, true);
+            this.showdownLane.appendChild(box);
+            box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, fill: 'both' });
+            return box;
+        });
+    }
+
+    /**
+     * The dark pact finale (about 7.5 s), under its ominous music from the
+     * start: the hero concentrates, fire breathing out of both sides as the
+     * camera closes in and the scene darkens; three townsfolk ghosts rise out of the ground before them and
+     * float to the boss while the camera follows; they grab it, an arcane
+     * circle fades in under them and little fires light up around; then they all sink into the ground, the screen fades
+     * to black and comes back on the winner screen.
+     *
+     * @param {object} hero - Scene hero.
+     */
+    _pactFull(hero) {
+        const boss = this.showdownBoss;
+        boss.box.style.left = getComputedStyle(boss.box).left;
+        boss.box.style.transition = 'none';
+        boss.animator.stop().playAnimation('idle');
+        hero.animator.stop().playAnimation('idle');
+        hero.box.classList.add('draw-pact-glow');
+        hero.box.style.zIndex = '3';
+        this._sfx('pact_hum', { force: true, volume: 0.45 });
+        if (this.sound) {
+            this.sound.playMusic(900, 'ominous');
+        }
+
+        const look = this._cameraLook();
+        const heroX = parseFloat(hero.box.style.left);
+        const heroH = this._idleBox(hero.state.def)[3] * hero.scale;
+        const onHero = look(heroX + 110, hero.y - heroH * 0.6, 1.35);
+        this._cameraMove('translate(0px, 0px) scale(1)', onHero, 1600);
+
+        this._after(() => {
+            this._pactFires(hero);
+            this._sfx('fire_roar', { force: true, volume: 0.4 });
+        }, 400);
+        this._after(() => {
+            const dark = drawEl('div', 'draw-pact-dark');
+            this.showdownScene.insertBefore(dark, this.showdownLane);
+            dark.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 900, easing: 'ease-in-out', fill: 'forwards' });
+        }, 900);
+
+        // three ghosts rise out of the ground before the hero
+        const ghosts = [];
+        [110, 190, 270].forEach((dx, i) => this._after(() => {
+            ghosts.push(this._pactGhost(i + 1, heroX + dx, 750));
+            this._sfx('ghost_rise', { force: true, volume: 0.85, pitch: 1 - i * 0.08 });
+        }, 1700 + i * 320));
+
+        // they float to the boss and the camera follows
+        const body = this._bossBody();
+        const onBoss = look(body.x, body.y, 1.3);
+        // around it, looking at it: one on each side and one behind (x, how high it floats, faces left, depth)
+        const grab = [[body.x - body.w * 0.62, -body.h * 0.3, false, 3], [body.x + body.w * 0.08, -body.h * 0.62, false, 1],
+            [body.x + body.w * 0.62, -body.h * 0.3, true, 3]];
+        this._after(() => {
+            this._cameraMove(onHero, onBoss, 1100);
+            boss.box.style.zIndex = '2';
+            ghosts.forEach((ghost, i) => this._after(() => {
+                const [x, y, left, depth] = grab[i];
+                ghost.holder.style.zIndex = String(depth);
+                this._ghostTo(ghost, x, y, 1050);
+                // the one passing to the far side turns to face the boss when it arrives
+                this._after(() => ghost.face(left), 900, true);
+            }, i * 140));
+        }, 3000);
+
+        // they grab it: the arcane circle under them, the ominous music, little fires around
+        let circle = null;
+        this._after(() => {
+            this._sfx('grab', { force: true, volume: 0.18 });
+            boss.animator.stop().playAnimation('hurt').playAnimation('idle');
+            boss.box.classList.add('draw-pact-held');
+            const fx = DRAW_DATA.showdownFx.arcane_circle;
+            circle = drawEl('div', 'draw-pact-circle');
+            Object.assign(circle.style, { left: `${Math.round(body.x)}px`, top: '0px' });
+            const ring = new Sprite(circle, fx, { scale: 4, pivot: { x: fx.w / 2, y: 33 }, className: 'draw-sprite' });
+            ring.animator.playAnimation('play');
+            this.arena.track(ring.animator, true);
+            this.showdownLane.insertBefore(circle, boss.box);
+            circle.animate([{ opacity: 0 }, { opacity: 0.95 }], { duration: 900, easing: 'ease-in', fill: 'forwards' });
+            const flame = DRAW_DATA.showdownFx.little_fire;
+            for (let i = 0; i < 8; i++) {
+                this._after(() => {
+                    const a = (i / 8) * Math.PI * 2 + 0.3;
+                    const fire = drawEl('div', 'draw-pact-flame');
+                    Object.assign(fire.style, { left: `${Math.round(body.x + Math.cos(a) * body.w * 0.95)}px`,
+                        top: `${Math.round(Math.sin(a) * 52)}px`, zIndex: String(Math.sin(a) > 0 ? 6 : 1) });
+                    const sprite = new Sprite(fire, flame, { scale: 4, className: 'draw-sprite' });
+                    sprite.animator.playAnimation('play');
+                    this.arena.track(sprite.animator, true);
+                    this.showdownLane.appendChild(fire);
+                    fire.animate([{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 300, fill: 'both' });
+                    this._sfx('flame_pop', { force: true, volume: 0.1, pitch: 0.9 + Math.random() * 0.3 });
+                }, 400 + i * 130);
+            }
+        }, 4200);
+
+        // they raise their arms
+        this._after(() => {
+            for (const ghost of ghosts) {
+                ghost.sprite.animator.stop().playAnimation(`g${ghost.n}_raise`);
+            }
+        }, 5400);
+
+        // they all sink into the ground, the camera closing in on the boss's end
+        this._after(() => {
+            this._cameraMove(onBoss, look(body.x, body.y * 0.4, 1.8), 1600, 'cubic-bezier(.35, 0, .6, 1)');
+            // a ghostly moan sliding down as they drag it under (no defeat thud), quiet under the music
+            this._sfx('drag_down', { force: true, volume: 0.55 });
+            this._bossFalls(true, true);
+            boss.box.classList.remove('draw-pact-held');
+            boss.box.classList.add('draw-ground-clip');
+            const depth = body.h + 40;
+            for (const part of boss.box.children) {
+                part.animate([{ translate: '0 0' }, { translate: `0 ${depth}px` }], { duration: 1300, easing: 'cubic-bezier(.55, 0, .9, .45)', fill: 'forwards' });
+            }
+            for (const ghost of ghosts) {
+                ghost.lifter.getAnimations().forEach(a => a.cancel());
+                ghost.lifter.animate([{ transform: `translateY(${ghost.y}px)` }, { transform: `translateY(${depth + 140}px)` }],
+                    { duration: 1300, easing: 'cubic-bezier(.55, 0, .9, .45)', fill: 'forwards' });
+            }
+            const root = this.arena.root;
+            const started = performance.now();
+            clearInterval(this._rumbleTimer);
+            this._rumbleTimer = setInterval(() => {
+                const amp = 3 * Math.max(0, 1 - (performance.now() - started) / 1500);
+                root.style.transform = `translate(${((Math.random() * 2 - 1) * amp).toFixed(1)}px, ${((Math.random() * 2 - 1) * amp * 0.6).toFixed(1)}px)`;
+            }, 40);
+        }, 5700);
+
+        // the screen fades to black and comes back on the winner screen
+        this._after(() => {
+            clearInterval(this._rumbleTimer);
+            this.arena.root.style.transform = '';
+            this._blackout();
+        }, 7000);
+    }
+
+    /**
+     * The dark pact finale, small (about 1.6 s): the hero concentrates, one
+     * ghost rises out of the ground before them, floats at the boss, grabs
+     * it and passes on, knocking it back.
+     *
+     * @param {object} hero - Scene hero.
+     */
+    _pactSmall(hero) {
+        hero.box.classList.add('draw-pact-glow');
+        this._after(() => hero.box.classList.remove('draw-pact-glow'), 1700, true);
+        const heroX = parseFloat(hero.box.style.left);
+        const ghost = this._pactGhost(1 + Math.floor(Math.random() * 3), heroX + 100, 450);
+        this._sfx('ghost_rise', { force: true, volume: 0.8 });
+        const body = this._bossBody();
+        this._after(() => this._ghostTo(ghost, body.x - body.w * 0.3, -body.h * 0.25, 500), 500);
+        this._after(() => {
+            if (!this.inScene) {
+                return;
+            }
+            const here = parseFloat(getComputedStyle(this.showdownBoss.box).left);
+            this._sfx('grab', { force: true, volume: 0.18 });
+            this._knockBack(here);
+            ghost.sprite.animator.stop().playAnimation(`g${ghost.n}_pass`, { onSequenceEnd: () => ghost.holder.remove() });
+        }, 1050);
+        this._after(() => ghost.holder.remove(), 2000, true);
+    }
+
+    /**
      * The content box of a sprite's idle pose.
      *
      * @param {object} def - Hero or boss definition.
@@ -2754,8 +3349,9 @@ class DrawPlayback {
      * Everyone spoke: the boss stops, is struck down, and the winners are celebrated.
      *
      * @param {boolean} [flash] - The screen flash takes over the transition to the winner screen.
+     * @param {boolean} [quiet] - Without the defeat's thud (a finale with a sound of its own for it).
      */
-    _bossFalls(flash) {
+    _bossFalls(flash, quiet = false) {
         clearInterval(this._showdownTick);
         const boss = this.showdownBoss;
         boss.box.style.left = getComputedStyle(boss.box).left;
@@ -2763,7 +3359,9 @@ class DrawPlayback {
         boss.animator.stop().playAnimation('hurt').playAnimation('die');
         boss.box.classList.add('draw-lane-dead');
         this.countdown.textContent = '';
-        this._sfx('boss_down', { force: true }, 150);
+        if (!quiet) {
+            this._sfx('boss_down', { force: true }, 150);
+        }
         if (!flash) {
             this._after(() => this._closeShowdown(), 2200);
         }

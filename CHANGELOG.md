@@ -5,6 +5,31 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.15.0 — 2026-11-30
+
+### Added
+- A hero can bring a victory finale of their own (the game's manifest
+  says so): it always plays for that hero, the game profile shows it in
+  place of the finale choice for that side, and owning the hero includes
+  owning it.
+
+### Fixed
+- Checking a code for a finale tied to a hero of one side only (like a
+  ranged-only hero) previews it on that side, with that hero.
+
+### Changed
+- Battle draw 1.6.1 rebuilt: new heroes Healer (ranged, with her own
+  finale, Angel Choir) and Succubus, a new finale (Dark Pact, with its
+  own music), and the Adventuress free for everyone. New heroes and
+  finales are not free: given, redeemed or bought.
+- A giveaway's public prize page shows the prizes as big cards of the
+  game's own art: its background, logo and box art, the platform, the
+  developer and year, and a few words about the game; several keys of
+  the same game are one card ("3 keys"), a bundle shows the games it
+  includes, and the first prize still in play is featured. The page
+  opens on a banner of the prizes' art with how many games are to win;
+  the prizes already won follow, quieter, with the winner's name.
+
 ## 0.14.2 — 2026-11-27
 
 ### Fixed

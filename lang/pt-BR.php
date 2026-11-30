@@ -639,6 +639,10 @@ return [
             'activate_streamorg' => 'Ativar no StreamOrg',
             'nav_redeem' => 'Resgatar código',
             'area_link' => 'Minha área de espectador',
+            'prize_keys' => '%d chaves',
+            'prize_featured' => 'Destaque',
+            'prize_includes' => 'Inclui mais %d',
+            'prizes_in_play' => '%d jogos para ganhar',
         ],
 
         'privacy' => [
@@ -3817,6 +3821,7 @@ Sonic Lost World GGGGG-HHHHH-IIIII',
             'scene_help' => 'Onde seus heróis aparecem aqui e na sua página pública: cada um no seu quadro do cenário.',
             'state_key_unavailable' => 'Esta chave não pode ser usada agora: ela está num sorteio, a caminho numa transferência, num pacote, ou já foi resgatada.',
             'state_nothing' => 'Este código não dá nada no momento: os visuais dele não estão mais no jogo.',
+            'own_finale' => 'Final próprio deste herói, sempre vem junto',
         ],
 
         'cosmetics' => [

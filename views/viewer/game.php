@@ -5,8 +5,9 @@
  * the chosen effect around them; "attack" plays their attacks), and a
  * picker per slot (melee hero, ranged hero, effect, victory finale) shows
  * every option the viewer owns animated (a finale per side, only those
- * that fit the side's hero); a change shows on the stage at once and is
- * kept with "Save".
+ * that fit the side's hero; a hero that brings a finale of their own shows
+ * that one instead of a choice); a change shows on the stage at once and
+ * is kept with "Save".
  * Without animation data the still previews stand in.
  *
  * @var array $viewer
@@ -99,7 +100,7 @@ $effectLayer = static fn (array $effect, ?array $hero): string => View::partial(
                             <div class="gp-options">
                                 <?php foreach ($mine($side) as $item): ?>
                                     <label class="gp-option" data-gp-option>
-                                        <input type="radio" name="<?= $side ?>" value="<?= e($item['id']) ?>"<?= ($game['look'][$side] ?? null) === $item['id'] ? ' checked' : '' ?>>
+                                        <input type="radio" name="<?= $side ?>" value="<?= e($item['id']) ?>"<?= $item['finale'] !== null ? ' data-own-finale="' . e($item['finale']) . '"' : '' ?><?= ($game['look'][$side] ?? null) === $item['id'] ? ' checked' : '' ?>>
                                         <span class="gp-option-art">
                                             <?php if (isset($heroes[$item['id']])): ?>
                                                 <?= View::partial('viewer/_sprite', ['sprite' => $heroes[$item['id']], 'side' => $side]) ?>
@@ -115,8 +116,32 @@ $effectLayer = static fn (array $effect, ?array $hero): string => View::partial(
 
                             <h3 class="gp-sub"><?= e(__('ui.viewer_game.finale_' . $side)) ?></h3>
                             <p class="vk-help"><?= e(__('ui.viewer_game.finale_help')) ?></p>
+                            <?php
+                            $ownNow = GameProfiles::heroFinale($name, $side, $game['look'][$side] ?? null);
+                            $owns   = [];
+                            foreach ($mine($side) as $hero) {
+                                if ($hero['finale'] !== null) {
+                                    $owns[$hero['finale']][] = $hero['id'];
+                                }
+                            }
+                            ?>
                             <div class="gp-options" data-gp-finales="<?= $side ?>">
-                                <?php foreach ($mine('finales') as $item): $fits = GameProfiles::finaleFits($item, $side, $game['look'][$side] ?? null); ?>
+                                <?php foreach ($owns as $finaleId => $withHeroes): $item = array_values(array_filter($game['catalog']['finales'], static fn (array $f): bool => $f['id'] === $finaleId))[0] ?? null; if ($item === null) { continue; } ?>
+                                    <div class="gp-option is-wide gp-own-finale" data-gp-own-finale="<?= e($finaleId) ?>" data-heroes="<?= e(implode(',', $withHeroes)) ?>"<?= $ownNow === $finaleId ? '' : ' hidden' ?>>
+                                        <span class="gp-option-label">
+                                            <span class="gp-option-art gp-option-finale" aria-hidden="true">
+                                                <?php if ($preview($item) !== null): ?><img class="gp-finale-icon" src="<?= e($preview($item)) ?>" alt=""><?php else: ?><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><?php endif; ?>
+                                            </span>
+                                            <span class="gp-option-name"><?= e($label($item)) ?></span>
+                                            <?php if ($hint($item) !== null): ?><span class="gp-option-hint"><?= e($hint($item)) ?></span><?php endif; ?>
+                                            <span class="gp-option-hint gp-only"><?= e(__('ui.viewer_game.own_finale')) ?></span>
+                                        </span>
+                                        <?php if ($game['finalePreview'] !== null): ?>
+                                            <button type="button" class="gp-preview-btn" data-gp-preview="<?= e($item['id']) ?>" data-game="<?= e($name) ?>" data-side="<?= $side ?>">▶ <?= e(__('ui.viewer_game.preview')) ?></button>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                                <?php foreach ($mine('finales') as $item): if (in_array($item['id'], array_keys($owns), true) && $item['heroes'] !== null && array_diff($item['heroes'], array_merge(...array_values($owns))) === []) { continue; } $fits = $ownNow === null && GameProfiles::finaleFits($item, $side, $game['look'][$side] ?? null); ?>
                                     <div class="gp-option is-wide" data-gp-option data-gp-finale data-sides="<?= e(implode(',', $item['sides'] ?? [])) ?>" data-heroes="<?= e(implode(',', $item['heroes'] ?? [])) ?>"<?= $item['default'] ? ' data-default' : '' ?><?= $fits ? '' : ' hidden' ?>>
                                         <label class="gp-option-label">
                                         <input type="radio" name="finale_<?= $side ?>" value="<?= e($item['id']) ?>"<?= ($game['look']['finale_' . $side] ?? null) === $item['id'] ? ' checked' : '' ?>>

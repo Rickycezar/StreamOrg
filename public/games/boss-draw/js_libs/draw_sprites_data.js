@@ -2851,10 +2851,13 @@ const DRAW_DATA = {
      ],
      "loop": false
     },
-    "attack_kick": {
-     "row": 4,
-     "count": 6,
+    "attack_spin_kick": {
+     "row": 5,
+     "count": 9,
      "durations": [
+      100,
+      100,
+      100,
       100,
       100,
       100,
@@ -2864,9 +2867,9 @@ const DRAW_DATA = {
      ],
      "box": [
       3,
-      31,
-      37,
-      33
+      29,
+      47,
+      35
      ],
      "loop": false
     },
@@ -2893,7 +2896,7 @@ const DRAW_DATA = {
     "melee": [
      "attack_attack",
      "attack_attack_2",
-     "attack_kick"
+     "attack_spin_kick"
     ],
     "ranged": [
      "attack_throw"
@@ -3068,7 +3071,7 @@ const DRAW_DATA = {
        ]
       ]
      },
-     "attack_kick": {
+     "attack_spin_kick": {
       "on": true,
       "anchors": [
        [
@@ -3076,23 +3079,35 @@ const DRAW_DATA = {
         64
        ],
        [
-        15.5,
+        14.5,
         64
        ],
        [
-        18.5,
-        61
+        14.5,
+        64
        ],
        [
-        21.5,
-        63
+        17.5,
+        64
+       ],
+       [
+        19.5,
+        62
        ],
        [
         22.5,
-        64
+        60
        ],
        [
-        24.5,
+        26.5,
+        59
+       ],
+       [
+        32.5,
+        60
+       ],
+       [
+        36.5,
         64
        ]
       ]
@@ -3118,6 +3133,659 @@ const DRAW_DATA = {
        ],
        [
         13.5,
+        64
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "healer": {
+   "url": "imagens/game/heroes/healer/sheet.png",
+   "w": 32,
+   "h": 32,
+   "faces": "right",
+   "anchor": [
+    15.5,
+    32
+   ],
+   "anims": {
+    "idle": {
+     "row": 0,
+     "count": 4,
+     "durations": [
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      7,
+      12,
+      21,
+      20
+     ],
+     "loop": true
+    },
+    "walk": {
+     "row": 1,
+     "count": 8,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      5,
+      9,
+      22,
+      23
+     ],
+     "loop": true
+    },
+    "death": {
+     "row": 5,
+     "count": 6,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      3,
+      12,
+      29,
+      20
+     ],
+     "loop": false
+    },
+    "hurt": {
+     "row": 4,
+     "count": 4,
+     "durations": [
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      6,
+      12,
+      22,
+      20
+     ],
+     "loop": false
+    },
+    "holy_spell": {
+     "row": 6,
+     "count": 16,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      0,
+      2,
+      30,
+      30
+     ],
+     "loop": false
+    },
+    "attack_attack": {
+     "row": 3,
+     "count": 5,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      4,
+      12,
+      27,
+      20
+     ],
+     "loop": false
+    }
+   },
+   "attacks": {
+    "ranged": [
+     "attack_attack"
+    ]
+   },
+   "aura": {
+    "size": "p",
+    "anims": {
+     "idle": {
+      "on": true,
+      "anchors": [
+       [
+        15.5,
+        32
+       ],
+       [
+        15.5,
+        32
+       ],
+       [
+        15.5,
+        32
+       ],
+       [
+        15.5,
+        32
+       ]
+      ]
+     },
+     "walk": {
+      "on": true,
+      "anchors": [
+       [
+        15.5,
+        32
+       ],
+       [
+        15.5,
+        30
+       ],
+       [
+        15.5,
+        29
+       ],
+       [
+        15.5,
+        30
+       ],
+       [
+        15.5,
+        32
+       ],
+       [
+        15.5,
+        30
+       ],
+       [
+        15.5,
+        28
+       ],
+       [
+        15.5,
+        30
+       ]
+      ]
+     },
+     "death": {
+      "on": false,
+      "anchors": [
+       [
+        15.5,
+        32
+       ],
+       [
+        15.5,
+        32
+       ],
+       [
+        15.5,
+        32
+       ],
+       [
+        18.5,
+        32
+       ],
+       [
+        16.5,
+        32
+       ],
+       [
+        16.5,
+        32
+       ]
+      ]
+     },
+     "hurt": {
+      "on": true,
+      "anchors": [
+       [
+        15.5,
+        32
+       ],
+       [
+        15.5,
+        32
+       ],
+       [
+        15.5,
+        32
+       ],
+       [
+        15.5,
+        32
+       ]
+      ]
+     },
+     "holy_spell": {
+      "on": true,
+      "anchors": [
+       [
+        15.5,
+        32
+       ],
+       [
+        15.5,
+        32
+       ],
+       [
+        15.5,
+        32
+       ],
+       [
+        14.5,
+        32
+       ],
+       [
+        14.5,
+        30
+       ],
+       [
+        14.5,
+        29
+       ],
+       [
+        14.5,
+        28
+       ],
+       [
+        14.5,
+        29
+       ],
+       [
+        14.5,
+        30
+       ],
+       [
+        14.5,
+        29
+       ],
+       [
+        14.5,
+        28
+       ],
+       [
+        14.5,
+        29
+       ],
+       [
+        14.5,
+        30
+       ],
+       [
+        15.5,
+        32
+       ],
+       [
+        15.5,
+        32
+       ],
+       [
+        15.5,
+        32
+       ]
+      ]
+     },
+     "attack_attack": {
+      "on": true,
+      "anchors": [
+       [
+        15.5,
+        32
+       ],
+       [
+        15.5,
+        32
+       ],
+       [
+        14.5,
+        32
+       ],
+       [
+        14.5,
+        32
+       ],
+       [
+        15.5,
+        32
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "succubus": {
+   "url": "imagens/game/heroes/succubus/sheet.png",
+   "w": 64,
+   "h": 64,
+   "faces": "right",
+   "anchor": [
+    28.5,
+    64
+   ],
+   "anims": {
+    "idle": {
+     "row": 0,
+     "count": 4,
+     "durations": [
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      14,
+      39,
+      26,
+      25
+     ],
+     "loop": true
+    },
+    "walk": {
+     "row": 1,
+     "count": 8,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      14,
+      36,
+      26,
+      28
+     ],
+     "loop": true
+    },
+    "death": {
+     "row": 5,
+     "count": 5,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      14,
+      40,
+      33,
+      24
+     ],
+     "loop": false
+    },
+    "hurt": {
+     "row": 4,
+     "count": 4,
+     "durations": [
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      14,
+      39,
+      26,
+      25
+     ],
+     "loop": false
+    },
+    "attack_whip": {
+     "row": 2,
+     "count": 6,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      8,
+      32,
+      53,
+      32
+     ],
+     "loop": false
+    },
+    "attack_kiss": {
+     "row": 3,
+     "count": 8,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      14,
+      40,
+      45,
+      24
+     ],
+     "loop": false
+    }
+   },
+   "attacks": {
+    "melee": [
+     "attack_whip"
+    ],
+    "ranged": [
+     "attack_kiss"
+    ]
+   },
+   "aura": {
+    "size": "m",
+    "anims": {
+     "idle": {
+      "on": true,
+      "anchors": [
+       [
+        28.5,
+        64
+       ],
+       [
+        28.5,
+        64
+       ],
+       [
+        28.5,
+        64
+       ],
+       [
+        28.5,
+        64
+       ]
+      ]
+     },
+     "walk": {
+      "on": true,
+      "anchors": [
+       [
+        28.5,
+        64
+       ],
+       [
+        28.5,
+        61
+       ],
+       [
+        28.5,
+        59
+       ],
+       [
+        28.5,
+        62
+       ],
+       [
+        28.5,
+        64
+       ],
+       [
+        28.5,
+        62
+       ],
+       [
+        28.5,
+        60
+       ],
+       [
+        28.5,
+        63
+       ]
+      ]
+     },
+     "death": {
+      "on": false,
+      "anchors": [
+       [
+        28.5,
+        64
+       ],
+       [
+        28.5,
+        64
+       ],
+       [
+        28.5,
+        64
+       ],
+       [
+        30.5,
+        64
+       ],
+       [
+        34.5,
+        64
+       ]
+      ]
+     },
+     "hurt": {
+      "on": true,
+      "anchors": [
+       [
+        28.5,
+        64
+       ],
+       [
+        28.5,
+        64
+       ],
+       [
+        28.5,
+        64
+       ],
+       [
+        28.5,
+        64
+       ]
+      ]
+     },
+     "attack_whip": {
+      "on": true,
+      "anchors": [
+       [
+        28.5,
+        64
+       ],
+       [
+        25.5,
+        64
+       ],
+       [
+        32.5,
+        64
+       ],
+       [
+        31.5,
+        64
+       ],
+       [
+        29.5,
+        64
+       ],
+       [
+        28.5,
+        64
+       ]
+      ]
+     },
+     "attack_kiss": {
+      "on": true,
+      "anchors": [
+       [
+        28.5,
+        64
+       ],
+       [
+        29.5,
+        64
+       ],
+       [
+        30.5,
+        64
+       ],
+       [
+        31.5,
+        64
+       ],
+       [
+        31.5,
+        64
+       ],
+       [
+        29.5,
+        64
+       ],
+       [
+        29.5,
+        64
+       ],
+       [
+        28.5,
         64
        ]
       ]
@@ -3279,7 +3947,9 @@ const DRAW_DATA = {
    "attacks": {
     "melee": [
      "attack_attack",
-     "attack_attack_2",
+     "attack_attack_2"
+    ],
+    "ranged": [
      "attack_attack_3"
     ]
    },
@@ -12496,6 +13166,7 @@ const DRAW_DATA = {
    "elven_druid",
    "adventurer_naked",
    "santa",
+   "succubus",
    "adventurer_female",
    "dwarf_berserker",
    "elite_knight",
@@ -12518,6 +13189,9 @@ const DRAW_DATA = {
    "elven_druid_of_the_raven",
    "adventurer_naked",
    "santa",
+   "healer",
+   "succubus",
+   "adventurer_female",
    "elite_mage",
    "elven_archeress",
    "elven_wizard",
@@ -14434,6 +15108,449 @@ const DRAW_DATA = {
       7,
       63,
       63
+     ],
+     "loop": false
+    }
+   }
+  },
+  "cat_shot": {
+   "url": "imagens/game/effects/holy_cat/sheet.png",
+   "w": 32,
+   "h": 32,
+   "anims": {
+    "play": {
+     "row": 5,
+     "count": 1,
+     "durations": [
+      100
+     ],
+     "box": [
+      11,
+      15,
+      11,
+      3
+     ],
+     "loop": true
+    }
+   }
+  },
+  "cat_hit": {
+   "url": "imagens/game/effects/holy_cat/sheet.png",
+   "w": 32,
+   "h": 32,
+   "anims": {
+    "play": {
+     "row": 6,
+     "count": 3,
+     "durations": [
+      100,
+      100,
+      100
+     ],
+     "box": [
+      12,
+      11,
+      9,
+      11
+     ],
+     "loop": false
+    }
+   }
+  },
+  "big_boom": {
+   "url": "imagens/game/effects/big_explosion/sheet.png",
+   "w": 192,
+   "h": 160,
+   "anims": {
+    "play": {
+     "row": 0,
+     "count": 10,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      8,
+      23,
+      182,
+      129
+     ],
+     "loop": false
+    }
+   }
+  },
+  "firebreath": {
+   "url": "imagens/game/effects/fire_breath_loop/sheet.png",
+   "w": 32,
+   "h": 32,
+   "anims": {
+    "play": {
+     "row": 0,
+     "count": 16,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      6,
+      11,
+      23,
+      14
+     ],
+     "loop": true
+    }
+   }
+  },
+  "arcane_circle": {
+   "url": "imagens/game/effects/arcane_floor/sheet.png",
+   "w": 96,
+   "h": 64,
+   "anims": {
+    "play": {
+     "row": 0,
+     "count": 12,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      7,
+      8,
+      82,
+      49
+     ],
+     "loop": true
+    }
+   }
+  },
+  "little_fire": {
+   "url": "imagens/library/environment/candle_flame/sheet.png",
+   "w": 16,
+   "h": 16,
+   "anims": {
+    "play": {
+     "row": 0,
+     "count": 6,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      6,
+      5,
+      4,
+      7
+     ],
+     "loop": true
+    }
+   }
+  },
+  "holy_cat": {
+   "url": "imagens/game/effects/holy_cat/sheet.png",
+   "w": 32,
+   "h": 32,
+   "anims": {
+    "vanish": {
+     "row": 4,
+     "count": 5,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      3,
+      0,
+      26,
+      29
+     ],
+     "loop": false
+    },
+    "idle": {
+     "row": 1,
+     "count": 6,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      2,
+      0,
+      27,
+      32
+     ],
+     "loop": true
+    },
+    "move": {
+     "row": 2,
+     "count": 6,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      7,
+      3,
+      19,
+      23
+     ],
+     "loop": true
+    },
+    "attack": {
+     "row": 3,
+     "count": 6,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      3,
+      4,
+      26,
+      26
+     ],
+     "loop": false
+    }
+   }
+  },
+  "ghosts": {
+   "url": "imagens/library/npcs/ghost_medieval_townsfolk/sheet.png",
+   "w": 32,
+   "h": 96,
+   "anims": {
+    "g1_idle": {
+     "row": 0,
+     "count": 8,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      4,
+      67,
+      23,
+      26
+     ],
+     "loop": true
+    },
+    "g1_move": {
+     "row": 1,
+     "count": 8,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      8,
+      67,
+      20,
+      26
+     ],
+     "loop": true
+    },
+    "g1_pass": {
+     "row": 4,
+     "count": 7,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      6,
+      40,
+      19,
+      52
+     ],
+     "loop": false
+    },
+    "g2_idle": {
+     "row": 5,
+     "count": 8,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      6,
+      66,
+      20,
+      27
+     ],
+     "loop": true
+    },
+    "g2_move": {
+     "row": 6,
+     "count": 8,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      7,
+      66,
+      24,
+      27
+     ],
+     "loop": true
+    },
+    "g2_pass": {
+     "row": 9,
+     "count": 7,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      5,
+      37,
+      21,
+      55
+     ],
+     "loop": false
+    },
+    "g3_idle": {
+     "row": 10,
+     "count": 8,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      6,
+      68,
+      21,
+      25
+     ],
+     "loop": true
+    },
+    "g3_move": {
+     "row": 11,
+     "count": 8,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      10,
+      68,
+      22,
+      25
+     ],
+     "loop": true
+    },
+    "g3_pass": {
+     "row": 14,
+     "count": 7,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      7,
+      27,
+      19,
+      65
      ],
      "loop": false
     }
