@@ -22,8 +22,8 @@ PY
 
 COPY server.py ./
 
-RUN useradd --system --no-create-home voice
-USER voice
+RUN useradd --system --no-create-home --user-group streamorg-voice
+USER streamorg-voice
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
