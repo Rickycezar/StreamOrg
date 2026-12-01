@@ -741,7 +741,8 @@ final class Giveaways
      * a cancelled one, or a surprise before it opens), its streamer, and
      * each prize — the game (with its description, release date,
      * developer, and the other games of a bundle), and who won it — never a
-     * code; and the games' art by game: backdrop (the hero, else the
+     * code, in the streamer's order (the prizes still in play first); and
+     * the games' art by game: backdrop (the hero, else the
      * header), logo, box (the portrait) and wide (the header).
      *
      * @return array{giveaway:array, prizes:list<array>, art:array<int, array<string, string>>}|null
@@ -782,7 +783,7 @@ final class Giveaways
           LEFT JOIN game_platforms gp      ON gp.id = k.game_platform_id
           LEFT JOIN giveaway_winners w     ON w.id = p.winner_id AND w.cancelled_at IS NULL
               WHERE p.giveaway_id = ?
-           ORDER BY (w.id IS NOT NULL), lower(g.title), p.id"
+           ORDER BY (w.id IS NOT NULL), p.position, p.id"
         );
         $stmt->execute([$giveaway['id']]);
         $prizes = $stmt->fetchAll();

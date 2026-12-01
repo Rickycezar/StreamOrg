@@ -5,6 +5,15 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.15.2 — 2026-12-01
+
+### Fixed
+- A giveaway's prize page shows the prizes in the order the streamer put
+  them in (it sorted them by name), so the first prize in that order is the
+  featured one; several keys of the same game no longer jump ahead.
+- StreamOrg's voice: when a reading cannot be saved on the server, the
+  overlay uses the computer's voice instead of getting a broken answer.
+
 ## 0.15.1 — 2026-11-30
 
 This release has database migrations (075: fairer draws; 076: the events

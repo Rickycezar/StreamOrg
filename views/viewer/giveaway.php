@@ -5,9 +5,9 @@
  * it stands and how many games are in play, how to enter by chat, its
  * rules, and the prizes as cards of the game's own art (backdrop, logo,
  * box art), with its platform, developer, year and a few words about it;
- * several keys of the same game are one card ("3 keys", the games with
- * the most keys first), a bundle lists the games it includes, and the
- * first prize still in play is featured. The
+ * in the order the streamer put them in (several keys of the same game
+ * are one card, "3 keys", where its first key is), a bundle lists the
+ * games it includes, and the first prize still in play is featured. The
  * prizes already won follow, quieter, with the winner's name. Never a
  * key code.
  *
@@ -28,7 +28,6 @@ foreach ($prizes as $p) {
     $groups[$key]['count']++;
 }
 $open = array_values($groups);
-usort($open, static fn (array $a, array $b): int => $b['count'] <=> $a['count']);
 $won  = array_values(array_filter($prizes, static fn (array $p): bool => $p['winner_name'] !== null));
 
 $status = match ($g['status']) {

@@ -152,7 +152,7 @@ final class OverlayController
     /** Sends a reading's WAV, or 503 without one. */
     public static function sendAudio(?string $file): never
     {
-        if ($file === null) {
+        if ($file === null || !is_readable($file)) {
             http_response_code(503);
             exit;
         }

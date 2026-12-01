@@ -88,8 +88,12 @@ final class Speech
         }
 
         $tmp = $file . '.' . bin2hex(random_bytes(4));
-        file_put_contents($tmp, $wav);
-        rename($tmp, $file);
+
+        if (@file_put_contents($tmp, $wav) === false || !@rename($tmp, $file)) {
+            @unlink($tmp);
+            ErrorLog::record('warning', 'Speech: cannot save readings in ' . $dir . ' (check that the web server owns it)');
+            return null;
+        }
 
         if (random_int(1, 50) === 1) {
             self::prune($dir);
@@ -130,7 +134,7 @@ final class Speech
     private static function take(string $dir, string $who): bool
     {
         $file   = $dir . '/limit-' . hash('sha256', $who) . '-' . intdiv(time(), 60);
-        $handle = fopen($file, 'c+');
+        $handle = @fopen($file, 'c+');
 
         if ($handle === false) {
             return true;
