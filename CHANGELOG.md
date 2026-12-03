@@ -5,6 +5,13 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.15.3 — 2026-12-02
+
+### Fixed
+- Overlays: chat messages from viewers without badges showed nowhere (the
+  chat widget dropped them, along with their cheers, subs and watch
+  streaks) and filled the browser console with errors.
+
 ## 0.15.2 — 2026-12-01
 
 ### Fixed

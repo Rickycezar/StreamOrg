@@ -440,13 +440,26 @@
         });
     }
 
+    /**
+     * A chatter's roles from a raw chat line's tags. Twitch sends badges as
+     * "set/version,..." text, but a chatter with none comes as true (an empty
+     * tag) and a parsed line as an object, so each is read as a list of sets.
+     */
     function flagsFromTags(tags) {
-        const badges = tags.badges || '';
+        const raw = tags.badges;
+        let sets = [];
+
+        if (typeof raw === 'string') {
+            sets = raw.split(',').map(function (id) { return id.split('/')[0]; });
+        } else if (raw && typeof raw === 'object') {
+            sets = Object.keys(raw);
+        }
+
         return {
-            broadcaster: badges.indexOf('broadcaster') !== -1,
-            mod: tags.mod === '1',
-            vip: badges.indexOf('vip') !== -1,
-            subscriber: badges.indexOf('subscriber') !== -1 || badges.indexOf('founder') !== -1
+            broadcaster: sets.indexOf('broadcaster') !== -1,
+            mod: tags.mod === '1' || tags.mod === true || sets.indexOf('moderator') !== -1,
+            vip: sets.indexOf('vip') !== -1,
+            subscriber: sets.indexOf('subscriber') !== -1 || sets.indexOf('founder') !== -1
         };
     }
 
