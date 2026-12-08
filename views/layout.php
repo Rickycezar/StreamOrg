@@ -41,6 +41,7 @@ $asset = static fn (string $path): string => url($path) . '?v=' . (@filemtime(di
     <script src="<?= e($asset('/assets/vendor/tom-select.js')) ?>" defer data-turbo-track="reload"></script>
     <script src="<?= e($asset('/assets/sound.js')) ?>" defer data-turbo-track="reload"></script>
     <script src="<?= e($asset('/assets/app.js')) ?>" defer data-turbo-track="reload"></script>
+    <script src="<?= e($asset('/assets/charts.js')) ?>" defer data-turbo-track="reload"></script>
 </head>
 <body class="<?= $chrome !== null ? 'has-topbar' : '' ?>">
 <?php if ($chrome !== null): ?>
@@ -98,6 +99,7 @@ $asset = static fn (string $path): string => url($path) . '?v=' . (@filemtime(di
                         '/admin'       => __('ui.label.overview'),
                         '/admin/users' => __('ui.nav.users'),
                         '/admin/data'  => __('ui.admin_data.title'),
+                        '/admin/channels' => __('ui.channel_stats.title'),
                     ],
                     __('ui.nav.catalog') => [
                         '/admin/games'      => __('ui.nav.games'),

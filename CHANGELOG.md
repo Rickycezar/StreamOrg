@@ -5,6 +5,17 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.15.4 — 2026-12-08
+
+### Added
+- Administration → Channels: statistics for every connected channel, with
+  totals, a day-by-day chart, rankings and a sortable table, plus a page for
+  each channel (switch between them from the page) with insights, charts
+  day by day and live by live, a week heat map, categories, audience and
+  loyalty, every live in detail, top viewers, support, raids, giveaways and
+  the account's tools. Periods of 7, 30 or 90 days or 12 months, compared
+  with the period before while that one is still kept.
+
 ## 0.15.3 — 2026-12-02
 
 ### Fixed

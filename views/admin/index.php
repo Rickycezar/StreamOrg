@@ -13,7 +13,7 @@ $tile = static function (string $href, int|string $value, string $label, string 
     return '<a class="tile' . ($level !== '' ? ' tile-' . $level : '') . (is_string($value) && !preg_match('/^[\d.\/]+$/', $value) ? ' tile-text' : '') . '" href="' . e(url($href)) . '"><span class="tile-value">' . e((string) $value) . '</span><span class="tile-label">' . e($label) . '</span></a>';
 };
 $groups = [
-    'ui.nav.admin_people'    => ['/admin/users' => ['ui.nav.users', $activity['accounts']], '/admin/data' => ['ui.admin_data.title', null]],
+    'ui.nav.admin_people'    => ['/admin/users' => ['ui.nav.users', $activity['accounts']], '/admin/data' => ['ui.admin_data.title', null], '/admin/channels' => ['ui.channel_stats.title', null]],
     'ui.nav.catalog'         => ['/admin/games' => ['ui.nav.games', $activity['games']], '/admin/publishers' => ['ui.nav.publishers', $activity['publishers']],
                                  '/admin/developers' => ['ui.nav.developers', $activity['developers']], '/admin/key-sites' => ['ui.nav.key_sites', $activity['key_sites']],
                                  '/admin/import' => ['ui.nav.import', count(array_filter($providers, static fn ($p) => $p->isAvailable())) . '/' . count($providers)]],
