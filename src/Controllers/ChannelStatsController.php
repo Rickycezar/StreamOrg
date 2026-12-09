@@ -82,11 +82,12 @@ final class ChannelStatsController
             'giveaways'  => ChannelStats::giveaways($userId, $days),
             'insights'   => ChannelStats::insights($channel, ChannelStats::comparable('avg_viewers', $days) ? $prev : null, $broadcasts, $heat, $categories, $audience),
             'account'    => $withAccount ? ChannelStats::account($userId, $days) : null,
+            'links'      => $withAccount,
         ];
     }
 
     /** The signed-in person's time zone, for days and hours. */
-    private static function timezone(): string
+    public static function timezone(): string
     {
         return ChannelStats::timezone((string) (Auth::user()['timezone'] ?? Config::get('app.timezone', 'UTC')));
     }

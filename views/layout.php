@@ -99,7 +99,7 @@ $asset = static fn (string $path): string => url($path) . '?v=' . (@filemtime(di
                         '/admin'       => __('ui.label.overview'),
                         '/admin/users' => __('ui.nav.users'),
                         '/admin/data'  => __('ui.admin_data.title'),
-                        '/admin/channels' => __('ui.channel_stats.title'),
+                        '/admin/channels' => __('ui.channel_stats.title'), '/admin/viewers' => __('ui.audience.viewers_title'), '/admin/categories' => __('ui.categories.title'),
                     ],
                     __('ui.nav.catalog') => [
                         '/admin/games'      => __('ui.nav.games'),

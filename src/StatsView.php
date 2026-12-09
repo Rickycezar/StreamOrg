@@ -153,14 +153,15 @@ final class StatsView
 
     /**
      * When the channel is live, weekday × hour: each cell's shade is the
-     * time live in that hour of the week, its tooltip the average viewers.
+     * time live in that hour of the week, its tooltip the average viewers
+     * ($cell: the tooltip's text, with the hours and the viewers).
      *
      * @param array{hours:array<int, array<int, float>>, viewers:array<int, array<int, float>>, max:float} $heat
      */
-    public static function heatmap(array $heat): string
+    public static function heatmap(array $heat, string $cell = 'ui.channel_stats.heat_cell', string $empty = 'ui.channel_stats.no_lives'): string
     {
         if ($heat['max'] <= 0) {
-            return '<p class="empty small">' . e(__('ui.channel_stats.no_lives')) . '</p>';
+            return '<p class="empty small">' . e(__($empty)) . '</p>';
         }
 
         $order = [1, 2, 3, 4, 5, 6, 0];
@@ -177,12 +178,31 @@ final class StatsView
                 $hours = $heat['hours'][$day][$h];
                 $level = $hours > 0 ? max(0.12, $hours / $heat['max']) : 0;
                 $title = __('ui.weekday_short.' . ($day === 0 ? 7 : $day)) . ' ' . sprintf('%02d:00', $h) . ' — '
-                    . ($hours > 0 ? sprintf(__('ui.channel_stats.heat_cell'), self::num($hours, 'hours'), self::num($heat['viewers'][$day][$h], 'dec')) : __('ui.channel_stats.heat_empty'));
+                    . ($hours > 0 ? sprintf(__($cell), self::num($hours, 'hours'), self::num($heat['viewers'][$day][$h], 'dec')) : __('ui.channel_stats.heat_empty'));
                 $html .= '<span class="heat-cell" style="--level:' . round($level, 3) . '" title="' . e($title) . '"></span>';
             }
         }
 
         return $html . '</div>';
+    }
+
+    /**
+     * What someone gave, in short ("2 subs · 5 gifted · 300 bits"), or a
+     * dash.
+     *
+     * @param array{subs:int, gifted:int, bits:int} $v
+     */
+    public static function support(array $v): string
+    {
+        $parts = [];
+
+        foreach (['subs' => 'support_subs', 'gifted' => 'support_gifted', 'bits' => 'support_bits'] as $key => $label) {
+            if (($v[$key] ?? 0) > 0) {
+                $parts[] = sprintf(__('ui.audience.' . $label), self::num($v[$key]));
+            }
+        }
+
+        return $parts === [] ? '—' : implode(' · ', $parts);
     }
 
     /**

@@ -19,6 +19,8 @@ $byHrs = array_values(array_filter($channels, static fn (array $c): bool => $c['
 usort($byHrs, static fn (array $x, array $y): int => $y['hours'] <=> $x['hours']);
 $maxAvg = max([1, ...array_column($channels, 'avg_viewers')]);
 ?>
+<?= View::partial('partials/stats_nav', ['active' => 'channels', 'days' => $days]) ?>
+
 <div class="stats-head">
     <div class="stats-title-block">
         <h1><?= e($L('title')) ?></h1>

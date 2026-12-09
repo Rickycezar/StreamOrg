@@ -13,6 +13,8 @@ $pos   = array_search($channel['user_id'], $ids, true);
 $prevC = $pos !== false && $pos > 0 ? $switcher[$pos - 1] : null;
 $nextC = $pos !== false && $pos < count($switcher) - 1 ? $switcher[$pos + 1] : null;
 ?>
+<?= View::partial('partials/stats_nav', ['active' => 'channels', 'days' => $days]) ?>
+
 <div class="stats-head">
     <div class="stats-title-block">
         <a class="muted small" href="<?= e(url('/admin/channels?days=' . $days)) ?>">← <?= e($L('all_channels')) ?></a>
@@ -26,6 +28,10 @@ $nextC = $pos !== false && $pos < count($switcher) - 1 ? $switcher[$pos + 1] : n
             <?php if (!$channel['is_live'] && $channel['last_live']): ?> · <?= e(sprintf($L('last_live'), fmt_datetime($channel['last_live']))) ?><?php endif; ?>
             <?php if ($channel['followers'] !== null): ?> · <?= e(sprintf($L('followers_total'), StatsView::num($channel['followers']))) ?><?php endif; ?>
             · <?= $channel['bot_on'] ? '<span class="badge ok">' . e($L('bot_on')) . '</span>' : '<span class="badge off">' . e($L('bot_off')) . '</span>' ?>
+        </p>
+        <p class="stats-links">
+            <a class="btn small" href="<?= e(url('/admin/channels/audience?id=' . $channel['user_id'] . '&days=' . $days)) ?>"><?= e(__('ui.audience.whole_audience')) ?></a>
+            <a class="btn small" href="<?= e(url('/admin/categories?channel=' . $channel['user_id'] . '&days=' . $days)) ?>"><?= e(__('ui.categories.growth_link')) ?></a>
         </p>
     </div>
 

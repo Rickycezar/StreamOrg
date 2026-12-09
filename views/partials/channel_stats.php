@@ -10,6 +10,7 @@
  * @var array $c @var ?array $prev @var array $daily @var list<array> $broadcasts @var array $heat
  * @var list<array> $categories @var array $audience @var array $events @var list<array> $giveaways
  * @var list<array> $insights @var int $days @var ?array $account
+ * @var ?bool $links people and categories open Administration's viewer and category pages
  */
 $s       = $daily['series'];
 $L       = static fn (string $key): string => __('ui.channel_stats.' . $key);
@@ -17,6 +18,13 @@ $p       = static fn (string $key): ?float => $prev === null || !ChannelStats::c
 $twitch  = static fn (string $login, string $name): string => $login !== ''
     ? '<a href="https://www.twitch.tv/' . e(rawurlencode($login)) . '" target="_blank" rel="noopener noreferrer">' . e($name) . '</a>'
     : e($name);
+$links   = $links ?? false;
+$who     = static fn (array $p): string => $links && ($p['id'] ?? '') !== ''
+    ? '<a href="' . e(url('/admin/viewers/view?id=' . rawurlencode($p['id']) . '&days=' . $days)) . '">' . e($p['name']) . '</a>'
+    : $twitch($p['login'], $p['name']);
+$catLink = static fn (array $cat): string => $links && $cat['category_id'] !== ''
+    ? '<a href="' . e(url('/admin/categories/view?id=' . rawurlencode($cat['category_id']) . '&channel=' . $c['user_id'] . '&days=' . $days)) . '">' . e($cat['category']) . '</a>'
+    : e($cat['category']);
 $chrono  = array_reverse($broadcasts);
 $maxAvg  = max([1, ...array_column($broadcasts, 'avg_viewers')]);
 $maxCatH = max([1, ...array_column($categories, 'chat_hours')]);
@@ -125,7 +133,8 @@ $eventsCut = $days > ChannelStats::EVENTS_DAYS;
 
 <div class="stats-grid">
     <section class="card stats-card">
-        <div class="card-head"><h2><?= e($L('categories')) ?></h2><small class="muted"><?= e($L('categories_hint')) ?></small></div>
+        <div class="card-head"><h2><?= e($L('categories')) ?></h2><small class="muted"><?= e($L('categories_hint')) ?></small>
+            <?php if ($links): ?><a class="small" href="<?= e(url('/admin/categories?channel=' . $c['user_id'] . '&days=' . $days)) ?>"><?= e(__('ui.categories.growth_link')) ?> →</a><?php endif; ?></div>
         <?php if ($categories === []): ?>
             <p class="empty"><?= e($L('no_chat_data')) ?></p>
         <?php else: ?>
@@ -142,7 +151,7 @@ $eventsCut = $days > ChannelStats::EVENTS_DAYS;
                     <tbody>
                     <?php foreach ($categories as $cat): ?>
                         <tr>
-                            <td data-col="category" data-card-title><?= e($cat['category']) ?></td>
+                            <td data-col="category" data-card-title><?= $catLink($cat) ?></td>
                             <td data-col="watched" data-sort="<?= e((string) $cat['chat_hours']) ?>"><?= StatsView::bar($cat['chat_hours'], $maxCatH, StatsView::num($cat['chat_hours'], 'hours')) ?></td>
                             <td data-col="per_live" class="num" data-sort="<?= e((string) round($cat['chat_hours'] / max(1, $cat['broadcasts']), 2)) ?>"><?= e(StatsView::num($cat['chat_hours'] / max(1, $cat['broadcasts']), 'hours')) ?></td>
                             <td data-col="lives" class="num"><?= e(StatsView::num($cat['broadcasts'])) ?></td>
@@ -236,7 +245,8 @@ $eventsCut = $days > ChannelStats::EVENTS_DAYS;
 
 <div class="stats-grid">
     <section class="card stats-card">
-        <div class="card-head"><h2><?= e($L('top_viewers')) ?></h2><small class="muted"><?= e($L('top_viewers_hint')) ?></small></div>
+        <div class="card-head"><h2><?= e($L('top_viewers')) ?></h2><small class="muted"><?= e($L('top_viewers_hint')) ?></small>
+            <?php if ($links): ?><a class="small" href="<?= e(url('/admin/channels/audience?id=' . $c['user_id'] . '&days=' . $days)) ?>"><?= e(__('ui.audience.whole_audience')) ?> →</a><?php endif; ?></div>
         <?php if ($audience['top'] === []): ?>
             <p class="empty"><?= e($L('no_chat_data')) ?></p>
         <?php else: ?>
@@ -254,7 +264,7 @@ $eventsCut = $days > ChannelStats::EVENTS_DAYS;
                     <?php foreach ($audience['top'] as $n => $v): ?>
                         <tr>
                             <td data-col="rank" class="num muted"><?= $n + 1 ?></td>
-                            <td data-col="name" data-card-title><?= $twitch($v['login'], $v['name']) ?></td>
+                            <td data-col="name" data-card-title><?= $who($v) ?></td>
                             <td data-col="watched" data-sort="<?= e((string) $v['watch_hours']) ?>"><?= StatsView::bar($v['watch_hours'], $maxTopW, StatsView::num($v['watch_hours'], 'hours')) ?></td>
                             <td data-col="lives" class="num"><?= e(StatsView::num($v['lives'])) ?></td>
                             <td data-col="messages" class="num"><?= e(StatsView::num($v['messages'])) ?></td>
@@ -295,7 +305,7 @@ $eventsCut = $days > ChannelStats::EVENTS_DAYS;
                     <tbody>
                     <?php foreach ($events['supporters'] as $sup): ?>
                         <tr>
-                            <td data-col="name" data-card-title><?= $twitch($sup['login'], $sup['name']) ?></td>
+                            <td data-col="name" data-card-title><?= $who($sup) ?></td>
                             <td data-col="subs" class="num"><?= e(StatsView::num($sup['subs'])) ?></td>
                             <td data-col="months" class="num"><?= $sup['months'] > 0 ? e(StatsView::num($sup['months'])) : '—' ?></td>
                             <td data-col="gifted" class="num"><?= e(StatsView::num($sup['gifted'])) ?></td>
@@ -311,7 +321,7 @@ $eventsCut = $days > ChannelStats::EVENTS_DAYS;
             <h3 class="stats-sub"><?= e($L('raids_received')) ?></h3>
             <ul class="bar-list">
                 <?php $maxRaid = max(1, ...array_column($events['raids'], 'viewers')); foreach (array_slice($events['raids'], 0, 12) as $r): ?>
-                    <li><span><?= $twitch($r['login'], $r['name']) ?> <small class="muted"><?= e(fmt_datetime($r['at'], 'd/m')) ?></small></span><?= StatsView::bar($r['viewers'], $maxRaid, StatsView::num($r['viewers'])) ?></li>
+                    <li><span><?= $who($r) ?> <small class="muted"><?= e(fmt_datetime($r['at'], 'd/m')) ?></small></span><?= StatsView::bar($r['viewers'], $maxRaid, StatsView::num($r['viewers'])) ?></li>
                 <?php endforeach; ?>
             </ul>
         <?php endif; ?>

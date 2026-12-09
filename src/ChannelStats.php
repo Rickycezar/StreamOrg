@@ -243,12 +243,7 @@ final class ChannelStats
         );
         $statement->execute(['days' => $days, 'tz' => $timezone, 'user' => $userId]);
 
-        $today = new DateTimeImmutable('now', new DateTimeZone($timezone));
-        $list  = [];
-
-        for ($i = $days - 1; $i >= 0; $i--) {
-            $list[] = $today->modify("-{$i} days")->format('Y-m-d');
-        }
+        $list = self::dayList($days);
 
         $index   = array_flip($list);
         $metrics = ['hours', 'lives', 'viewer_hours', 'avg_viewers', 'peak', 'chatters', 'messages', 'new_chatters', 'returning', 'follows', 'subs', 'gifted', 'bits', 'raids'];
@@ -413,12 +408,12 @@ final class ChannelStats
      * the chat's viewer list during them (chat_hours; not Twitch's viewer
      * count, which has no category).
      *
-     * @return list<array{category:string, broadcasts:int, chatters:int, messages:int, chat_hours:float}>
+     * @return list<array{category_id:string, category:string, broadcasts:int, chatters:int, messages:int, chat_hours:float}>
      */
     public static function categories(int $userId, int $days): array
     {
         $statement = self::prepare(
-            "SELECT coalesce(nullif(s.category_name, ''), '—') AS category, count(DISTINCT s.broadcast_id) AS broadcasts,
+            "SELECT s.category_id, coalesce(nullif(max(s.category_name), ''), '—') AS category, count(DISTINCT s.broadcast_id) AS broadcasts,
                     count(DISTINCT s.viewer_id) AS chatters, sum(s.messages) AS messages, sum(s.watch_seconds) AS watch
                FROM chat_viewer_stats s JOIN twitch_broadcasts b ON b.id = s.broadcast_id
               WHERE s.user_id = :user AND b.started_at > now() - make_interval(days => :days) AND " . self::personSql('s') . "
@@ -427,6 +422,7 @@ final class ChannelStats
         $statement->execute(['user' => $userId, 'days' => $days]);
 
         return array_map(static fn (array $r): array => [
+            'category_id'  => (string) $r['category_id'],
             'category'     => (string) $r['category'],
             'broadcasts'   => (int) $r['broadcasts'],
             'chatters'     => (int) $r['chatters'],
@@ -492,7 +488,7 @@ final class ChannelStats
         }
 
         $top = self::prepare(
-            "SELECT coalesce(v.display_name, v.login, s.viewer_id) AS name, v.login,
+            "SELECT s.viewer_id, coalesce(v.display_name, v.login, s.viewer_id) AS name, v.login,
                     count(DISTINCT s.broadcast_id) AS lives, sum(s.messages) AS messages, sum(s.watch_seconds) AS watch,
                     (SELECT min(x.first_seen_at) FROM chat_viewer_stats x WHERE x.user_id = :user AND x.viewer_id = s.viewer_id) AS first_seen,
                     max(s.last_seen_at) AS last_seen
@@ -514,6 +510,7 @@ final class ChannelStats
             'since'     => $trackedSince,
             'partial'   => $trackedSince !== null && strtotime((string) $trackedSince) > self::periodStart($days),
             'top'       => array_map(static fn (array $r): array => [
+                'id'          => (string) $r['viewer_id'],
                 'name'        => (string) $r['name'],
                 'login'       => (string) ($r['login'] ?? ''),
                 'lives'       => (int) $r['lives'],
@@ -543,7 +540,7 @@ final class ChannelStats
 
         $supporters = self::prepare(
             "SELECT * FROM (
-                SELECT coalesce(max(actor_name), max(actor_login), actor_id) AS name, max(actor_login) AS login,
+                SELECT actor_id, coalesce(max(actor_name), max(actor_login), actor_id) AS name, max(actor_login) AS login,
                        coalesce(sum(amount) FILTER (WHERE type = 'cheer'), 0) AS bits,
                        count(*) FILTER (WHERE type = 'gift_sub') + coalesce(sum(amount) FILTER (WHERE type = 'community_gift'), 0) AS gifted,
                        count(*) FILTER (WHERE type IN ('sub', 'resub')) AS subs,
@@ -560,7 +557,7 @@ final class ChannelStats
         $supporters->execute(['user' => $userId, 'days' => $days]);
 
         $raids = self::prepare(
-            "SELECT at, coalesce(actor_name, actor_login) AS name, actor_login AS login, coalesce(amount, 0) AS viewers
+            "SELECT at, actor_id, coalesce(actor_name, actor_login) AS name, actor_login AS login, coalesce(amount, 0) AS viewers
                FROM channel_events WHERE user_id = :user AND type = 'raid' AND at > now() - make_interval(days => :days)
               ORDER BY at DESC LIMIT 30"
         );
@@ -575,11 +572,11 @@ final class ChannelStats
         return [
             'types'      => $byType,
             'supporters' => array_map(static fn (array $r): array => [
-                'name' => (string) $r['name'], 'login' => (string) ($r['login'] ?? ''), 'bits' => (int) $r['bits'],
+                'id' => (string) $r['actor_id'], 'name' => (string) $r['name'], 'login' => (string) ($r['login'] ?? ''), 'bits' => (int) $r['bits'],
                 'gifted' => (int) $r['gifted'], 'subs' => (int) $r['subs'], 'months' => (int) ($r['months'] ?? 0), 'last_at' => (string) $r['last_at'],
             ], $supporters->fetchAll()),
             'raids'      => array_map(static fn (array $r): array => [
-                'at' => (string) $r['at'], 'name' => (string) $r['name'], 'login' => (string) ($r['login'] ?? ''), 'viewers' => (int) $r['viewers'],
+                'at' => (string) $r['at'], 'id' => (string) ($r['actor_id'] ?? ''), 'name' => (string) $r['name'], 'login' => (string) ($r['login'] ?? ''), 'viewers' => (int) $r['viewers'],
             ], $raids->fetchAll()),
         ];
     }
@@ -757,7 +754,7 @@ final class ChannelStats
      * audience: not the streamer, StreamOrg's bot or a known chat bot
      * (written as NOT EXISTS so the database runs them as anti-joins).
      */
-    private static function personSql(string $alias): string
+    public static function personSql(string $alias): string
     {
         $bots = implode(', ', array_map(static fn (string $b): string => "'" . $b . "'", self::BOTS));
 
@@ -771,7 +768,7 @@ final class ChannelStats
      * turned into "from local midnight :days - 1 days ago", so periods are
      * whole days in the viewer's time zone, like the daily charts.
      */
-    private static function prepare(string $sql): PDOStatement
+    public static function prepare(string $sql): PDOStatement
     {
         return Database::connection()->prepare(str_replace('> now() - make_interval(days => :days)', '>= ' . self::startSql(':days'), $sql));
     }
@@ -790,8 +787,31 @@ final class ChannelStats
         return "{$column} >= " . self::startSql(':from') . " AND (CAST(:to AS int) = 0 OR {$column} < " . self::startSql(':to') . ')';
     }
 
+    /**
+     * The local dates of a period of $days days, oldest first, ending today.
+     *
+     * @return list<string>
+     */
+    public static function dayList(int $days): array
+    {
+        $today = new DateTimeImmutable('now', new DateTimeZone(self::$zone));
+        $list  = [];
+
+        for ($i = $days - 1; $i >= 0; $i--) {
+            $list[] = $today->modify("-{$i} days")->format('Y-m-d');
+        }
+
+        return $list;
+    }
+
+    /** The time zone set with useTimezone(). */
+    public static function zone(): string
+    {
+        return self::$zone;
+    }
+
     /** When a period of $days days starts, as a Unix time. */
-    private static function periodStart(int $days): int
+    public static function periodStart(int $days): int
     {
         return (new DateTimeImmutable('today', new DateTimeZone(self::$zone)))->modify('-' . ($days - 1) . ' days')->getTimestamp();
     }

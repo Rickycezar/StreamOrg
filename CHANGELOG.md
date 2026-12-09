@@ -5,6 +5,22 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.15.5 — 2026-12-08
+
+### Added
+- Administration → Viewers: everyone in the channels' chats, searchable
+  and filtered by channel and category, and a page for each viewer with
+  their participation channel by channel (lives, time in chat, messages,
+  follows, support, giveaways), day by day, when they are in the chats,
+  their categories, lives and history.
+- Administration → Categories: the Twitch categories on every channel or
+  one, with how each did against each channel's own level (people in chat
+  at once, new people per hour, how many came back, follows per hour), a
+  growth map of categories × channels, and a page for each category.
+- Channels: each channel's whole audience, by segment (talked, only
+  watched, new, returning, regulars, supporters), category and name;
+  viewers and categories on a channel's page open their own pages.
+
 ## 0.15.4 — 2026-12-08
 
 ### Added

@@ -41,4 +41,19 @@ final class ChannelStatsTest extends TestCase
 
         self::assertSame(1.0, $heat['hours'][6][22], 'Sunday 01:00 UTC is Saturday 22:00 in São Paulo.');
     }
+
+    public function testTheMedianOfLifts(): void
+    {
+        self::assertNull(CategoryStats::median([]));
+        self::assertSame(16.0, CategoryStats::median([27.0, 5.5, 16.0]));
+        self::assertSame(10.8, CategoryStats::median([-25.0, 20.0, 1.5, 40.0]), 'Between the two middle values.');
+    }
+
+    public function testSegmentsAndOrdersFallBackToSafeValues(): void
+    {
+        self::assertSame('all', AudienceStats::segment("x' OR 1=1"));
+        self::assertSame('talkers', AudienceStats::segment('talkers'));
+        self::assertSame('watch', AudienceStats::sort('watch DESC; DROP TABLE users'));
+        self::assertSame('channels', AudienceStats::sort('channels'));
+    }
 }
