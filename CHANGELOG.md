@@ -5,6 +5,13 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.15.6 — 2026-12-15
+
+### Changed
+- Runs on PHP 8.5 (8.2 stops getting security fixes at the end of the
+  year). Image handles and connections are now released the PHP 8.5 way,
+  and one list filter no longer uses an empty value as a key.
+
 ## 0.15.5 — 2026-12-08
 
 ### Added

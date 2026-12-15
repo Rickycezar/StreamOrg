@@ -55,12 +55,12 @@ final class SupportImages
         imagesavealpha($image, true);
         imagefill($image, 0, 0, imagecolorallocatealpha($image, 0, 0, 0, 127));
         imagecopyresampled($image, $source, 0, 0, 0, 0, $w, $h, $width, $height);
-        imagedestroy($source);
+        unset($source);
 
         ob_start();
         imagewebp($image, null, 86);
         $webp = (string) ob_get_clean();
-        imagedestroy($image);
+        unset($image);
 
         $relative  = 'support/' . date('Y-m') . '/' . bin2hex(random_bytes(16)) . '.webp';
         $absolute  = self::root() . '/' . $relative;

@@ -71,7 +71,7 @@ final class ViewerBackgrounds
             throw new UserError(__('ui.viewer_public.error_upload'));
         }
 
-        imagedestroy($image);
+        unset($image);
         self::deleteFile($viewer);
 
         Database::connection()->prepare(

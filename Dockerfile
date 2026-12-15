@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# StreamOrg — production image (PHP 8.2 + Apache).
+# StreamOrg — production image (PHP 8.5 + Apache).
 # Built by Coolify on every push (Dockerfile build pack); see README.md.
 #
 # Persistent data lives in two volumes mounted at runtime:
@@ -20,13 +20,13 @@ RUN composer install --no-dev --prefer-dist --no-interaction --no-progress \
         --optimize-autoloader --ignore-platform-req='ext-*'
 
 # ---- 2. Runtime --------------------------------------------------------------
-FROM php:8.2.35-apache
+FROM php:8.5.13-apache
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
         curl libpq-dev libpng-dev libjpeg62-turbo-dev libwebp-dev \
  && docker-php-ext-configure gd --with-jpeg --with-webp \
- && docker-php-ext-install -j"$(nproc)" pdo_pgsql gd opcache \
+ && docker-php-ext-install -j"$(nproc)" pdo_pgsql gd \
  && rm -rf /var/lib/apt/lists/*
 
 # Production php.ini, then StreamOrg's own settings on top.

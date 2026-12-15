@@ -5,7 +5,7 @@ publishers and key sites send you safe, plans what you will stream on a
 calendar, keeps track of embargoes and deadlines, and updates your Twitch
 channel without leaving the page.
 
-It is a server-rendered PHP 8.2 + PostgreSQL application with no framework,
+It is a server-rendered PHP 8.5 + PostgreSQL application with no framework,
 localized in English and Brazilian Portuguese — served in English on
 streamorg.com and in Portuguese on streamorg.com.br — and currently in a
 private preview. Preview access: streamorg@outlook.com.
@@ -356,7 +356,7 @@ private preview. Preview access: streamorg@outlook.com.
 
 | | |
 |---|---|
-| Server | PHP 8.2 (`pdo_pgsql`, `curl`, `gd`, `mbstring`, `openssl`), no framework |
+| Server | PHP 8.5 (`pdo_pgsql`, `curl`, `gd`, `mbstring`, `openssl`), no framework |
 | Database | PostgreSQL 15+ (uses the `citext` extension) |
 | Front end | Server-rendered views, [Turbo Drive](https://turbo.hotwired.dev/) navigation, [Tom Select](https://tom-select.js.org/) pickers, [FullCalendar](https://fullcalendar.io/), Plus Jakarta Sans on the landing page — vendored, no build step |
 | Chat bot | Node 22+ with `pg` only; Twitch EventSub over Node's built-in WebSocket, Helix over `fetch` |
@@ -439,7 +439,7 @@ to the deployed branch builds and releases a new version.
 
 What the image does:
 
-- PHP 8.2 + Apache serving only `public/`; production `php.ini`, OPcache,
+- PHP 8.5 + Apache serving only `public/`; production `php.ini`, OPcache,
   logs to the container output.
 - On every start, `docker/entrypoint.sh` refuses to run without `APP_KEY` or
   database settings, waits for the database and **applies pending

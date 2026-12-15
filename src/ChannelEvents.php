@@ -36,7 +36,7 @@ final class ChannelEvents
      */
     public static function page(int $userId, ?string $filter, int $page = 1): array
     {
-        $types = $filter === 'unfollows' ? ['unfollow'] : (self::FILTERS[$filter] ?? array_merge(...array_values(self::FILTERS)));
+        $types = $filter === 'unfollows' ? ['unfollow'] : (self::FILTERS[$filter ?? ''] ?? array_merge(...array_values(self::FILTERS)));
         $marks = implode(',', array_fill(0, count($types), '?'));
         $pdo   = Database::connection();
 

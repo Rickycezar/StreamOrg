@@ -99,7 +99,7 @@ final class Http
         $responseBody = curl_exec($ch);
         $status       = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $error        = curl_errno($ch) !== 0 ? curl_error($ch) : null;
-        curl_close($ch);
+        unset($ch);
 
         return [
             'status' => $status,

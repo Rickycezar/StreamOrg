@@ -55,7 +55,7 @@ final class CosmeticArt
 
             $path = 'media/games/' . $gameId . '/' . $size . '.png';
             imagepng($image, dirname(__DIR__) . '/public/' . $path, 6);
-            imagedestroy($image);
+            unset($image);
 
             $pdo->prepare(
                 'INSERT INTO game_images (game_id, kind, path, width, height, bytes, updated_at) VALUES (?, ?, ?, ?, ?, ?, now())
@@ -64,7 +64,7 @@ final class CosmeticArt
             )->execute([$gameId, $size, $path, $w, $h, (int) filesize(dirname(__DIR__) . '/public/' . $path)]);
         }
 
-        imagedestroy($ground);
+        unset($ground);
 
         return true;
     }
@@ -128,13 +128,13 @@ final class CosmeticArt
             imagecopy($gold, $frame, 0, 0, 0, 0, $bw, $bh);
             imagefilter($gold, IMG_FILTER_COLORIZE, 255, 200, 60, 40);
             imagecopyresized($image, $gold, $left - $scale, $top - $scale, 0, 0, $bw * $scale + 2 * $scale, $bh * $scale + 2 * $scale, $bw, $bh);
-            imagedestroy($gold);
+            unset($gold);
         }
 
         imagealphablending($image, true);
         imagecopyresized($image, $frame, $left, $top, 0, 0, (int) ($bw * $scale), (int) ($bh * $scale), (int) $bw, (int) $bh);
-        imagedestroy($frame);
-        imagedestroy($sheet);
+        unset($frame);
+        unset($sheet);
 
         if ($kind === 'effect') {
             $effect = GameProfiles::sprites($game)['effects'][$id] ?? null;
@@ -165,10 +165,10 @@ final class CosmeticArt
             $cx   = (int) round($feetX + $x * $scale / $effect['heroScale']);
             $cy   = (int) round($feetY + $y * $scale / $effect['heroScale']);
             imagecopyresized($image, $frame, (int) ($cx - $size / 2), (int) ($cy - $size / 2), 0, 0, $size, $size, $effect['w'], $effect['h']);
-            imagedestroy($frame);
+            unset($frame);
         }
 
-        imagedestroy($sheet);
+        unset($sheet);
     }
 
     /** Tints an image towards a colour by brightness, keeping its transparency. */

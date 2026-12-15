@@ -64,12 +64,12 @@ final class Avatars
             intdiv($width - $side, 2), intdiv($height - $side, 2),
             self::SIZE, self::SIZE, $side, $side
         );
-        imagedestroy($source);
+        unset($source);
 
         ob_start();
         imagewebp($square, null, 85);
         $webp = (string) ob_get_clean();
-        imagedestroy($square);
+        unset($square);
 
         $directory = dirname(__DIR__) . '/public/media/avatars';
 

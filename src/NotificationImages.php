@@ -52,7 +52,7 @@ final class NotificationImages
         imagesavealpha($image, $clear);
         imagefill($image, 0, 0, $clear ? imagecolorallocatealpha($image, 0, 0, 0, 127) : imagecolorallocate($image, 255, 255, 255));
         imagecopyresampled($image, $source, 0, 0, 0, 0, $w, $h, $width, $height);
-        imagedestroy($source);
+        unset($source);
 
         $folder = dirname(__DIR__) . '/public/media/notifications';
 
@@ -62,7 +62,7 @@ final class NotificationImages
 
         $name = bin2hex(random_bytes(12)) . ($clear ? '.png' : '.jpg');
         $done = $clear ? imagepng($image, $folder . '/' . $name, 8) : imagejpeg($image, $folder . '/' . $name, 85);
-        imagedestroy($image);
+        unset($image);
 
         if (!$done) {
             throw new UserError(__('ui.message.support_image_not_image'));
