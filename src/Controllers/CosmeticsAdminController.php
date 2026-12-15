@@ -34,6 +34,7 @@ final class CosmeticsAdminController
             'texts'    => $game === '' ? [] : Games::texts($game, Lang::locale()),
             'login'    => $login,
             'codes'    => Cosmetics::codes(),
+            'scheduled' => $game === '' ? [] : LookGifts::scheduled($game),
             'created'  => self::takeCreated(),
             'links'    => self::takeLinks(),
         ], __('ui.cosmetics.title'));
@@ -119,7 +120,11 @@ final class CosmeticsAdminController
         }
     }
 
-    /** POST /admin/cosmetics/bulk — gives looks to everybody who fits the criteria now. */
+    /**
+     * POST /admin/cosmetics/bulk — gives looks to everybody who fits the
+     * criteria now, or, with a release moment, schedules the gift: who
+     * fits is worked out at that moment (LookGifts::releaseDue).
+     */
     public static function bulk(): void
     {
         Auth::requireAdmin();
@@ -129,11 +134,18 @@ final class CosmeticsAdminController
 
         try {
             $releaseAt = self::releaseAt((string) ($_POST['release_at'] ?? ''));
-            $done      = LookGifts::giveToMany($game, array_map('strval', (array) ($_POST['items'] ?? [])), array_map('strval', (array) ($_POST['criteria'] ?? [])),
-                (string) ($_POST['match'] ?? 'all'), (string) ($_POST['channel'] ?? ''), (int) Auth::id(), $releaseAt);
-            flash('success', $releaseAt === null
-                ? sprintf(__('ui.cosmetics.bulk_done'), $done['people'], $done['given'])
-                : sprintf(__('ui.cosmetics.bulk_scheduled'), $done['people'], $done['given'], fmt_datetime($releaseAt->format(DATE_ATOM))));
+            $items     = array_map('strval', (array) ($_POST['items'] ?? []));
+            $criteria  = array_map('strval', (array) ($_POST['criteria'] ?? []));
+            $match     = (string) ($_POST['match'] ?? 'all');
+            $channel   = (string) ($_POST['channel'] ?? '');
+
+            if ($releaseAt === null) {
+                $done = LookGifts::giveToMany($game, $items, $criteria, $match, $channel, (int) Auth::id());
+                flash('success', sprintf(__('ui.cosmetics.bulk_done'), $done['people'], $done['given']));
+            } else {
+                $today = LookGifts::schedule($game, $items, $criteria, $match, $channel, (int) Auth::id(), $releaseAt);
+                flash('success', sprintf(__('ui.cosmetics.bulk_scheduled'), fmt_datetime($releaseAt->format(DATE_ATOM)), $today));
+            }
         } catch (UserError $e) {
             flash('error', $e->getMessage());
         }
@@ -160,6 +172,19 @@ final class CosmeticsAdminController
         }
 
         return $at;
+    }
+
+    /** POST /admin/cosmetics/schedule/cancel — a scheduled gift that will not be given. */
+    public static function cancelScheduled(): void
+    {
+        Auth::requireAdmin();
+        Csrf::verify();
+
+        $game = (string) ($_POST['game'] ?? '');
+        $cancelled = LookGifts::cancelScheduled((int) ($_POST['id'] ?? 0));
+        flash($cancelled ? 'success' : 'error', __($cancelled ? 'ui.cosmetics.schedule_cancelled' : 'ui.cosmetics.schedule_not_waiting'));
+
+        redirect('/admin/cosmetics?' . http_build_query(['tab' => 'everybody', 'game' => $game]));
     }
 
     /** GET /admin/cosmetics/code?id= — a code's history. */

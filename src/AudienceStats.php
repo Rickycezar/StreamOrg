@@ -177,7 +177,7 @@ final class AudienceStats
                  GROUP BY 1
              )
              SELECT x.*, coalesce(v.display_name, v.login, x.viewer_id) AS name, coalesce(v.login, '') AS login,
-                    coalesce(nullif(u.display_name, ''), u.username) AS main_name,
+                    " . KeyTransfers::handleSql('u') . " AS main_name,
                     EXISTS (SELECT 1 FROM viewers a WHERE a.twitch_user_id = x.viewer_id) AS has_account,
                     EXISTS (SELECT 1 FROM twitch_connections tc WHERE tc.twitch_user_id = x.viewer_id) AS is_streamer,
                     count(*) OVER () AS total
@@ -335,7 +335,7 @@ final class AudienceStats
              ), k AS (
                 SELECT user_id FROM x UNION SELECT user_id FROM ev UNION SELECT user_id FROM g UNION SELECT user_id FROM w
              )
-             SELECT k.user_id, coalesce(nullif(u.display_name, ''), u.username) AS channel, t.twitch_login,
+             SELECT k.user_id, " . KeyTransfers::handleSql('u') . " AS channel, t.twitch_login,
                     coalesce(x.lives, 0) AS lives, coalesce(x.messages, 0) AS messages, coalesce(x.watch, 0) AS watch, x.last_seen,
                     (SELECT count(*) FROM twitch_broadcasts b WHERE b.user_id = k.user_id AND b.started_at > now() - make_interval(days => :days)) AS channel_lives,
                     (SELECT min(first_seen_at) FROM chat_viewer_stats f WHERE f.user_id = k.user_id AND f.viewer_id = :id) AS first_seen,
@@ -345,7 +345,7 @@ final class AudienceStats
                LEFT JOIN twitch_connections t ON t.user_id = k.user_id
                LEFT JOIN x ON x.user_id = k.user_id LEFT JOIN ev ON ev.user_id = k.user_id
                LEFT JOIN g ON g.user_id = k.user_id LEFT JOIN w ON w.user_id = k.user_id
-              ORDER BY watch DESC, messages DESC, lower(coalesce(nullif(u.display_name, ''), u.username))"
+              ORDER BY watch DESC, messages DESC, lower(" . KeyTransfers::handleSql('u') . ")"
         );
         $statement->execute(['id' => $id, 'days' => $days, 'ch' => $channel]);
 
@@ -446,13 +446,13 @@ final class AudienceStats
         $channel = $scope->filter();
 
         $statement = ChannelStats::prepare(
-            "SELECT tb.id, tb.user_id, coalesce(nullif(u.display_name, ''), u.username) AS channel, tb.started_at, tb.title,
+            "SELECT tb.id, tb.user_id, " . KeyTransfers::handleSql('u') . " AS channel, tb.started_at, tb.title,
                     extract(epoch FROM coalesce(tb.ended_at, tb.last_seen_at) - tb.started_at)::int AS seconds,
                     sum(s.watch_seconds) AS watch, sum(s.messages) AS messages, min(s.first_seen_at) AS arrived,
                     string_agg(DISTINCT s.category_name, ' · ') AS categories
                FROM chat_viewer_stats s JOIN twitch_broadcasts tb ON tb.id = s.broadcast_id JOIN users u ON u.id = tb.user_id
               WHERE s.viewer_id = :id AND tb.started_at > now() - make_interval(days => :days) AND (CAST(:ch AS int) IS NULL OR s.user_id = CAST(:ch AS int)) AND " . self::OWN . "
-              GROUP BY tb.id, u.display_name, u.username
+              GROUP BY tb.id, u.id
               ORDER BY tb.started_at DESC LIMIT 200"
         );
         $statement->execute(['id' => $id, 'days' => $days, 'ch' => $channel]);
@@ -501,7 +501,7 @@ final class AudienceStats
         $channel = $scope->filter();
 
         $statement = ChannelStats::prepare(
-            "SELECT e.at, e.type, e.amount, e.tier, e.message, e.user_id, coalesce(nullif(u.display_name, ''), u.username) AS channel
+            "SELECT e.at, e.type, e.amount, e.tier, e.message, e.user_id, " . KeyTransfers::handleSql('u') . " AS channel
                FROM channel_events e JOIN users u ON u.id = e.user_id
               WHERE e.actor_id = :id AND e.at > now() - make_interval(days => :days) AND (CAST(:ch AS int) IS NULL OR e.user_id = CAST(:ch AS int))
                 AND e.user_id NOT IN (SELECT user_id FROM twitch_connections WHERE twitch_user_id = :id)
@@ -532,13 +532,13 @@ final class AudienceStats
                  UNION
                 SELECT giveaway_id, created_at FROM giveaway_winners WHERE twitch_user_id = :id
              )
-             SELECT g.id, g.title, g.is_direct, g.user_id, coalesce(nullif(u.display_name, ''), u.username) AS channel, min(k.at) AS at,
+             SELECT g.id, g.title, g.is_direct, g.user_id, " . KeyTransfers::handleSql('u') . " AS channel, min(k.at) AS at,
                     bool_or(w.id IS NOT NULL AND w.cancelled_at IS NULL AND w.removed_at IS NULL) AS won,
                     bool_or(w.claimed_at IS NOT NULL AND w.removed_at IS NULL) AS claimed
                FROM k JOIN giveaways g ON g.id = k.giveaway_id JOIN users u ON u.id = g.user_id
                LEFT JOIN giveaway_winners w ON w.giveaway_id = g.id AND w.twitch_user_id = :id
               WHERE (CAST(:ch AS int) IS NULL OR g.user_id = CAST(:ch AS int))
-              GROUP BY g.id, u.display_name, u.username
+              GROUP BY g.id, u.id
               ORDER BY at DESC LIMIT 100"
         );
         $statement->execute(['id' => $id, 'ch' => $channel]);

@@ -12,6 +12,7 @@
  * @var array<string, array<string, array>> $looks kind => id => item @var array<string, array<string, true>> $free
  * @var array<string, string> $tied heroes that bring a finale of their own => that finale (never given on its own)
  * @var array<string, array> $settings @var array<string, string> $texts @var string $login
+ * @var list<array> $scheduled the game's gifts set for a moment ahead (LookGifts::scheduled)
  * @var list<array> $codes @var ?list<string> $created @var ?array{login: string, links: list<array{item: string, link: string}>} $links
  */
 $kinds   = ['hero' => __('ui.cosmetics.kind_hero'), 'effect' => __('ui.cosmetics.kind_effect'), 'finale' => __('ui.cosmetics.kind_finale'), 'scene' => __('ui.cosmetics.kind_scene')];
@@ -240,4 +241,52 @@ $itemPicker = static function (string $name) use ($looks, $kinds, $nameOf, $prev
             <button type="submit" class="btn primary" data-audience-give data-confirm="<?= e(__('ui.cosmetics.bulk_confirm')) ?>" data-confirm-template="<?= e(__('ui.cosmetics.bulk_confirm_count')) ?>" data-now="<?= e(__('ui.cosmetics.bulk_give')) ?>" data-later="<?= e(__('ui.cosmetics.bulk_schedule')) ?>"><?= e(__('ui.cosmetics.bulk_give')) ?></button>
         </div>
     </form>
+
+    <?php if ($scheduled !== []): ?>
+        <section class="card">
+            <h2><?= e(__('ui.cosmetics.scheduled_title')) ?></h2>
+            <p class="muted small"><?= e(__('ui.cosmetics.scheduled_help')) ?></p>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr>
+                        <th><?= e(__('ui.cosmetics.release_at')) ?></th>
+                        <th><?= e(__('ui.cosmetics.scheduled_looks')) ?></th>
+                        <th><?= e(__('ui.cosmetics.criteria')) ?></th>
+                        <th><?= e(__('ui.field.status')) ?></th>
+                        <th></th>
+                    </tr></thead>
+                    <tbody>
+                    <?php foreach ($scheduled as $s): $waiting = $s['done_at'] === null && $s['cancelled_at'] === null; ?>
+                        <tr>
+                            <td><?= e(fmt_datetime((string) $s['release_at'])) ?></td>
+                            <td><?= e(implode(', ', array_map(static function (string $item) use ($looks, $texts): string { [$kind, $id] = array_pad(explode(':', $item, 2), 2, ''); return isset($looks[$kind][$id]) ? ($texts[$looks[$kind][$id]['name']] ?? $id) : $id; }, $s['items']))) ?></td>
+                            <td class="muted small"><?= e((string) $s['describe']) ?></td>
+                            <td>
+                                <?php if ($waiting): ?>
+                                    <span class="badge warn"><?= e(__('ui.cosmetics.scheduled_waiting')) ?></span>
+                                <?php elseif ($s['cancelled_at'] !== null): ?>
+                                    <span class="badge"><?= e(__('ui.cosmetics.scheduled_cancelled')) ?></span>
+                                <?php elseif ($s['error'] !== null): ?>
+                                    <span class="badge danger" title="<?= e((string) $s['error']) ?>"><?= e(__('ui.cosmetics.scheduled_error')) ?></span>
+                                <?php else: ?>
+                                    <span class="badge ok"><?= e(sprintf(__('ui.cosmetics.scheduled_done'), (int) $s['people'], (int) $s['given'])) ?></span>
+                                <?php endif; ?>
+                            </td>
+                            <td class="actions">
+                                <?php if ($waiting): ?>
+                                    <form method="post" action="<?= e(url('/admin/cosmetics/schedule/cancel')) ?>">
+                                        <?= Csrf::field() ?>
+                                        <input type="hidden" name="id" value="<?= (int) $s['id'] ?>">
+                                        <input type="hidden" name="game" value="<?= e($game) ?>">
+                                        <button type="submit" class="btn small ghost" data-confirm="<?= e(__('ui.cosmetics.schedule_cancel_confirm')) ?>"><?= e(__('ui.action.cancel')) ?></button>
+                                    </form>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    <?php endif; ?>
 </div>

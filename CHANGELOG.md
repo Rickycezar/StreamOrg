@@ -5,6 +5,18 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.17.5 — 2026-12-15
+
+### Fixed
+- The clips page and the statistics moderators see named streamers by
+  their account name; they show the Twitch channel only.
+- A look given to many viewers at a set date and time went only to who
+  fit the criteria when it was set. It now waits as a scheduled gift and
+  goes to whoever fits them when the moment comes (given the first time
+  anything reads looks after it, no timer needed). Administration →
+  Looks → Everybody lists the scheduled gifts, with how they went, and
+  can cancel the ones still waiting.
+
 ## 0.17.4 — 2026-12-15
 
 ### Added

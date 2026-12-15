@@ -311,6 +311,7 @@ $routes = [
         '/admin/cosmetics/background-remove' => [CosmeticsAdminController::class, 'removeBackground'],
         '/admin/cosmetics/audience' => [CosmeticsAdminController::class, 'audience'],
         '/admin/cosmetics/bulk' => [CosmeticsAdminController::class, 'bulk'],
+        '/admin/cosmetics/schedule/cancel' => [CosmeticsAdminController::class, 'cancelScheduled'],
         '/viewer/delete'     => [ViewerController::class, 'delete'],
         '/giveaways/update'  => [GiveawayController::class, 'update'],
         '/giveaways/status'  => [GiveawayController::class, 'status'],

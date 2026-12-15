@@ -74,6 +74,8 @@ final class Cosmetics
      */
     public static function ownedBy(array $viewerIds, string $game): array
     {
+        LookGifts::releaseDue();
+
         $base = self::everybody($game);
         $out  = [];
 
@@ -274,6 +276,8 @@ final class Cosmetics
     /** @return list<array> the looks given to a viewer, newest first */
     public static function grantsOf(int $viewerId): array
     {
+        LookGifts::releaseDue();
+
         $stmt = Database::connection()->prepare(
             'SELECT g.*, c.code_hint, u.username AS granted_by_name FROM cosmetic_grants g
           LEFT JOIN cosmetic_codes c ON c.id = g.code_id LEFT JOIN users u ON u.id = g.granted_by

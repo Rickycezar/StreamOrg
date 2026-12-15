@@ -159,9 +159,9 @@ final class ChannelStats
         $scope->requireAdmin();
 
         $rows = Database::connection()->query(
-            "SELECT u.id, coalesce(nullif(u.display_name, ''), u.username) AS name, t.twitch_login, t.is_live
+            "SELECT u.id, " . KeyTransfers::handleSql('u') . " AS name, t.twitch_login, t.is_live
                FROM users u JOIN twitch_connections t ON t.user_id = u.id
-              ORDER BY t.is_live DESC, lower(coalesce(nullif(u.display_name, ''), u.username))"
+              ORDER BY t.is_live DESC, lower(" . KeyTransfers::handleSql('u') . ")"
         )->fetchAll();
 
         return array_map(static fn (array $r): array => [
@@ -901,7 +901,7 @@ final class ChannelStats
                       FROM giveaways g JOIN giveaway_entries e ON e.giveaway_id = g.id
                      WHERE NOT g.is_direct AND {$in('g.created_at')} GROUP BY g.user_id
                 )
-                SELECT u.id AS user_id, coalesce(nullif(u.display_name, ''), u.username) AS name, u.role,
+                SELECT u.id AS user_id, " . KeyTransfers::handleSql('u') . " AS name, u.role,
                        t.twitch_login, t.twitch_user_id, t.is_live, t.live_since, t.category_name,
                        (SELECT max(started_at) FROM twitch_broadcasts WHERE user_id = u.id) AS last_live,
                        coalesce(b.broadcasts, 0) AS broadcasts, coalesce(b.seconds_live, 0) AS seconds_live,

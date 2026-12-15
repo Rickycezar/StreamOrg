@@ -77,7 +77,7 @@ final class CategoryStats
              SELECT cc.*, coalesce(ppl.people, 0) AS people, coalesce(ppl.talkers, 0) AS talkers,
                     base.secs AS b_secs, base.watch AS b_watch, base.new_people AS b_new, base.follows AS b_follows,
                     base.messages AS b_messages, base.categories AS b_categories,
-                    coalesce(nullif(u.display_name, ''), u.username) AS channel
+                    " . KeyTransfers::handleSql('u') . " AS channel
                FROM cc JOIN base USING (user_id) JOIN users u ON u.id = cc.user_id
                LEFT JOIN ppl ON ppl.user_id = cc.user_id AND ppl.category_id = cc.category_id
               ORDER BY cc.watch DESC"
@@ -251,14 +251,14 @@ final class CategoryStats
         $userId = $scope->filter($userId);
 
         $statement = ChannelStats::prepare(
-            "SELECT tb.id, tb.user_id, coalesce(nullif(u.display_name, ''), u.username) AS channel, tb.started_at, tb.title,
+            "SELECT tb.id, tb.user_id, " . KeyTransfers::handleSql('u') . " AS channel, tb.started_at, tb.title,
                     greatest(60, extract(epoch FROM max(s.last_seen_at) - min(s.first_seen_at))) AS secs,
                     sum(s.watch_seconds) AS watch, sum(s.messages) AS messages, count(DISTINCT s.viewer_id) AS people,
                     CASE WHEN tb.viewer_samples > 0 THEN round(tb.viewer_total::numeric / tb.viewer_samples, 1) ELSE 0 END AS live_avg
                FROM chat_viewer_stats s JOIN twitch_broadcasts tb ON tb.id = s.broadcast_id JOIN users u ON u.id = tb.user_id
               WHERE s.category_id = :cat AND tb.started_at > now() - make_interval(days => :days)
                 AND (CAST(:user AS int) IS NULL OR s.user_id = CAST(:user AS int)) AND " . ChannelStats::personSql('s') . "
-              GROUP BY tb.id, u.display_name, u.username
+              GROUP BY tb.id, u.id
               ORDER BY tb.started_at DESC LIMIT 100"
         );
         $statement->execute(['cat' => $categoryId, 'days' => $days, 'user' => $userId]);

@@ -87,31 +87,24 @@ final class LookGifts
     }
 
     /**
-     * Gives looks to everybody who fits the criteria now. With $releaseAt
-     * they are theirs only from that moment: nothing runs then, the looks
-     * just start counting as owned (see Cosmetics::ownedBy).
+     * Gives looks to everybody who fits the criteria now.
      *
      * @param list<string> $items "kind:id" looks of $game
      * @return array{people: int, given: int} how many fit, and how many looks were new to someone
      * @throws UserError
      */
-    public static function giveToMany(string $game, array $items, array $criteria, string $match, ?string $channel, int $adminId, ?DateTimeImmutable $releaseAt = null): array
+    public static function giveToMany(string $game, array $items, array $criteria, string $match, ?string $channel, ?int $adminId, ?string $notePrefix = null): array
     {
         $looks = self::looksOf($game, $items);
         $ids   = self::audience($criteria, $match, $channel);
-        $note  = self::describe($criteria, $match, $channel);
-        $at    = $releaseAt?->format(DATE_ATOM);
+        $note  = ($notePrefix !== null ? $notePrefix . ' · ' : '') . self::describe($criteria, $match, $channel);
 
-        if ($releaseAt !== null) {
-            $note = sprintf(__('ui.cosmetics.release_note'), fmt_datetime($at)) . ' · ' . $note;
-        }
-
-        $given = Database::transaction(static function () use ($ids, $looks, $game, $adminId, $note, $at): int {
+        $given = Database::transaction(static function () use ($ids, $looks, $game, $adminId, $note): int {
             $given = 0;
 
             foreach ($ids as $viewerId) {
                 foreach ($looks as [$kind, $id]) {
-                    $given += Cosmetics::grant($viewerId, $game, $kind, $id, 'admin', null, $adminId, true, $note, $at) ? 1 : 0;
+                    $given += Cosmetics::grant($viewerId, $game, $kind, $id, 'admin', null, $adminId, true, $note) ? 1 : 0;
                 }
             }
 
@@ -119,6 +112,133 @@ final class LookGifts
         });
 
         return ['people' => count($ids), 'given' => $given];
+    }
+
+    /** Whether the gifts due were looked for in this request already. */
+    private static bool $released = false;
+
+    /**
+     * Sets a gift to many viewers for a moment ahead: who fits the
+     * criteria is worked out then (releaseDue), not now. The looks and
+     * criteria are checked now, so a mistake shows at once.
+     *
+     * @param list<string> $items "kind:id" looks of $game
+     * @return int how many fit the criteria today (they are counted again at the moment)
+     * @throws UserError
+     */
+    public static function schedule(string $game, array $items, array $criteria, string $match, ?string $channel, int $adminId, DateTimeImmutable $releaseAt): int
+    {
+        $looks    = self::looksOf($game, $items);
+        $today    = count(self::audience($criteria, $match, $channel));
+        $criteria = array_values(array_intersect(self::CRITERIA, $criteria));
+
+        Database::connection()->prepare(
+            'INSERT INTO look_gift_schedules (game, items, criteria, match, channel, release_at, created_by)
+             VALUES (?, CAST(? AS jsonb), CAST(? AS jsonb), ?, ?, ?, ?)'
+        )->execute([
+            $game,
+            json_encode(array_map(static fn (array $l): string => $l[0] . ':' . $l[1], $looks)),
+            json_encode($criteria),
+            $match === 'any' ? 'any' : 'all',
+            in_array('subscriber', $criteria, true) ? trim((string) $channel) : null,
+            $releaseAt->format(DATE_ATOM),
+            $adminId,
+        ]);
+
+        return $today;
+    }
+
+    /**
+     * Gives the scheduled gifts whose moment has come, to whoever fits
+     * their criteria now; each once, even with several requests at the
+     * same time (the row is locked, and skipped by the others). Called
+     * wherever viewers' looks are read, so no timer is needed; at most
+     * once per request.
+     */
+    public static function releaseDue(): void
+    {
+        if (self::$released) {
+            return;
+        }
+
+        self::$released = true;
+        $pdo = Database::connection();
+        $due = $pdo->query('SELECT id FROM look_gift_schedules WHERE done_at IS NULL AND cancelled_at IS NULL AND release_at <= now() ORDER BY release_at, id')
+            ->fetchAll(PDO::FETCH_COLUMN);
+
+        foreach ($due as $id) {
+            try {
+                self::releaseOne($pdo, (int) $id);
+            } catch (Throwable $e) {
+                ErrorLog::note('Scheduled look gift #' . (int) $id . ': ' . $e->getMessage());
+            }
+        }
+    }
+
+    /** Gives one scheduled gift, unless another request is giving it or it was given or cancelled meanwhile. */
+    private static function releaseOne(PDO $pdo, int $id): void
+    {
+        Database::transaction(static function () use ($pdo, $id): void {
+            $stmt = $pdo->prepare('SELECT * FROM look_gift_schedules WHERE id = ? AND done_at IS NULL AND cancelled_at IS NULL FOR UPDATE SKIP LOCKED');
+            $stmt->execute([(int) $id]);
+            $row = $stmt->fetch();
+
+            if ($row === false) {
+                return;
+            }
+
+            $done  = ['people' => null, 'given' => null];
+            $error = null;
+
+            try {
+                $done = self::giveToMany((string) $row['game'], json_decode((string) $row['items'], true) ?: [], json_decode((string) $row['criteria'], true) ?: [],
+                    (string) $row['match'], $row['channel'], $row['created_by'] === null ? null : (int) $row['created_by'], sprintf(__('ui.cosmetics.release_note'), fmt_datetime((string) $row['release_at'])));
+            } catch (UserError $e) {
+                $error = mb_substr($e->getMessage(), 0, 300);
+            }
+
+            $pdo->prepare('UPDATE look_gift_schedules SET done_at = now(), people = ?, given = ?, error = ? WHERE id = ?')
+                ->execute([$done['people'], $done['given'], $error, (int) $id]);
+        });
+    }
+
+    /** Lets releaseDue look again (tests, and long-running scripts). */
+    public static function forgetReleased(): void
+    {
+        self::$released = false;
+    }
+
+    /**
+     * A game's scheduled gifts: the ones waiting first (soonest first),
+     * then the last ones given or cancelled.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function scheduled(string $game, int $limit = 30): array
+    {
+        $stmt = Database::connection()->prepare(
+            'SELECT s.*, u.username AS created_by_name FROM look_gift_schedules s LEFT JOIN users u ON u.id = s.created_by
+              WHERE s.game = ? ORDER BY (s.done_at IS NULL AND s.cancelled_at IS NULL) DESC,
+                    CASE WHEN s.done_at IS NULL AND s.cancelled_at IS NULL THEN s.release_at END, coalesce(s.done_at, s.cancelled_at) DESC LIMIT ' . max(1, $limit)
+        );
+        $stmt->execute([$game]);
+
+        return array_map(static function (array $r): array {
+            $r['items']    = json_decode((string) $r['items'], true) ?: [];
+            $r['criteria'] = json_decode((string) $r['criteria'], true) ?: [];
+            $r['describe'] = self::describe($r['criteria'], (string) $r['match'], $r['channel']);
+
+            return $r;
+        }, $stmt->fetchAll());
+    }
+
+    /** Cancels a scheduled gift that was not given yet. */
+    public static function cancelScheduled(int $id): bool
+    {
+        $stmt = Database::connection()->prepare('UPDATE look_gift_schedules SET cancelled_at = now() WHERE id = ? AND done_at IS NULL AND cancelled_at IS NULL');
+        $stmt->execute([$id]);
+
+        return $stmt->rowCount() === 1;
     }
 
     /**

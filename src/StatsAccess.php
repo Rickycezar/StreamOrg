@@ -89,11 +89,11 @@ final class StatsAccess
     public static function granted(string $twitchUserId): array
     {
         $statement = Database::connection()->prepare(
-            "SELECT u.id, coalesce(nullif(u.display_name, ''), u.username) AS name, t.twitch_login
+            "SELECT u.id, " . KeyTransfers::handleSql('u') . " AS name, t.twitch_login
                FROM stats_access a JOIN users u ON u.id = a.user_id
                JOIN twitch_connections t ON t.user_id = u.id AND t.twitch_user_id = a.channel_twitch_id
               WHERE a.twitch_user_id = ? AND u.is_active
-              ORDER BY lower(coalesce(nullif(u.display_name, ''), u.username))"
+              ORDER BY lower(" . KeyTransfers::handleSql('u') . ")"
         );
         $statement->execute([$twitchUserId]);
 

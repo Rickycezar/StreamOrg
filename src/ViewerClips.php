@@ -139,13 +139,15 @@ final class ViewerClips
     /**
      * The channels where the viewer may use !clip: the bot is there, the
      * streamer kept the command on, and the viewer is not on its block list.
+     * Named by their Twitch channel only, never the streamer's own name
+     * (which may be their real one; see KeyTransfers::handleSql).
      *
      * @return list<array{login: string, name: string}>
      */
     public static function channels(array $viewer): array
     {
         $stmt = Database::connection()->prepare(
-            "SELECT tc.twitch_login AS login, coalesce(nullif(u.display_name, ''), tc.twitch_login) AS name
+            "SELECT tc.twitch_login AS login, tc.twitch_login AS name
                FROM bot_channels b
                JOIN users u ON u.id = b.user_id AND u.is_active
                JOIN twitch_connections tc ON tc.user_id = b.user_id
