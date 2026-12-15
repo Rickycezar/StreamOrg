@@ -5,6 +5,16 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.17.2 — 2026-12-15
+
+### Changed
+- Signing in looks like the streamer sign-in again: one light card that
+  turns over between the viewer's side and the streamer's (the sign-in
+  form itself), from its corner. The link that brought someone decides
+  which side faces up, so streamers' pages open straight on the form.
+- The viewer pages' "Sign in" button goes straight to Twitch and comes
+  back to the same page.
+
 ## 0.17.1 — 2026-12-15
 
 ### Added

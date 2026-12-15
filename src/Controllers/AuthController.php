@@ -9,28 +9,17 @@ final class AuthController
             redirect('/dashboard');
         }
 
-        $as     = is_string($_GET['as'] ?? null) ? $_GET['as'] : '';
-        $viewer = Viewers::current();
-        $twitch = Twitch::isConfigured();
+        $as       = is_string($_GET['as'] ?? null) ? $_GET['as'] : '';
+        $streamer = $as === 'streamer' || $as === 'creator';
 
-        if ($as === 'streamer' || $as === 'creator') {
-            View::authPage('login', [
-                'username' => (string) ($_SESSION['login_username'] ?? ''),
-                'twitch'   => $twitch,
-            ], __('ui.signin.streamer_title'));
-
-            return;
-        }
-
-        $data = ['viewer' => $viewer, 'twitch' => $twitch, 'signup' => Mailer::ready(), 'hero' => self::hero()];
-
-        if ($as === 'viewer') {
-            View::publicPage('signin/viewer', $data, __('ui.signin.viewer_title'));
-
-            return;
-        }
-
-        View::publicPage('signin/choose', $data, __('ui.signin.title'));
+        View::authPage('login', [
+            'side'     => $streamer ? 'streamer' : 'viewer',
+            'username' => (string) ($_SESSION['login_username'] ?? ''),
+            'viewer'   => Viewers::current(),
+            'twitch'   => Twitch::isConfigured(),
+            'signup'   => Mailer::ready(),
+            'hero'     => self::hero(),
+        ], __($streamer ? 'ui.signin.streamer_title' : 'ui.signin.title'));
     }
 
     /** The game's default hero, standing in the viewer's card (null when the game is not installed). */

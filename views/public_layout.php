@@ -3,7 +3,8 @@
  * Layout of the pages for the general public — claim links, a viewer's
  * prizes, the privacy policy — in the landing page's look. Always dark,
  * with no app menu; whoever is signed in (a viewer, or a streamer) shows
- * on the right, and a signed-out visitor gets the viewer's way in.
+ * on the right, and a signed-out visitor gets the viewer's way in: straight
+ * to Twitch, coming back to the same page.
  *
  * @var string  $content
  * @var ?string $pageTitle
@@ -51,7 +52,7 @@ $here    = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL
         <?php elseif ($creator !== null): ?>
             <a class="lp-btn ghost small" href="<?= e(url('/dashboard')) ?>"><?= e(__('ui.landing.open_app')) ?></a>
         <?php elseif ($here !== url('/login')): ?>
-            <a class="lp-btn viewer small" href="<?= e(url('/login?as=viewer')) ?>" data-turbo="false"><?= e(__('ui.signin.viewer_enter')) ?></a>
+            <a class="lp-btn viewer small" href="<?= e(Twitch::isConfigured() ? url('/viewer/login?back=' . rawurlencode($here . (($q = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_QUERY)) !== '' ? '?' . $q : ''))) : url('/login?as=viewer')) ?>" data-turbo="false"><?= e(__('ui.signin.viewer_enter')) ?></a>
         <?php endif; ?>
     </div>
 </header>

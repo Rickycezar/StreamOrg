@@ -7686,4 +7686,10 @@
         box.hidden = !changed;
         box.querySelector('input').required = changed;
     });
+
+    document.addEventListener('change', function (event) {
+        if (!event.target.matches('.who-radio')) return;
+        const flip = event.target.closest('.who-flip');
+        if (flip) flip.classList.add('is-turned');
+    });
 })();
