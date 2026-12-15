@@ -68,6 +68,7 @@ $asset = static fn (string $path): string => url($path) . '?v=' . (@filemtime(di
         <?php
         $nav = [
             ['path' => '/dashboard', 'label' => __('ui.nav.dashboard')],
+            ['path' => '/stats', 'label' => __('ui.stats.title')],
             [
                 'label'    => __('ui.nav.sponsorships'),
                 'children' => [

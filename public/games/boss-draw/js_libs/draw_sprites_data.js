@@ -2815,6 +2815,46 @@ const DRAW_DATA = {
      ],
      "loop": false
     },
+    "slam": {
+     "row": 6,
+     "count": 8,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      1,
+      30,
+      32,
+      34
+     ],
+     "loop": false
+    },
+    "pull_gift": {
+     "row": 7,
+     "count": 6,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      3,
+      35,
+      30,
+      29
+     ],
+     "loop": false
+    },
     "attack_attack": {
      "row": 2,
      "count": 5,
@@ -3017,6 +3057,72 @@ const DRAW_DATA = {
        ],
        [
         13.5,
+        64
+       ]
+      ]
+     },
+     "slam": {
+      "on": true,
+      "anchors": [
+       [
+        13.5,
+        64
+       ],
+       [
+        14.5,
+        64
+       ],
+       [
+        14.5,
+        59
+       ],
+       [
+        20.5,
+        64
+       ],
+       [
+        20.5,
+        64
+       ],
+       [
+        19.5,
+        64
+       ],
+       [
+        19.5,
+        64
+       ],
+       [
+        13.5,
+        64
+       ]
+      ]
+     },
+     "pull_gift": {
+      "on": true,
+      "anchors": [
+       [
+        13.5,
+        64
+       ],
+       [
+        13.5,
+        64
+       ],
+       [
+        12.5,
+        64
+       ],
+       [
+        15.5,
+        64
+       ],
+       [
+        15.5,
+        64
+       ],
+       [
+        15.5,
         64
        ]
       ]
@@ -15281,6 +15387,82 @@ const DRAW_DATA = {
     }
    }
   },
+  "small_boom": {
+   "url": "imagens/game/effects/explosion/sheet.png",
+   "w": 96,
+   "h": 96,
+   "anims": {
+    "play": {
+     "row": 0,
+     "count": 9,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      16,
+      15,
+      65,
+      62
+     ],
+     "loop": false
+    }
+   }
+  },
+  "poof": {
+   "url": "imagens/game/effects/small_hits_poofs_magic_particles/sheet.png",
+   "w": 40,
+   "h": 40,
+   "anims": {
+    "play": {
+     "row": 5,
+     "count": 6,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      10,
+      17,
+      18,
+      21
+     ],
+     "loop": false
+    }
+   }
+  },
+  "santa_gift": {
+   "url": "imagens/game/heroes/santa/sheet.png",
+   "w": 96,
+   "h": 96,
+   "anims": {
+    "play": {
+     "row": 22,
+     "count": 1,
+     "durations": [
+      100
+     ],
+     "box": [
+      10,
+      52,
+      11,
+      12
+     ],
+     "loop": false
+    }
+   }
+  },
   "holy_cat": {
    "url": "imagens/game/effects/holy_cat/sheet.png",
    "w": 32,
@@ -15360,6 +15542,90 @@ const DRAW_DATA = {
       26
      ],
      "loop": false
+    }
+   }
+  },
+  "elf": {
+   "url": "imagens/library/npcs/christmas_elf/sheet.png",
+   "w": 32,
+   "h": 32,
+   "anims": {
+    "transform": {
+     "row": 0,
+     "count": 5,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      7,
+      13,
+      15,
+      19
+     ],
+     "loop": false
+    },
+    "run": {
+     "row": 1,
+     "count": 8,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      8,
+      11,
+      13,
+      21
+     ],
+     "loop": true
+    },
+    "carry": {
+     "row": 2,
+     "count": 8,
+     "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      7,
+      13,
+      20,
+      19
+     ],
+     "loop": true
+    },
+    "jump": {
+     "row": 3,
+     "count": 4,
+     "durations": [
+      100,
+      100,
+      100,
+      100
+     ],
+     "box": [
+      8,
+      12,
+      13,
+      20
+     ],
+     "loop": true
     }
    }
   },

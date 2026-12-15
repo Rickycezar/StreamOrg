@@ -26,8 +26,9 @@ final class CategoryStats
      *
      * @return list<array<string, mixed>>
      */
-    public static function pairs(?int $userId, int $days): array
+    public static function pairs(StatsScope $scope, ?int $userId, int $days): array
     {
+        $userId = $scope->filter($userId);
         $person = ChannelStats::personSql('s');
         $user   = '(CAST(:user AS int) IS NULL OR s.user_id = CAST(:user AS int))';
 
@@ -144,8 +145,10 @@ final class CategoryStats
      *
      * @return array<string, int>
      */
-    public static function people(?int $userId, int $days): array
+    public static function people(StatsScope $scope, ?int $userId, int $days): array
     {
+        $userId = $scope->filter($userId);
+
         $statement = ChannelStats::prepare(
             "SELECT s.category_id, count(DISTINCT s.viewer_id) AS people
                FROM chat_viewer_stats s JOIN twitch_broadcasts tb ON tb.id = s.broadcast_id
@@ -163,8 +166,10 @@ final class CategoryStats
      *
      * @return array{days:list<string>, hours:list<float>, chat_hours:list<float>, in_chat:list<float>, people:list<int>}
      */
-    public static function daily(string $categoryId, ?int $userId, int $days): array
+    public static function daily(StatsScope $scope, string $categoryId, ?int $userId, int $days): array
     {
+        $userId = $scope->filter($userId);
+
         $statement = ChannelStats::prepare(
             "WITH seg AS (
                 SELECT s.broadcast_id, (min(tb.started_at) AT TIME ZONE :tz)::date::text AS day,
@@ -208,8 +213,10 @@ final class CategoryStats
      *
      * @return list<array{category_id:string, category:string, shared:int, share:float}>
      */
-    public static function overlap(string $categoryId, ?int $userId, int $days): array
+    public static function overlap(StatsScope $scope, string $categoryId, ?int $userId, int $days): array
     {
+        $userId = $scope->filter($userId);
+
         $statement = ChannelStats::prepare(
             "WITH p AS (
                 SELECT DISTINCT s.viewer_id FROM chat_viewer_stats s JOIN twitch_broadcasts tb ON tb.id = s.broadcast_id
@@ -219,6 +226,7 @@ final class CategoryStats
              SELECT s.category_id, max(s.category_name) AS name, count(DISTINCT s.viewer_id) AS shared, (SELECT count(*) FROM p) AS total
                FROM chat_viewer_stats s JOIN twitch_broadcasts tb ON tb.id = s.broadcast_id
               WHERE s.viewer_id IN (SELECT viewer_id FROM p) AND s.category_id <> :cat AND s.category_id <> ''
+                AND (CAST(:user AS int) IS NULL OR s.user_id = CAST(:user AS int)) AND " . ChannelStats::personSql('s') . "
                 AND tb.started_at > now() - make_interval(days => :days)
               GROUP BY 1 ORDER BY shared DESC LIMIT 12"
         );
@@ -238,8 +246,10 @@ final class CategoryStats
      *
      * @return list<array<string, mixed>>
      */
-    public static function lives(string $categoryId, ?int $userId, int $days): array
+    public static function lives(StatsScope $scope, string $categoryId, ?int $userId, int $days): array
     {
+        $userId = $scope->filter($userId);
+
         $statement = ChannelStats::prepare(
             "SELECT tb.id, tb.user_id, coalesce(nullif(u.display_name, ''), u.username) AS channel, tb.started_at, tb.title,
                     greatest(60, extract(epoch FROM max(s.last_seen_at) - min(s.first_seen_at))) AS secs,
@@ -272,8 +282,10 @@ final class CategoryStats
      *
      * @return list<array{id:string, name:string, watch_hours:float, lives:int, messages:int}>
      */
-    public static function viewers(string $categoryId, ?int $userId, int $days): array
+    public static function viewers(StatsScope $scope, string $categoryId, ?int $userId, int $days): array
     {
+        $userId = $scope->filter($userId);
+
         $statement = ChannelStats::prepare(
             "SELECT s.viewer_id, coalesce(v.display_name, v.login, s.viewer_id) AS name, sum(s.watch_seconds) AS watch,
                     count(DISTINCT s.broadcast_id) AS lives, sum(s.messages) AS messages

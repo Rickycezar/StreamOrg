@@ -681,6 +681,18 @@
 /* the holy finale: angel cats, their bolts and sparks, the power gathering into the healer, the boss lighting up, the explosion */
 .draw-angelcat, .draw-catshot, .draw-holyboom { position: absolute; width: 0; height: 0; pointer-events: none; }
 .draw-angelcat { z-index: 4; }
+/* Santa's finale: elves, falling snow */
+.draw-gift-rays {
+    position: absolute; width: 230px; height: 230px; z-index: 2; pointer-events: none; opacity: 0;
+    background: repeating-conic-gradient(rgba(255, 244, 190, .85) 0deg 7deg, transparent 7deg 20deg);
+    -webkit-mask: radial-gradient(circle, #000 12%, rgba(0, 0, 0, .55) 38%, transparent 68%);
+    mask: radial-gradient(circle, #000 12%, rgba(0, 0, 0, .55) 38%, transparent 68%);
+    mix-blend-mode: screen;
+}
+.draw-elf { position: absolute; top: 0; width: 0; height: 0; z-index: 3; pointer-events: none; }
+.draw-snow { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 7; }
+.draw-snow i { position: absolute; top: -10px; background: #fff; opacity: .85; animation: draw-snow-fall linear infinite; }
+@keyframes draw-snow-fall { to { transform: translate(var(--drift), 760px); } }
 /* the dark pact finale */
 .draw-ground-clip { position: absolute; top: 0; width: 0; height: 0; pointer-events: none; clip-path: inset(-3000px -3000px 0 -3000px); }
 .draw-pact-ghost { position: absolute; left: 0; top: 0; width: 0; height: 0; }

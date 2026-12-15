@@ -5,6 +5,24 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.16.0 — 2026-12-15
+
+### Added
+- Statistics for streamers (menu → Statistics): their own channel's
+  overview, audience, a page per viewer, and categories, compared only
+  with the channel's own normal. Nothing from other channels shows.
+- Moderator access: a streamer can let moderators see their channel's
+  statistics by Twitch name. Moderators sign in with Twitch in the viewer
+  area and get a Statistics tab for those channels only.
+- Battle draw 1.6.1 rebuilt: Santa's own finale, "Entrega Explosiva"
+  (gifts), with its sound and a Christmas theme. Like the healer's,
+  owning Santa includes his finale.
+
+### Changed
+- The administrators' channel, audience and category pages share the same
+  scoping as the streamers' pages; a few channel filters were tightened so
+  a category only counts lives of the same channel.
+
 ## 0.15.6 — 2026-12-15
 
 ### Changed

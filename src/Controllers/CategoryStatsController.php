@@ -14,11 +14,12 @@ final class CategoryStatsController
         Auth::requireAdmin();
         ChannelStats::useTimezone(ChannelStatsController::timezone());
 
+        $scope   = StatsScope::admin();
         $days    = ChannelStats::period($_GET['days'] ?? 90);
         $channel = filter_input(INPUT_GET, 'channel', FILTER_VALIDATE_INT) ?: null;
-        $query   = mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 60);
-        $pairs   = CategoryStats::pairs($channel, $days);
-        $summary = CategoryStats::summary($pairs, CategoryStats::people($channel, $days));
+        $query   = mb_substr(trim(ChannelStats::param('q')), 0, 60);
+        $pairs   = CategoryStats::pairs($scope, $channel, $days);
+        $summary = CategoryStats::summary($pairs, CategoryStats::people($scope, $channel, $days));
 
         if ($query !== '') {
             $summary = array_values(array_filter($summary, static fn (array $c): bool => mb_stripos($c['category'], $query) !== false));
@@ -30,7 +31,8 @@ final class CategoryStatsController
             'q'        => $query,
             'pairs'    => $pairs,
             'summary'  => $summary,
-            'switcher' => ChannelStats::switcher(),
+            'switcher' => ChannelStats::switcher($scope),
+            'links'    => StatsLinks::admin(),
         ], __('ui.categories.title'));
     }
 
@@ -40,10 +42,11 @@ final class CategoryStatsController
         Auth::requireAdmin();
         ChannelStats::useTimezone(ChannelStatsController::timezone());
 
-        $id      = preg_match('/^\d{1,20}$/', (string) ($_GET['id'] ?? '')) === 1 ? (string) $_GET['id'] : '';
+        $id      = preg_match('/^\d{1,20}$/', ChannelStats::param('id')) === 1 ? ChannelStats::param('id') : '';
         $days    = ChannelStats::period($_GET['days'] ?? 90);
         $channel = filter_input(INPUT_GET, 'channel', FILTER_VALIDATE_INT) ?: null;
-        $all     = CategoryStats::pairs(null, $days);
+        $scope   = StatsScope::admin();
+        $all     = CategoryStats::pairs($scope, null, $days);
         $pairs   = array_values(array_filter($all, static fn (array $p): bool => $p['category_id'] === $id));
 
         if ($pairs === []) {
@@ -52,7 +55,7 @@ final class CategoryStatsController
         }
 
         $shown   = $channel === null ? $pairs : array_values(array_filter($pairs, static fn (array $p): bool => $p['user_id'] === $channel));
-        $summary = CategoryStats::summary($shown === [] ? $pairs : $shown, CategoryStats::people($channel, $days));
+        $summary = CategoryStats::summary($shown === [] ? $pairs : $shown, CategoryStats::people($scope, $channel, $days));
 
         View::render('admin/category', [
             'days'     => $days,
@@ -60,11 +63,12 @@ final class CategoryStatsController
             'channel'  => $channel,
             'pairs'    => $pairs,
             'info'     => $summary[0],
-            'daily'    => CategoryStats::daily($id, $channel, $days),
-            'overlap'  => CategoryStats::overlap($id, $channel, $days),
-            'lives'    => CategoryStats::lives($id, $channel, $days),
-            'viewers'  => CategoryStats::viewers($id, $channel, $days),
-            'switcher' => ChannelStats::switcher(),
+            'daily'    => CategoryStats::daily($scope, $id, $channel, $days),
+            'overlap'  => CategoryStats::overlap($scope, $id, $channel, $days),
+            'lives'    => CategoryStats::lives($scope, $id, $channel, $days),
+            'viewers'  => CategoryStats::viewers($scope, $id, $channel, $days),
+            'switcher' => ChannelStats::switcher($scope),
+            'links'    => StatsLinks::admin(),
         ], $pairs[0]['category'] . ' · ' . __('ui.categories.title'));
     }
 }

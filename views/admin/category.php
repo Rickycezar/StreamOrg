@@ -6,13 +6,24 @@
  * it was played in.
  *
  * @var int $days @var string $id @var ?int $channel @var list<array> $pairs @var array $info @var array $daily
- * @var list<array> $overlap @var list<array> $lives @var list<array> $viewers @var list<array> $switcher
+ * @var list<array> $overlap @var list<array> $lives @var list<array> $viewers @var ?list<array> $switcher @var StatsLinks $links
+ *
+ * In the channel's own area ($links) the pairs, overlap, viewers and lives
+ * are that channel's only, with no channel choice or names.
  */
 $C     = static fn (string $key): string => __('ui.categories.' . $key);
 $L     = static fn (string $key): string => __('ui.channel_stats.' . $key);
 $A     = static fn (string $key): string => __('ui.audience.' . $key);
-$here  = static fn (array $change): string => url('/admin/categories/view?' . http_build_query(array_filter(array_merge(['id' => $id, 'days' => $days, 'channel' => $channel], $change), static fn ($v) => $v !== null && $v !== '')));
-$chan  = static fn (int $uid): string => url('/admin/channels/view?id=' . $uid . '&days=' . $days);
+$admin = $links->isAdmin();
+$here  = static function (array $change) use ($id, $days, $channel, $links): string {
+    $all = array_merge(['id' => $id, 'days' => $days, 'channel' => $channel], $change);
+    $cat = (string) $all['id'];
+    $d   = (int) $all['days'];
+    unset($all['id'], $all['days']);
+
+    return $links->category($cat, $d, $all);
+};
+$chan  = static fn (int $uid): string => $links->overview($uid, $days);
 $pct   = static fn (?float $v): string => $v === null ? '—' : ($v > 0 ? '+' : '') . StatsView::num($v, 'dec') . '%';
 $lift  = static fn (?float $v): string => $v === null ? '<span class="muted" title="' . e(__('ui.categories.no_lift_hint')) . '">—</span>'
     : '<span class="delta ' . ($v > CategoryStats::GROWTH ? 'up' : ($v < -CategoryStats::GROWTH ? 'down' : 'flat')) . '">' . e(($v > 0 ? '+' : '') . StatsView::num($v, 'dec')) . '%</span>';
@@ -20,16 +31,16 @@ $shown = $channel === null ? $pairs : array_values(array_filter($pairs, static f
 $maxO  = max([1, ...array_column($overlap, 'shared')]);
 $maxV  = max([1, ...array_column($viewers, 'watch_hours')]);
 ?>
-<?= View::partial('partials/stats_nav', ['active' => 'categories', 'days' => $days]) ?>
+<?= $admin ? View::partial('partials/stats_nav', ['active' => 'categories', 'days' => $days]) : View::partial('stats/_nav', ['active' => 'categories', 'days' => $days, 'links' => $links, 'channels' => $channels ?? [], 'current' => (int) $channel]) ?>
 
 <div class="stats-head">
     <div class="stats-title-block">
-        <a class="muted small" href="<?= e(url('/admin/categories?' . http_build_query(array_filter(['days' => $days, 'channel' => $channel])))) ?>">← <?= e($C('title')) ?></a>
+        <a class="muted small" href="<?= e($links->categories($days, ['channel' => $channel])) ?>">← <?= e($C('title')) ?></a>
         <h1><?= e($info['category'] ?: '—') ?></h1>
-        <p class="muted small stats-status"><?= e(sprintf($C('cat_summary'), StatsView::num(count($pairs)), StatsView::num($info['lives']), fmt_datetime($info['last_at']))) ?></p>
+        <p class="muted small stats-status"><?= e($admin ? sprintf($C('cat_summary'), StatsView::num(count($pairs)), StatsView::num($info['lives']), fmt_datetime($info['last_at'])) : sprintf($C('cat_summary_own'), StatsView::num($info['lives']), fmt_datetime($info['last_at']))) ?></p>
     </div>
     <div class="stats-controls">
-        <?= View::partial('partials/category_channel_select', ['switcher' => array_values(array_filter($switcher, static fn (array $s): bool => in_array($s['user_id'], array_column($pairs, 'user_id'), true))), 'channel' => $channel, 'link' => static fn (?int $c): string => $here(['channel' => $c])]) ?>
+        <?php if ($admin): ?><?= View::partial('partials/category_channel_select', ['switcher' => array_values(array_filter($switcher, static fn (array $s): bool => in_array($s['user_id'], array_column($pairs, 'user_id'), true))), 'channel' => $channel, 'link' => static fn (?int $c): string => $here(['channel' => $c])]) ?><?php endif; ?>
         <?= View::partial('partials/stats_periods', ['days' => $days, 'link' => static fn (int $d): string => $here(['days' => $d])]) ?>
     </div>
 </div>
@@ -80,7 +91,7 @@ $maxV  = max([1, ...array_column($viewers, 'watch_hours')]);
             <tbody>
             <?php foreach ($pairs as $p): ?>
                 <tr class="<?= $channel !== null && $p['user_id'] !== $channel ? 'row-idle' : '' ?>">
-                    <td data-col="channel" data-card-title><a href="<?= e($here(['channel' => $p['user_id']])) ?>"><strong><?= e($p['channel']) ?></strong></a> <a class="muted small" href="<?= e($chan($p['user_id'])) ?>" title="<?= e($C('open_channel')) ?>">↗</a></td>
+                    <td data-col="channel" data-card-title><?php if ($admin): ?><a href="<?= e($here(['channel' => $p['user_id']])) ?>"><strong><?= e($p['channel']) ?></strong></a> <a class="muted small" href="<?= e($chan($p['user_id'])) ?>" title="<?= e($C('open_channel')) ?>">↗</a><?php else: ?><strong><?= e($p['channel']) ?></strong><?php endif; ?></td>
                     <td data-col="hours" class="num" data-sort="<?= e((string) $p['hours']) ?>"><?= e(StatsView::num($p['hours'], 'hours')) ?> <small class="muted">· <?= e(StatsView::num($p['lives'])) ?></small></td>
                     <td data-col="share" class="num"><?= e(StatsView::num($p['share'], 'pct')) ?></td>
                     <td data-col="in_chat" class="num"><?= e(StatsView::num($p['in_chat'], 'dec')) ?> <small class="muted">/ <?= e(StatsView::num($p['base_in_chat'], 'dec')) ?></small></td>
@@ -128,13 +139,13 @@ $maxV  = max([1, ...array_column($viewers, 'watch_hours')]);
     </section>
 
     <section class="card stats-card">
-        <div class="card-head"><h2><?= e($C('top_viewers')) ?></h2><a class="small" href="<?= e(url('/admin/viewers?' . http_build_query(array_filter(['days' => $days, 'cat' => $id, 'channel' => $channel])))) ?>"><?= e($C('all_viewers')) ?> →</a></div>
+        <div class="card-head"><h2><?= e($C('top_viewers')) ?></h2><a class="small" href="<?= e($admin ? url('/admin/viewers?' . http_build_query(array_filter(['days' => $days, 'cat' => $id, 'channel' => $channel]))) : $links->audience((int) $channel, $days, ['cat' => $id])) ?>"><?= e($C('all_viewers')) ?> →</a></div>
         <?php if ($viewers === []): ?>
             <p class="empty small"><?= e($A('nobody')) ?></p>
         <?php else: ?>
             <ul class="bar-list">
                 <?php foreach (array_slice($viewers, 0, 15) as $v): ?>
-                    <li><span><a href="<?= e(url('/admin/viewers/view?id=' . rawurlencode($v['id']) . '&days=' . $days)) ?>"><?= e($v['name']) ?></a></span><?= StatsView::bar($v['watch_hours'], $maxV, StatsView::num($v['watch_hours'], 'hours') . ' · ' . sprintf(__('ui.channel_stats.lives_count'), StatsView::num($v['lives']))) ?></li>
+                    <li><span><a href="<?= e($links->viewer($v['id'], $days)) ?>"><?= e($v['name']) ?></a></span><?= StatsView::bar($v['watch_hours'], $maxV, StatsView::num($v['watch_hours'], 'hours') . ' · ' . sprintf(__('ui.channel_stats.lives_count'), StatsView::num($v['lives']))) ?></li>
                 <?php endforeach; ?>
             </ul>
             <p class="muted small"><?= e($C('top_viewers_note')) ?></p>
@@ -148,7 +159,7 @@ $maxV  = max([1, ...array_column($viewers, 'watch_hours')]);
         <table class="stats-table" data-sortable data-table="category_lives">
             <thead><tr>
                 <th data-col="when"><?= e($L('date')) ?></th>
-                <th data-col="channel"><?= e($A('channel')) ?></th>
+                <?php if ($admin): ?><th data-col="channel"><?= e($A('channel')) ?></th><?php endif; ?>
                 <th data-col="title"><?= e($L('title_col')) ?></th>
                 <th data-col="hours" class="num"><?= e($C('hours')) ?></th>
                 <th data-col="in_chat" class="num"><?= e($C('in_chat')) ?></th>
@@ -160,7 +171,7 @@ $maxV  = max([1, ...array_column($viewers, 'watch_hours')]);
             <?php foreach ($lives as $lv): ?>
                 <tr>
                     <td data-col="when" class="nowrap" data-sort="<?= e(sort_key($lv['started_at'])) ?>"><?= e(fmt_datetime($lv['started_at'])) ?></td>
-                    <td data-col="channel"><a href="<?= e($chan($lv['user_id'])) ?>"><?= e($lv['channel']) ?></a></td>
+                    <?php if ($admin): ?><td data-col="channel"><a href="<?= e($chan($lv['user_id'])) ?>"><?= e($lv['channel']) ?></a></td><?php endif; ?>
                     <td data-col="title" data-card-title><?= e(mb_strimwidth($lv['title'], 0, 70, '…')) ?></td>
                     <td data-col="hours" class="num"><?= e(StatsView::num($lv['hours'], 'hours')) ?></td>
                     <td data-col="in_chat" class="num"><?= e(StatsView::num($lv['in_chat'], 'dec')) ?></td>

@@ -10,7 +10,7 @@
  * @var array $c @var ?array $prev @var array $daily @var list<array> $broadcasts @var array $heat
  * @var list<array> $categories @var array $audience @var array $events @var list<array> $giveaways
  * @var list<array> $insights @var int $days @var ?array $account
- * @var ?bool $links people and categories open Administration's viewer and category pages
+ * @var ?StatsLinks $links where people and categories open (Administration or the channel's own area); none: no links
  */
 $s       = $daily['series'];
 $L       = static fn (string $key): string => __('ui.channel_stats.' . $key);
@@ -18,12 +18,12 @@ $p       = static fn (string $key): ?float => $prev === null || !ChannelStats::c
 $twitch  = static fn (string $login, string $name): string => $login !== ''
     ? '<a href="https://www.twitch.tv/' . e(rawurlencode($login)) . '" target="_blank" rel="noopener noreferrer">' . e($name) . '</a>'
     : e($name);
-$links   = $links ?? false;
-$who     = static fn (array $p): string => $links && ($p['id'] ?? '') !== ''
-    ? '<a href="' . e(url('/admin/viewers/view?id=' . rawurlencode($p['id']) . '&days=' . $days)) . '">' . e($p['name']) . '</a>'
+$links   = $links ?? null;
+$who     = static fn (array $p): string => $links !== null && ($p['id'] ?? '') !== ''
+    ? '<a href="' . e($links->viewer($p['id'], $days)) . '">' . e($p['name']) . '</a>'
     : $twitch($p['login'], $p['name']);
-$catLink = static fn (array $cat): string => $links && $cat['category_id'] !== ''
-    ? '<a href="' . e(url('/admin/categories/view?id=' . rawurlencode($cat['category_id']) . '&channel=' . $c['user_id'] . '&days=' . $days)) . '">' . e($cat['category']) . '</a>'
+$catLink = static fn (array $cat): string => $links !== null && $cat['category_id'] !== ''
+    ? '<a href="' . e($links->category($cat['category_id'], $days, ['channel' => $c['user_id']])) . '">' . e($cat['category']) . '</a>'
     : e($cat['category']);
 $chrono  = array_reverse($broadcasts);
 $maxAvg  = max([1, ...array_column($broadcasts, 'avg_viewers')]);
@@ -134,7 +134,7 @@ $eventsCut = $days > ChannelStats::EVENTS_DAYS;
 <div class="stats-grid">
     <section class="card stats-card">
         <div class="card-head"><h2><?= e($L('categories')) ?></h2><small class="muted"><?= e($L('categories_hint')) ?></small>
-            <?php if ($links): ?><a class="small" href="<?= e(url('/admin/categories?channel=' . $c['user_id'] . '&days=' . $days)) ?>"><?= e(__('ui.categories.growth_link')) ?> →</a><?php endif; ?></div>
+            <?php if ($links !== null): ?><a class="small" href="<?= e($links->categories($days, ['channel' => $c['user_id']])) ?>"><?= e(__('ui.categories.growth_link')) ?> →</a><?php endif; ?></div>
         <?php if ($categories === []): ?>
             <p class="empty"><?= e($L('no_chat_data')) ?></p>
         <?php else: ?>
@@ -246,7 +246,7 @@ $eventsCut = $days > ChannelStats::EVENTS_DAYS;
 <div class="stats-grid">
     <section class="card stats-card">
         <div class="card-head"><h2><?= e($L('top_viewers')) ?></h2><small class="muted"><?= e($L('top_viewers_hint')) ?></small>
-            <?php if ($links): ?><a class="small" href="<?= e(url('/admin/channels/audience?id=' . $c['user_id'] . '&days=' . $days)) ?>"><?= e(__('ui.audience.whole_audience')) ?> →</a><?php endif; ?></div>
+            <?php if ($links !== null): ?><a class="small" href="<?= e($links->audience($c['user_id'], $days)) ?>"><?= e(__('ui.audience.whole_audience')) ?> →</a><?php endif; ?></div>
         <?php if ($audience['top'] === []): ?>
             <p class="empty"><?= e($L('no_chat_data')) ?></p>
         <?php else: ?>

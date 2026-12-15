@@ -28,6 +28,7 @@ import { DrawMusic } from './draw_music.js';
 import { BATTLE_SONG_V2 } from './music/battle_song_v2.js';
 import { HURRY_SONG } from './music/hurry_theme.js';
 import { OMINOUS_SONG } from './music/ominous_theme.js';
+import { CHRISTMAS_SONG } from './music/christmas_theme.js';
 
 /** Output gain at full page volume; keeps sounds up to volume 1.4 from clipping. */
 const HEADROOM = 0.7;
@@ -76,7 +77,17 @@ export const DRAW_SOUND_DEFAULTS = {
     flame_pop: { zzfx: [.3, .1, 220, .005, .05, .15, 4, 1, -10, , , , , 1, , .3], gap: 40 },
     sink: { zzfx: [.75, .05, 60, .2, 1.2, .7, 4, 1, -1.5, , , , , 1.8, , .3, .1] },
     // the boss dragged under: a hollow moan sliding down, with an echo and a little earthy grit
-    drag_down: { zzfx: [.5, 0, 220, .25, .9, 1, 1, 1, -1.6, , , , , .25, 2, , .22, .7, .2, .18] }
+    drag_down: { zzfx: [.5, 0, 220, .25, .9, 1, 1, 1, -1.6, , , , , .25, 2, , .22, .7, .2, .18] },
+    // Santa's finale: a present popping into an elf, a jingle of sleigh bells, the leap, the slow motion, the slam
+    // the present shining at the top of its rise: a bright sparkle chime, rising
+    gift_shine: { zzfx: [.16, 0, 1320, .002, .04, .3, 0, 1, , , , , , , , , .12, .5, .05], notes: [0, 4, 7, 12, 16], step: 45 },
+    gift_pop: { zzfx: [.35, 0, 520, .002, .03, .12, 0, 1, 18, , 300, .04] },
+    jingle: { zzfx: [.2, 0, 2400, .001, .1, .35, 0, 1, , , , , .04, , 30, , .1, .6, , .5], gap: 60 },
+    leap: { zzfx: [.4, .05, 180, .05, .15, .2, 0, 1, 14] },
+    // the slow motion: a deep, heavy boom sliding down with a long tail, and a high shimmer falling away
+    slowmo: { zzfx: [1.1, 0, 52, .02, .7, 1.9, 1, 1, -.5, , , , , .5, 1.5, , .3, .65, .35] },
+    slowmo_air: { zzfx: [.28, 0, 1400, .03, .5, 1.3, 0, 1, -1.2, , , , , , 5, , .35, .5, .2, .3] },
+    slam: { zzfx: [1.3, .05, 55, .005, .2, .9, 4, 2, -3, , , , , 2.2, , .45, .15, .5, .25] }
 };
 
 /**
@@ -96,6 +107,9 @@ export class DrawSound {
         this.music = new DrawMusic(BATTLE_SONG_V2);
         this.hurry = new DrawMusic(HURRY_SONG);
         this.ominous = new DrawMusic(OMINOUS_SONG);
+        this.christmas = new DrawMusic(CHRISTMAS_SONG);
+        /** A moment's lowering of the music (slow motion), 1 = none. */
+        this.duck = 1;
         this.active = null;
         this.musicGain = null;
         this._stopTimer = null;
@@ -205,6 +219,7 @@ export class DrawSound {
         this.music.prepare();
         setTimeout(() => this.hurry.prepare(), 4000);
         setTimeout(() => this.ominous.prepare(), 8000);
+        setTimeout(() => this.christmas.prepare(), 11000);
     }
 
     /**
@@ -231,10 +246,11 @@ export class DrawSound {
      * quickly first).
      *
      * @param {number} [fadeMs] - Fade-in time.
-     * @param {string} [which] - 'battle', 'hurry' or 'ominous'.
+     * @param {string} [which] - 'battle', 'hurry', 'ominous' or 'christmas'.
      */
     playMusic(fadeMs = 600, which = 'battle') {
-        const song = which === 'hurry' ? this.hurry : which === 'ominous' ? this.ominous : this.music;
+        const song = { hurry: this.hurry, ominous: this.ominous, christmas: this.christmas }[which] || this.music;
+        this.duck = 1;
         if (this.active === song && song.playing) {
             return;
         }
@@ -246,6 +262,17 @@ export class DrawSound {
         song.setMood('calm');
         song.start(this.musicGain);
         this.active = song;
+        this._applyMusicGain(fadeMs);
+    }
+
+    /**
+     * Lowers the music for a moment (a slow motion) or brings it back.
+     *
+     * @param {number} factor - 1 = full, 0.3 = much lower.
+     * @param {number} [fadeMs]
+     */
+    duckMusic(factor, fadeMs = 300) {
+        this.duck = Math.max(0, Math.min(1, factor));
         this._applyMusicGain(fadeMs);
     }
 
@@ -279,7 +306,7 @@ export class DrawSound {
         const ctx = ZZFX.audioContext;
         // a song may ask to be louder than the battle music (song.level, 1 by default)
         const level = (this.active.song && this.active.song.level) || 1;
-        const target = this.muted || this.musicMuted ? 0 : this.musicVolume * MUSIC_LEVEL * HEADROOM * level;
+        const target = this.muted || this.musicMuted ? 0 : this.musicVolume * MUSIC_LEVEL * HEADROOM * level * this.duck;
         const g = this.musicGain.gain;
         g.cancelScheduledValues(ctx.currentTime);
         g.setValueAtTime(g.value, ctx.currentTime);
@@ -321,6 +348,50 @@ export class DrawSound {
             }, i * (def.step || 100));
             this.timers.add(id);
         });
+    }
+
+    /**
+     * Plays a recorded clip (a file of the package, e.g. a voice line) at the
+     * effects' volume; it is loaded and decoded once, the first time (call
+     * loadClip earlier so it plays on time).
+     *
+     * @param {string} url - Relative to the page.
+     * @param {object} [options]
+     * @param {number} [options.volume]
+     */
+    async playClip(url, options = {}) {
+        if (this.muted || this.effectsMuted || this.volume === 0) {
+            return;
+        }
+        const buffer = await this.loadClip(url);
+        if (!buffer || this.muted || this.effectsMuted) {
+            return;
+        }
+        const ctx = ZZFX.audioContext;
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        const gain = ctx.createGain();
+        // never past full scale: a loud voice line must not distort
+        gain.gain.value = Math.min(1, (options.volume ?? 1) * this.volume * HEADROOM);
+        source.connect(gain).connect(ctx.destination);
+        source.start();
+    }
+
+    /**
+     * Loads and decodes a clip once (later calls get the same one).
+     *
+     * @param {string} url
+     * @returns {Promise<AudioBuffer|null>}
+     */
+    loadClip(url) {
+        this.clips = this.clips || new Map();
+        if (!this.clips.has(url)) {
+            this.clips.set(url, fetch(url)
+                .then(res => (res.ok ? res.arrayBuffer() : null))
+                .then(data => (data ? ZZFX.audioContext.decodeAudioData(data) : null))
+                .catch(() => null));
+        }
+        return this.clips.get(url);
     }
 
     /** Stops melodies that are still waiting for their next notes. */

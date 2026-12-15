@@ -15,9 +15,10 @@ final class AudienceController
         Auth::requireAdmin();
         ChannelStats::useTimezone(ChannelStatsController::timezone());
 
+        $scope   = StatsScope::admin();
         $id      = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?: 0;
         $days    = ChannelStats::period($_GET['days'] ?? null);
-        $channel = ChannelStats::channel($id, $days);
+        $channel = ChannelStats::channel($scope, $id, $days);
 
         if ($channel === null) {
             flash('error', __('ui.channel_stats.not_found'));
@@ -26,15 +27,16 @@ final class AudienceController
 
         $filters = self::filters();
         $show    = AudienceStats::segment($_GET['show'] ?? 'all');
-        $list    = AudienceStats::channelAudience($id, $days, $filters['q'], $show, $filters['cat'], $filters['sort'], $filters['page']);
+        $list    = AudienceStats::channelAudience($scope, $id, $days, $filters['q'], $show, $filters['cat'], $filters['sort'], $filters['page']);
 
         View::render('admin/channel_audience', $filters + [
             'days'       => $days,
             'channel'    => $channel,
-            'switcher'   => ChannelStats::switcher(),
+            'switcher'   => ChannelStats::switcher($scope),
+            'links'      => StatsLinks::admin(),
             'show'       => $show,
             'list'       => $list,
-            'categories' => AudienceStats::categoryOptions($id, $days),
+            'categories' => AudienceStats::categoryOptions($scope, $id, $days),
         ], $channel['name'] . ' · ' . __('ui.audience.title'));
     }
 
@@ -44,6 +46,7 @@ final class AudienceController
         Auth::requireAdmin();
         ChannelStats::useTimezone(ChannelStatsController::timezone());
 
+        $scope   = StatsScope::admin();
         $days    = ChannelStats::period($_GET['days'] ?? null);
         $filters = self::filters('watch');
         $channel = filter_input(INPUT_GET, 'channel', FILTER_VALIDATE_INT) ?: null;
@@ -51,9 +54,9 @@ final class AudienceController
         View::render('admin/viewers', $filters + [
             'days'       => $days,
             'channel'    => $channel,
-            'list'       => AudienceStats::search($days, $filters['q'], $channel, $filters['cat'], $filters['sort'], $filters['page']),
-            'switcher'   => ChannelStats::switcher(),
-            'categories' => AudienceStats::categoryOptions($channel, $days),
+            'list'       => AudienceStats::search($scope, $days, $filters['q'], $channel, $filters['cat'], $filters['sort'], $filters['page']),
+            'switcher'   => ChannelStats::switcher($scope),
+            'categories' => AudienceStats::categoryOptions($scope, $channel, $days),
         ], __('ui.audience.viewers_title'));
     }
 
@@ -63,9 +66,10 @@ final class AudienceController
         Auth::requireAdmin();
         ChannelStats::useTimezone(ChannelStatsController::timezone());
 
-        $id     = preg_match('/^\d{1,20}$/', (string) ($_GET['id'] ?? '')) === 1 ? (string) $_GET['id'] : '';
+        $id     = preg_match('/^\d{1,20}$/', ChannelStats::param('id')) === 1 ? ChannelStats::param('id') : '';
         $days   = ChannelStats::period($_GET['days'] ?? 90);
-        $viewer = $id === '' ? null : AudienceStats::viewer($id);
+        $scope  = StatsScope::admin();
+        $viewer = $id === '' ? null : AudienceStats::viewer($scope, $id);
 
         if ($viewer === null) {
             flash('error', __('ui.audience.viewer_not_found'));
@@ -75,13 +79,13 @@ final class AudienceController
         View::render('admin/viewer', [
             'days'       => $days,
             'viewer'     => $viewer,
-            'channels'   => AudienceStats::channels($id, $days),
-            'daily'      => AudienceStats::daily($id, $days),
-            'categories' => AudienceStats::categories($id, $days),
-            'lives'      => AudienceStats::lives($id, $days),
-            'heat'       => AudienceStats::heat($id, $days),
-            'events'     => AudienceStats::events($id, $days),
-            'giveaways'  => AudienceStats::giveaways($id),
+            'channels'   => AudienceStats::channels($scope, $id, $days),
+            'daily'      => AudienceStats::daily($scope, $id, $days),
+            'categories' => AudienceStats::categories($scope, $id, $days),
+            'lives'      => AudienceStats::lives($scope, $id, $days),
+            'heat'       => AudienceStats::heat($scope, $id, $days),
+            'events'     => AudienceStats::events($scope, $id, $days),
+            'giveaways'  => AudienceStats::giveaways($scope, $id),
         ], $viewer['name'] . ' · ' . __('ui.audience.viewers_title'));
     }
 
@@ -90,12 +94,12 @@ final class AudienceController
      *
      * @return array{q:string, cat:string, sort:string, page:int}
      */
-    private static function filters(string $sort = 'watch'): array
+    public static function filters(string $sort = 'watch'): array
     {
-        $cat = (string) ($_GET['cat'] ?? '');
+        $cat = ChannelStats::param('cat');
 
         return [
-            'q'    => mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 60),
+            'q'    => mb_substr(trim(ChannelStats::param('q')), 0, 60),
             'cat'  => preg_match('/^\d{1,20}$/', $cat) === 1 ? $cat : '',
             'sort' => AudienceStats::sort($_GET['sort'] ?? $sort, $sort),
             'page' => max(1, min(1000, (int) ($_GET['page'] ?? 1))),

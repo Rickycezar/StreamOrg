@@ -1246,6 +1246,9 @@ class DrawLobby {
  * sound). A player's finale comes from their StreamOrg profile; "classic" is
  * everyone's default.
  */
+/** Santa's line during his leap in the Entrega Explosiva finale (a clip of the package). */
+const SANTA_LINE = 'audio/santa_merry_christmas.mp3';
+
 const DRAW_FINALES = {
     classic: {
         small: (playback, hero) => playback._flareSmall(hero),
@@ -1262,6 +1265,10 @@ const DRAW_FINALES = {
     pact: {
         small: (playback, hero) => playback._pactSmall(hero),
         full: (playback, hero) => playback._pactFull(hero)
+    },
+    gifts: {
+        small: (playback, hero) => playback._giftsSmall(hero),
+        full: (playback, hero) => playback._giftsFull(hero)
     }
 };
 
@@ -3309,6 +3316,398 @@ class DrawPlayback {
             ghost.sprite.animator.stop().playAnimation(`g${ghost.n}_pass`, { onSequenceEnd: () => ghost.holder.remove() });
         }, 1050);
         this._after(() => ghost.holder.remove(), 2000, true);
+    }
+
+    /**
+     * Slow motion: every sprite and every running animation of the stage
+     * (and the music, lowered) plays at `rate` until the returned function
+     * brings time back. Animations started meanwhile run at normal speed.
+     *
+     * @param {number} rate - 0.15 = almost still.
+     * @param {number} [duck] - How low the music goes meanwhile (1 = not lowered).
+     * @returns {Function} Restores the normal speed.
+     */
+    _slowMotion(rate, duck = 0.35) {
+        const sprites = this.arena.animators.map(a => [a, a.playbackRate]);
+        for (const [a, r] of sprites) {
+            a.setPlaybackRate(r * rate);
+        }
+        const running = this.arena.root.getAnimations ? this.arena.root.getAnimations({ subtree: true }) : [];
+        for (const a of running) {
+            a.playbackRate = rate;
+        }
+        if (this.sound) {
+            this.sound.duckMusic(duck, 250);
+        }
+        let done = false;
+        return () => {
+            if (done) {
+                return;
+            }
+            done = true;
+            for (const [a, r] of sprites) {
+                a.setPlaybackRate(r);
+            }
+            for (const a of running) {
+                a.playbackRate = 1;
+            }
+            if (this.sound) {
+                this.sound.duckMusic(1, 120);
+            }
+        };
+    }
+
+    /**
+     * One of Santa's elves standing on the lane at x: a holder that moves it
+     * and its sprite (32×32, scale 4). As a present it shows the last frame of
+     * its transform (the elf turned into a wrapped gift).
+     *
+     * @param {number} x - Lane pixels.
+     * @param {boolean} [asGift] - Show it as a present.
+     * @returns {{holder: HTMLElement, sprite: Sprite, x: number}}
+     */
+    _elf(x, asGift = false) {
+        const holder = drawEl('div', 'draw-elf');
+        holder.style.left = `${Math.round(x)}px`;
+        const sprite = new Sprite(holder, DRAW_DATA.showdownFx.elf, { scale: 4, pivot: { x: 15, y: 32 }, className: 'draw-sprite' });
+        sprite.animator.defineSlice('arrive', 'transform', { reverse: true });
+        if (asGift) {
+            sprite.hold('transform');
+        }
+        else {
+            sprite.animator.playAnimation('jump');
+        }
+        this.arena.track(sprite.animator, true);
+        this.showdownLane.appendChild(holder);
+        return { holder, sprite, x };
+    }
+
+    /** A present falls from the sky onto the lane at x and pops into an elf, who cheers. */
+    _giftDrop(x, fall, delay = 0) {
+        const elf = this._elf(x, true);
+        elf.holder.animate([{ transform: `translateY(${-fall}px)` }, { transform: 'translateY(0)' }],
+            { duration: 520, delay, easing: 'cubic-bezier(.5, 0, .9, .5)', fill: 'backwards' });
+        this._after(() => {
+            elf.sprite.animator.stop().playAnimation('arrive').playAnimation('jump');
+            this._sfx('gift_pop', { force: true, volume: 0.6, pitch: 0.9 + Math.random() * 0.3 });
+            this._sfx('jingle', { force: true, volume: 0.5 });
+        }, delay + 520);
+        return elf;
+    }
+
+    /** An explosion sprite with its foot on a lane point. */
+    _boomAt(fx, x, y, scale, foot) {
+        const box = drawEl('div', 'draw-holyboom');
+        Object.assign(box.style, { left: `${Math.round(x)}px`, top: `${Math.round(y)}px` });
+        const anim = new Sprite(box, fx, { scale, pivot: { x: fx.w / 2, y: foot }, className: 'draw-sprite' }).animator;
+        // gone when it ends (its last frame is a few specks)
+        anim.playAnimation('play', { onSequenceEnd: () => box.remove() });
+        this.arena.track(anim, true);
+        this.showdownLane.appendChild(box);
+        return box;
+    }
+
+    /** Snow falling over the scene: small flakes drifting down, forever. */
+    _snow() {
+        const snow = drawEl('div', 'draw-snow');
+        for (let i = 0; i < 70; i++) {
+            const flake = drawEl('i');
+            const size = Math.random() < 0.3 ? 6 : 3;
+            Object.assign(flake.style, { left: `${(Math.random() * 100).toFixed(1)}%`, width: `${size}px`, height: `${size}px`,
+                animationDuration: `${(4 + Math.random() * 4).toFixed(2)}s`, animationDelay: `${(-Math.random() * 8).toFixed(2)}s` });
+            flake.style.setProperty('--drift', `${Math.round((Math.random() - 0.5) * 120)}px`);
+            snow.appendChild(flake);
+        }
+        this.showdownScene.insertBefore(snow, this.showdownLane);
+        return snow;
+    }
+
+    /**
+     * Santa's finale (Entrega Explosiva, about 9.5 s): a Christmas tune and
+     * falling snow; Santa pulls a present from his coat (then idles, the
+     * present a sprite of its own behind his glove); it floats up on its own
+     * as the camera closes in, drifts down before him, lands and pops into an
+     * elf in a puff of magic; more presents drop all at once around it and,
+     * once they have all landed, pop into elves one after another;
+     * (as he leaps, his line plays: audio/santa_merry_christmas.mp3);
+     * the elves run to the boss with presents and turn back into presents
+     * around it; Santa leaps, hangs in slow motion at the top of his jump,
+     * and slams down by the boss: a snow plume, a heavy shake, one big
+     * explosion on the boss and small ones out of every present, and the
+     * blast's light floods the screen into the winner screen.
+     *
+     * @param {object} hero - Scene hero (Santa).
+     */
+    _giftsFull(hero) {
+        const boss = this.showdownBoss;
+        boss.box.style.left = getComputedStyle(boss.box).left;
+        boss.box.style.transition = 'none';
+        boss.animator.stop().playAnimation('idle');
+        hero.box.style.zIndex = '4';
+        const santa = hero.animator;
+        santa.defineSlice('slam_rise', 'slam', { start: 0, end: 1 });
+        santa.defineSlice('slam_air', 'slam', { start: 2, end: 2, loop: true });
+        santa.defineSlice('slam_land', 'slam', { start: 3 });
+        santa.stop().playAnimation('pull_gift').playAnimation('idle');
+        if (this.sound) {
+            this.sound.playMusic(500, 'christmas');
+            this.sound.loadClip(SANTA_LINE);
+        }
+        this._snow();
+
+        const look = this._cameraLook();
+        const heroX = parseFloat(hero.box.style.left);
+        const heroH = this._idleBox(hero.state.def)[3] * hero.scale;
+        const body = this._bossBody();
+        const onSanta = look(heroX + 120, hero.y - heroH * 0.6, 1.3);
+        this._cameraMove('translate(0px, 0px) scale(1)', onSanta, 1200);
+
+        // the present he pulled from his coat: its own sprite, drawn behind his glove where the pull leaves it
+        const giftFx = DRAW_DATA.showdownFx.santa_gift;
+        const [ax, ay] = hero.state.def.anchor;
+        const gift = drawEl('div', 'draw-elf');
+        Object.assign(gift.style, { left: `${Math.round(heroX + 11 * hero.scale)}px`, top: `${Math.round(hero.y - 16 * hero.scale)}px`, zIndex: '3' });
+        const giftSprite = new Sprite(gift, giftFx, { scale: hero.scale, pivot: { x: ax, y: ay }, className: 'draw-sprite' });
+        giftSprite.animator.playAnimation('play');
+        this.arena.track(giftSprite.animator, true);
+        gift.style.visibility = 'hidden';
+        this.showdownLane.appendChild(gift);
+        this._after(() => { gift.style.visibility = ''; }, 600);
+
+        // it floats up on its own, the camera closing in on it, then drifts down before him and lands
+        const spots = [heroX + 220, heroX + 320, heroX + 140, heroX + 420, heroX + 520].map(x => Math.min(x, body.x - body.w));
+        // where the present is in the lane, from the corner of its sprite's frame (its drawing: box of the Gift row)
+        const [gbx, gby, gbw, gbh] = giftFx.anims.play.box;
+        const giftAt = { x: heroX + (11 + gbx + gbw / 2 - ax) * hero.scale, y: hero.y + (-16 + gby + gbh - ay) * hero.scale };
+        const rise = 150;
+        const land = { x: spots[0] - giftAt.x, y: -giftAt.y + hero.y };
+        this._after(() => {
+            this._sfx('jingle', { force: true, volume: 0.45 });
+            gift.animate([
+                { transform: 'translate(0, 0)' },
+                { transform: `translate(4px, ${-rise * 0.6}px)`, offset: 0.5 },
+                { transform: `translate(-4px, ${-rise}px)` }
+            ], { duration: 900, easing: 'ease-out', fill: 'forwards' });
+            this._cameraMove(onSanta, look(giftAt.x, giftAt.y - rise, 1.65), 900, 'cubic-bezier(.3, 0, .3, 1)');
+        }, 900);
+        this._after(() => {
+            gift.getAnimations().forEach(a => a.cancel());
+            gift.animate([
+                { transform: `translate(-4px, ${-rise}px)` },
+                { transform: `translate(${land.x * 0.6}px, ${-rise - 30}px)`, offset: 0.45 },
+                { transform: `translate(${land.x}px, ${land.y}px)` }
+            ], { duration: 700, easing: 'cubic-bezier(.45, 0, .7, 1)', fill: 'forwards' });
+            this._cameraMove(look(giftAt.x, giftAt.y - rise, 1.65), look(spots[0], -heroH * 0.4, 1.4), 700);
+        }, 2300);
+
+        // at the top it shines for a moment, striped rays turning behind it
+        this._after(() => {
+            const rays = drawEl('div', 'draw-gift-rays');
+            Object.assign(rays.style, { left: `${Math.round(giftAt.x - 4)}px`, top: `${Math.round(giftAt.y - rise - gbh * hero.scale / 2)}px` });
+            this.showdownLane.insertBefore(rays, gift);
+            rays.animate([
+                { opacity: 0, transform: 'translate(-50%, -50%) scale(.3) rotate(0deg)' },
+                { opacity: 1, transform: 'translate(-50%, -50%) scale(1) rotate(25deg)', offset: 0.3 },
+                { opacity: 1, transform: 'translate(-50%, -50%) scale(1.05) rotate(55deg)', offset: 0.7 },
+                { opacity: 0, transform: 'translate(-50%, -50%) scale(1.15) rotate(75deg)' }
+            ], { duration: 650, easing: 'ease-out', fill: 'forwards' });
+            this._after(() => rays.remove(), 700, true);
+            gift.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(2.2) drop-shadow(0 0 10px #fff6c8)', offset: 0.3 }, { filter: 'brightness(1)' }],
+                { duration: 650, easing: 'ease-out' });
+            this._sfx('gift_shine', { force: true });
+        }, 1800);
+
+        // it lands and, in a puff of magic, becomes an elf
+        const elves = [];
+        const poof = (x) => this._boomAt(DRAW_DATA.showdownFx.poof, x, -30, 4, 26);
+        const pop = (elf) => {
+            elf.sprite.animator.stop().playAnimation('arrive').playAnimation('jump');
+            this._sfx('gift_pop', { force: true, volume: 0.6, pitch: 0.9 + Math.random() * 0.3 });
+            this._sfx('jingle', { force: true, volume: 0.4 });
+        };
+        this._after(() => {
+            gift.remove();
+            poof(spots[0]);
+            const elf = this._elf(spots[0], true);
+            elves.push(elf);
+            pop(elf);
+        }, 3000);
+
+        // the other presents drop all at once around it; they pop into elves only once they have all landed
+        const mid = look((heroX + body.x) / 2, -110, 1.05);
+        this._after(() => {
+            this._cameraMove(look(spots[0], -heroH * 0.4, 1.4), mid, 800);
+            for (const x of spots.slice(1)) {
+                const elf = this._elf(x, true);
+                elf.holder.animate([{ transform: 'translateY(-640px)' }, { transform: 'translateY(0)' }],
+                    { duration: 560, easing: 'cubic-bezier(.5, 0, .9, .5)', fill: 'backwards' });
+                elves.push(elf);
+            }
+            this._after(() => this._sfx('gift_pop', { force: true, volume: 0.5, pitch: 0.6 }), 560);
+        }, 3400);
+        this._after(() => elves.slice(1).forEach((elf, i) => this._after(() => {
+            poof(elf.x);
+            pop(elf);
+        }, i * 110)), 4100);
+
+        // the elves run to the boss carrying presents, and turn back into presents around it (the camera follows them)
+        const pile = [-0.95, -0.45, 0.2, 0.7, 1.1].map((k, i) => [body.x + k * body.w * 0.85, i % 2 ? -10 : 6]);
+        const onPile = look(body.x, -heroH * 0.35, 1.25);
+        this._after(() => {
+            this._cameraMove(mid, onPile, 1400);
+            elves.forEach((elf, i) => this._after(() => {
+                const [tx, ty] = pile[i];
+                elf.sprite.animator.stop().playAnimation('carry');
+                elf.holder.animate([{ left: `${elf.x}px`, top: '0px' }, { left: `${Math.round(tx)}px`, top: `${ty}px` }],
+                    { duration: 950, easing: 'cubic-bezier(.3, 0, .6, 1)', fill: 'forwards' });
+                elf.x = tx;
+                elf.holder.style.zIndex = ty > 0 ? '5' : '1';
+                this._after(() => {
+                    // back into a present, in a puff of magic
+                    elf.sprite.animator.stop().playAnimation('transform');
+                    poof(tx);
+                    this._sfx('gift_pop', { force: true, volume: 0.45, pitch: 0.8 + i * 0.06 });
+                }, 950);
+            }, i * 90));
+        }, 4800);
+
+        // Santa leaps; at the top of his jump time almost stops
+        const dx = body.x - body.w * 0.8 - heroX;
+        const apex = { x: dx * 0.55, y: -330 };
+        let restore = null;
+        this._after(() => {
+            santa.stop().playAnimation('slam_rise').playAnimation('slam_air');
+            this._cameraMove(onPile, look(heroX + apex.x + 40, apex.y - heroH * 0.5, 1.4), 600,
+                'cubic-bezier(.2, .6, .3, 1)');
+            hero.box.animate([{ transform: 'translate(0, 0)' }, { transform: `translate(${apex.x}px, ${apex.y}px)` }],
+                { duration: 560, easing: 'cubic-bezier(.15, .7, .35, 1)', fill: 'forwards' });
+            this._sfx('leap', { force: true });
+        }, 6900);
+        // his line once he is in the air, the music well down under it (it comes back at the slam)
+        this._after(() => {
+            if (this.sound) {
+                this.sound.duckMusic(0.12, 200);
+                // loud and clear: at full scale with the default volume
+                this.sound.playClip(SANTA_LINE, { volume: 1.8 });
+            }
+        }, 7200);
+        this._after(() => {
+            restore = this._slowMotion(0.12, 0.12);
+            this._sfx('slowmo', { force: true, volume: 0.55 });
+            this._sfx('slowmo_air', { force: true, volume: 0.5 }, 40);
+            // a slow drift at the top while time is nearly still
+            hero.box.getAnimations().forEach(a => a.cancel());
+            hero.box.animate([{ transform: `translate(${apex.x}px, ${apex.y}px)` }, { transform: `translate(${apex.x + 14}px, ${apex.y - 6}px)` }],
+                { duration: 850, easing: 'ease-in-out', fill: 'forwards' });
+        }, 7460);
+
+        // the slam
+        const landing = this._cameraLook()(body.x - body.w * 0.3, body.y, 1.3);
+        this._after(() => {
+            if (restore) {
+                restore();
+            }
+            hero.box.getAnimations().forEach(a => a.cancel());
+            hero.box.animate([{ transform: `translate(${apex.x + 14}px, ${apex.y - 6}px)` }, { transform: `translate(${dx}px, 0)` }],
+                { duration: 210, easing: 'cubic-bezier(.6, 0, 1, .6)', fill: 'forwards' });
+            this._cameraMove(look(heroX + apex.x + 40, apex.y - heroH * 0.5, 1.4), landing, 210, 'cubic-bezier(.6, 0, 1, .6)');
+        }, 8310);
+        this._after(() => {
+            santa.stop().playAnimation('slam_land').playAnimation('idle');
+            this._sfx('slam', { force: true });
+            this._sfx('holy_boom', { force: true, volume: 0.8 }, 60);
+            const big = this._boomAt(DRAW_DATA.showdownFx.big_boom, body.x, 0, 3, 122);
+            pile.forEach(([x, y], i) => this._after(() => {
+                const elf = elves[i];
+                if (elf) {
+                    elf.holder.remove();
+                }
+                this._boomAt(DRAW_DATA.showdownFx.small_boom, x, y, 2, 72);
+                this._sfx('blast', { force: true, volume: 0.35, pitch: 0.9 + Math.random() * 0.4 });
+            }, 80 + i * 70));
+            this._bossFalls(true);
+            // a heavy shake that keeps going through the wipe, small explosions still bursting around the boss
+            const root = this.arena.root;
+            const started = performance.now();
+            clearInterval(this._rumbleTimer);
+            this._rumbleTimer = setInterval(() => {
+                const amp = 4 + 10 * Math.max(0, 1 - (performance.now() - started) / 900);
+                root.style.transform = `translate(${((Math.random() * 2 - 1) * amp).toFixed(1)}px, ${((Math.random() * 2 - 1) * amp * 0.8).toFixed(1)}px)`;
+            }, 30);
+            for (let k = 0; k < 11; k++) {
+                this._after(() => {
+                    const x = body.x + (Math.random() - 0.5) * body.w * 2.4;
+                    const y = (Math.random() - 0.3) * 40;
+                    this._boomAt(DRAW_DATA.showdownFx.small_boom, x, y, 2, 72);
+                    this._sfx('blast', { force: true, volume: 0.25, pitch: 0.8 + Math.random() * 0.5 });
+                }, 450 + k * 110);
+            }
+            this._after(() => {
+                this._whiteout(big);
+                this._after(() => {
+                    clearInterval(this._rumbleTimer);
+                    root.style.transform = '';
+                    const el = this.arena.el;
+                    el.getAnimations().forEach(a => a.cancel());
+                    Object.assign(el.style, { transform: '', transition: '', transformOrigin: '' });
+                }, 760, true);
+            }, 900);
+        }, 8520);
+    }
+
+    /**
+     * Santa's finale, small (about 1.3 s): he throws a present at the boss.
+     * The present is drawn in his own throw frames until it leaves his
+     * hands; only then (the throw's third frame) does the present's sprite
+     * appear, exactly where his second frame drew it, fly to the boss and
+     * burst there, knocking it back.
+     *
+     * @param {object} hero - Scene hero (Santa).
+     */
+    _giftsSmall(hero) {
+        hero.animator.stop().playAnimation('attack_throw').playAnimation('idle');
+        const heroX = parseFloat(hero.box.style.left);
+        const body = this._bossBody();
+        const fx = DRAW_DATA.showdownFx.santa_gift;
+        const [ax, ay] = hero.state.def.anchor;
+        const [gbx, gby, gbw, gbh] = fx.anims.play.box;
+        // where the present is in his throw's second frame: 1 px right and 28 px up from its own sprite's frame
+        const shift = { x: 1 * hero.scale, y: -28 * hero.scale };
+        const from = { x: heroX + shift.x + (gbx + gbw / 2 - ax) * hero.scale, y: hero.y + shift.y + (gby + gbh / 2 - ay) * hero.scale };
+        const to = { x: body.x - body.w * 0.3, y: body.y };
+        const flight = 420;
+        const releaseMs = hero.state.def.anims.attack_throw.durations.slice(0, 2).reduce((a, b) => a + b, 0);
+        this._after(() => {
+            if (!this.inScene) {
+                return;
+            }
+            const gift = drawEl('div', 'draw-elf');
+            Object.assign(gift.style, { left: `${Math.round(heroX + shift.x)}px`, top: `${Math.round(hero.y + shift.y)}px`, zIndex: '5',
+                // it spins about its own middle (its holder's corner is where Santa's feet would be)
+                transformOrigin: `${(gbx + gbw / 2 - ax) * hero.scale}px ${(gby + gbh / 2 - ay) * hero.scale}px` });
+            const sprite = new Sprite(gift, fx, { scale: hero.scale, pivot: { x: ax, y: ay }, className: 'draw-sprite' });
+            sprite.animator.playAnimation('play');
+            this.arena.track(sprite.animator, true);
+            this.showdownLane.appendChild(gift);
+            const dx = to.x - from.x;
+            const dy = to.y - from.y;
+            gift.animate([
+                { transform: 'translate(0, 0) rotate(0deg)' },
+                { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 70}px) rotate(180deg)`, offset: 0.5 },
+                { transform: `translate(${dx}px, ${dy}px) rotate(360deg)` }
+            ], { duration: flight, easing: 'linear', fill: 'forwards' });
+            this._sfx('jingle', { force: true, volume: 0.4 });
+            this._after(() => {
+                gift.remove();
+                if (!this.inScene) {
+                    return;
+                }
+                const here = parseFloat(getComputedStyle(this.showdownBoss.box).left);
+                this._boomAt(DRAW_DATA.showdownFx.small_boom, to.x, to.y + body.h * 0.5, 3, 72);
+                this._sfx('blast', { force: true, volume: 0.5 });
+                this._knockBack(here);
+            }, flight, true);
+        }, releaseMs);
     }
 
     /**

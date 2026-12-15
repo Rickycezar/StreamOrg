@@ -37,9 +37,16 @@ final class AudienceStats
         return in_array($value, self::SEGMENTS, true) ? (string) $value : 'all';
     }
 
-    /** A known order, or $default. */
-    public static function sort(mixed $value, string $default = 'watch'): string
+    /**
+     * A known order, or $default. Ordering by how many channels someone
+     * visits reads other channels, so only administrators get it.
+     */
+    public static function sort(mixed $value, string $default = 'watch', ?StatsScope $scope = null): string
     {
+        if ($value === 'channels' && $scope !== null && !$scope->isAdmin()) {
+            return $default;
+        }
+
         return is_string($value) && isset(self::SORTS[$value]) ? $value : $default;
     }
 
@@ -51,8 +58,10 @@ final class AudienceStats
      *
      * @return array{rows:list<array<string, mixed>>, total:int, lives:int}
      */
-    public static function channelAudience(int $userId, int $days, string $query, string $segment, string $category, string $sort, int $page): array
+    public static function channelAudience(StatsScope $scope, ?int $userId, int $days, string $query, string $segment, string $category, string $sort, int $page): array
     {
+        $userId = $scope->only($userId);
+
         $where = match ($segment) {
             'talkers'    => 'x.messages > 0',
             'lurkers'    => 'x.messages = 0',
@@ -84,9 +93,9 @@ final class AudienceStats
                   FROM channel_events
                  WHERE user_id = :user AND at > now() - make_interval(days => :days) AND actor_id IN (SELECT viewer_id FROM x)
                  GROUP BY 1
-             ), o AS (
-                SELECT viewer_id, count(DISTINCT user_id) AS channels FROM chat_viewer_stats
-                 WHERE viewer_id IN (SELECT viewer_id FROM x) GROUP BY 1
+             ), o AS (" . ($scope->isAdmin()
+                ? 'SELECT viewer_id, count(DISTINCT user_id) AS channels FROM chat_viewer_stats WHERE viewer_id IN (SELECT viewer_id FROM x) GROUP BY 1'
+                : 'SELECT NULL::text AS viewer_id, NULL::bigint AS channels WHERE false') . "
              ), g AS (
                 SELECT e.twitch_user_id, count(*) AS entered FROM giveaway_entries e JOIN giveaways ga ON ga.id = e.giveaway_id
                  WHERE ga.user_id = :user AND NOT ga.is_direct AND e.entered_at > now() - make_interval(days => :days) GROUP BY 1
@@ -109,7 +118,7 @@ final class AudienceStats
                LEFT JOIN g ON g.twitch_user_id = x.viewer_id
                LEFT JOIN w ON w.twitch_user_id = x.viewer_id
               WHERE {$where} AND (:q = '' OR v.login ILIKE :like OR v.display_name ILIKE :like)
-              ORDER BY " . self::SORTS[self::sort($sort)] . ', x.viewer_id
+              ORDER BY " . self::SORTS[self::sort($sort, 'watch', $scope)] . ', x.viewer_id
               LIMIT ' . self::PAGE_SIZE . ' OFFSET ' . (max(1, $page) - 1) * self::PAGE_SIZE
         );
         $statement->execute(['user' => $userId, 'days' => $days, 'cat' => $category, 'q' => trim($query), 'like' => self::like($query)]);
@@ -118,7 +127,7 @@ final class AudienceStats
         $lives = ChannelStats::prepare(
             "SELECT count(DISTINCT tb.id) FROM twitch_broadcasts tb
               WHERE tb.user_id = :user AND tb.started_at > now() - make_interval(days => :days)
-                AND (:cat = '' OR EXISTS (SELECT 1 FROM chat_viewer_stats s WHERE s.broadcast_id = tb.id AND s.category_id = :cat))"
+                AND (:cat = '' OR EXISTS (SELECT 1 FROM chat_viewer_stats s WHERE s.broadcast_id = tb.id AND s.user_id = tb.user_id AND s.category_id = :cat))"
         );
         $lives->execute(['user' => $userId, 'days' => $days, 'cat' => $category]);
 
@@ -137,7 +146,7 @@ final class AudienceStats
                 'gifted'      => (int) $r['gifted'],
                 'bits'        => (int) $r['bits'],
                 'followed'    => (bool) $r['followed'],
-                'channels'    => (int) $r['channels'],
+                'channels'    => $scope->isAdmin() ? (int) $r['channels'] : null,
                 'entered'     => (int) $r['entered'],
                 'won'         => (int) $r['won'],
             ], $rows),
@@ -153,8 +162,10 @@ final class AudienceStats
      *
      * @return array{rows:list<array<string, mixed>>, total:int}
      */
-    public static function search(int $days, string $query, ?int $channel, string $category, string $sort, int $page): array
+    public static function search(StatsScope $scope, int $days, string $query, ?int $channel, string $category, string $sort, int $page): array
     {
+        $scope->requireAdmin();
+
         $statement = ChannelStats::prepare(
             "WITH x AS (
                 SELECT s.viewer_id, count(DISTINCT s.user_id) AS channels, count(DISTINCT s.broadcast_id) AS lives,
@@ -212,8 +223,10 @@ final class AudienceStats
      *
      * @return array<string, mixed>|null
      */
-    public static function viewer(string $id): ?array
+    public static function viewer(StatsScope $scope, string $id): ?array
     {
+        $scope->requireAdmin();
+
         $statement = ChannelStats::prepare(
             "SELECT v.twitch_user_id, v.login, coalesce(v.display_name, v.login) AS name,
                     (SELECT min(first_seen_at) FROM chat_viewer_stats WHERE viewer_id = v.twitch_user_id) AS first_seen,
@@ -250,20 +263,56 @@ final class AudienceStats
     }
 
     /**
+     * Who a viewer is in one channel: their Twitch names and when they were
+     * first and last in that channel's chat. Null unless the channel has
+     * something of theirs (chat, an event or a giveaway entry), so other
+     * channels' viewers stay unknown. Nothing from other channels or from
+     * StreamOrg accounts.
+     *
+     * @return array{id:string, login:string, name:string, first_seen:?string, last_seen:?string}|null
+     */
+    public static function viewerIn(StatsScope $scope, ?int $channel, string $id): ?array
+    {
+        $channel   = $scope->only($channel);
+        $statement = ChannelStats::prepare(
+            "SELECT v.twitch_user_id, v.login, coalesce(v.display_name, v.login) AS name,
+                    (SELECT min(first_seen_at) FROM chat_viewer_stats WHERE user_id = :ch AND viewer_id = v.twitch_user_id) AS first_seen,
+                    (SELECT max(last_seen_at) FROM chat_viewer_stats WHERE user_id = :ch AND viewer_id = v.twitch_user_id) AS last_seen
+               FROM chat_viewers v
+              WHERE v.twitch_user_id = :id
+                AND (EXISTS (SELECT 1 FROM chat_viewer_stats WHERE user_id = :ch AND viewer_id = v.twitch_user_id)
+                  OR EXISTS (SELECT 1 FROM channel_events WHERE user_id = :ch AND actor_id = v.twitch_user_id)
+                  OR EXISTS (SELECT 1 FROM giveaway_entries e JOIN giveaways g ON g.id = e.giveaway_id
+                              WHERE g.user_id = :ch AND NOT g.is_direct AND e.twitch_user_id = v.twitch_user_id))"
+        );
+        $statement->execute(['id' => $id, 'ch' => $channel]);
+        $r = $statement->fetch();
+
+        return $r === false ? null : [
+            'id' => (string) $r['twitch_user_id'], 'login' => (string) $r['login'], 'name' => (string) $r['name'],
+            'first_seen' => $r['first_seen'], 'last_seen' => $r['last_seen'],
+        ];
+    }
+
+    /**
      * A viewer's participation in each channel in the period: lives they
      * were in out of the channel's lives, time, messages, first time ever in
      * that chat, support given and giveaways entered and won.
      *
      * @return list<array<string, mixed>>
      */
-    public static function channels(string $id, int $days): array
+    public static function channels(StatsScope $scope, string $id, int $days): array
     {
+        $channel = $scope->filter();
+
         $statement = ChannelStats::prepare(
             "WITH x AS (
                 SELECT s.user_id, count(DISTINCT s.broadcast_id) AS lives, sum(s.messages) AS messages,
                        sum(s.watch_seconds) AS watch, max(s.last_seen_at) AS last_seen
                   FROM chat_viewer_stats s JOIN twitch_broadcasts tb ON tb.id = s.broadcast_id
                  WHERE s.viewer_id = :id AND tb.started_at > now() - make_interval(days => :days) AND " . self::OWN . "
+                   AND (CAST(:ch AS int) IS NULL OR s.user_id = CAST(:ch AS int))
+
                  GROUP BY 1
              ), ev AS (
                 SELECT user_id,
@@ -273,15 +322,15 @@ final class AudienceStats
                        coalesce(sum(amount) FILTER (WHERE type = 'cheer'), 0) AS bits,
                        count(*) FILTER (WHERE type = 'raid') AS raids
                   FROM channel_events
-                 WHERE actor_id = :id AND at > now() - make_interval(days => :days)
+                 WHERE actor_id = :id AND at > now() - make_interval(days => :days) AND (CAST(:ch AS int) IS NULL OR channel_events.user_id = CAST(:ch AS int))
                    AND user_id NOT IN (SELECT user_id FROM twitch_connections WHERE twitch_user_id = :id)
                  GROUP BY 1
              ), g AS (
                 SELECT ga.user_id, count(*) AS entered FROM giveaway_entries e JOIN giveaways ga ON ga.id = e.giveaway_id
-                 WHERE e.twitch_user_id = :id AND NOT ga.is_direct AND e.entered_at > now() - make_interval(days => :days) GROUP BY 1
+                 WHERE e.twitch_user_id = :id AND NOT ga.is_direct AND (CAST(:ch AS int) IS NULL OR ga.user_id = CAST(:ch AS int)) AND e.entered_at > now() - make_interval(days => :days) GROUP BY 1
              ), w AS (
                 SELECT ga.user_id, count(*) AS won FROM giveaway_winners w JOIN giveaways ga ON ga.id = w.giveaway_id
-                 WHERE w.twitch_user_id = :id AND NOT ga.is_direct AND w.cancelled_at IS NULL AND w.removed_at IS NULL
+                 WHERE w.twitch_user_id = :id AND NOT ga.is_direct AND (CAST(:ch AS int) IS NULL OR ga.user_id = CAST(:ch AS int)) AND w.cancelled_at IS NULL AND w.removed_at IS NULL
                    AND w.created_at > now() - make_interval(days => :days) GROUP BY 1
              ), k AS (
                 SELECT user_id FROM x UNION SELECT user_id FROM ev UNION SELECT user_id FROM g UNION SELECT user_id FROM w
@@ -298,7 +347,7 @@ final class AudienceStats
                LEFT JOIN g ON g.user_id = k.user_id LEFT JOIN w ON w.user_id = k.user_id
               ORDER BY watch DESC, messages DESC, lower(coalesce(nullif(u.display_name, ''), u.username))"
         );
-        $statement->execute(['id' => $id, 'days' => $days]);
+        $statement->execute(['id' => $id, 'days' => $days, 'ch' => $channel]);
 
         return array_map(static fn (array $r): array => [
             'user_id'       => (int) $r['user_id'],
@@ -327,15 +376,17 @@ final class AudienceStats
      *
      * @return array{days:list<string>, hours:array<int, list<float>>, messages:list<int>}
      */
-    public static function daily(string $id, int $days): array
+    public static function daily(StatsScope $scope, string $id, int $days): array
     {
+        $channel = $scope->filter();
+
         $statement = ChannelStats::prepare(
             "SELECT s.user_id, (tb.started_at AT TIME ZONE :tz)::date::text AS day, sum(s.watch_seconds) AS watch, sum(s.messages) AS messages
                FROM chat_viewer_stats s JOIN twitch_broadcasts tb ON tb.id = s.broadcast_id
-              WHERE s.viewer_id = :id AND tb.started_at > now() - make_interval(days => :days) AND " . self::OWN . "
+              WHERE s.viewer_id = :id AND tb.started_at > now() - make_interval(days => :days) AND (CAST(:ch AS int) IS NULL OR s.user_id = CAST(:ch AS int)) AND " . self::OWN . "
               GROUP BY 1, 2"
         );
-        $statement->execute(['id' => $id, 'days' => $days, 'tz' => ChannelStats::zone()]);
+        $statement->execute(['id' => $id, 'days' => $days, 'ch' => $channel, 'tz' => ChannelStats::zone()]);
 
         $list     = ChannelStats::dayList($days);
         $index    = array_flip($list);
@@ -361,16 +412,18 @@ final class AudienceStats
      *
      * @return list<array{category_id:string, category:string, channels:int, lives:int, messages:int, watch_hours:float}>
      */
-    public static function categories(string $id, int $days): array
+    public static function categories(StatsScope $scope, string $id, int $days): array
     {
+        $channel = $scope->filter();
+
         $statement = ChannelStats::prepare(
             "SELECT s.category_id, coalesce(max(s.category_name), '') AS category, count(DISTINCT s.user_id) AS channels,
                     count(DISTINCT s.broadcast_id) AS lives, sum(s.messages) AS messages, sum(s.watch_seconds) AS watch
                FROM chat_viewer_stats s JOIN twitch_broadcasts tb ON tb.id = s.broadcast_id
-              WHERE s.viewer_id = :id AND tb.started_at > now() - make_interval(days => :days) AND " . self::OWN . "
+              WHERE s.viewer_id = :id AND tb.started_at > now() - make_interval(days => :days) AND (CAST(:ch AS int) IS NULL OR s.user_id = CAST(:ch AS int)) AND " . self::OWN . "
               GROUP BY 1 ORDER BY watch DESC LIMIT 30"
         );
-        $statement->execute(['id' => $id, 'days' => $days]);
+        $statement->execute(['id' => $id, 'days' => $days, 'ch' => $channel]);
 
         return array_map(static fn (array $r): array => [
             'category_id' => (string) $r['category_id'],
@@ -388,19 +441,21 @@ final class AudienceStats
      *
      * @return list<array<string, mixed>>
      */
-    public static function lives(string $id, int $days): array
+    public static function lives(StatsScope $scope, string $id, int $days): array
     {
+        $channel = $scope->filter();
+
         $statement = ChannelStats::prepare(
             "SELECT tb.id, tb.user_id, coalesce(nullif(u.display_name, ''), u.username) AS channel, tb.started_at, tb.title,
                     extract(epoch FROM coalesce(tb.ended_at, tb.last_seen_at) - tb.started_at)::int AS seconds,
                     sum(s.watch_seconds) AS watch, sum(s.messages) AS messages, min(s.first_seen_at) AS arrived,
                     string_agg(DISTINCT s.category_name, ' · ') AS categories
                FROM chat_viewer_stats s JOIN twitch_broadcasts tb ON tb.id = s.broadcast_id JOIN users u ON u.id = tb.user_id
-              WHERE s.viewer_id = :id AND tb.started_at > now() - make_interval(days => :days) AND " . self::OWN . "
+              WHERE s.viewer_id = :id AND tb.started_at > now() - make_interval(days => :days) AND (CAST(:ch AS int) IS NULL OR s.user_id = CAST(:ch AS int)) AND " . self::OWN . "
               GROUP BY tb.id, u.display_name, u.username
               ORDER BY tb.started_at DESC LIMIT 200"
         );
-        $statement->execute(['id' => $id, 'days' => $days]);
+        $statement->execute(['id' => $id, 'days' => $days, 'ch' => $channel]);
 
         return array_map(static fn (array $r): array => [
             'user_id'    => (int) $r['user_id'],
@@ -421,14 +476,16 @@ final class AudienceStats
      *
      * @return array{hours:array<int, array<int, float>>, viewers:array<int, array<int, float>>, max:float}
      */
-    public static function heat(string $id, int $days): array
+    public static function heat(StatsScope $scope, string $id, int $days): array
     {
+        $channel = $scope->filter();
+
         $statement = ChannelStats::prepare(
             "SELECT s.first_seen_at AS started_at, extract(epoch FROM s.last_seen_at - s.first_seen_at)::int AS seconds, 1 AS avg_viewers
                FROM chat_viewer_stats s JOIN twitch_broadcasts tb ON tb.id = s.broadcast_id
-              WHERE s.viewer_id = :id AND tb.started_at > now() - make_interval(days => :days) AND " . self::OWN
+              WHERE s.viewer_id = :id AND tb.started_at > now() - make_interval(days => :days) AND (CAST(:ch AS int) IS NULL OR s.user_id = CAST(:ch AS int)) AND " . self::OWN
         );
-        $statement->execute(['id' => $id, 'days' => $days]);
+        $statement->execute(['id' => $id, 'days' => $days, 'ch' => $channel]);
 
         return ChannelStats::heatmap($statement->fetchAll(), ChannelStats::zone());
     }
@@ -439,16 +496,18 @@ final class AudienceStats
      *
      * @return list<array<string, mixed>>
      */
-    public static function events(string $id, int $days): array
+    public static function events(StatsScope $scope, string $id, int $days): array
     {
+        $channel = $scope->filter();
+
         $statement = ChannelStats::prepare(
             "SELECT e.at, e.type, e.amount, e.tier, e.message, e.user_id, coalesce(nullif(u.display_name, ''), u.username) AS channel
                FROM channel_events e JOIN users u ON u.id = e.user_id
-              WHERE e.actor_id = :id AND e.at > now() - make_interval(days => :days)
+              WHERE e.actor_id = :id AND e.at > now() - make_interval(days => :days) AND (CAST(:ch AS int) IS NULL OR e.user_id = CAST(:ch AS int))
                 AND e.user_id NOT IN (SELECT user_id FROM twitch_connections WHERE twitch_user_id = :id)
               ORDER BY e.at DESC LIMIT 100"
         );
-        $statement->execute(['id' => $id, 'days' => $days]);
+        $statement->execute(['id' => $id, 'days' => $days, 'ch' => $channel]);
 
         return array_map(static fn (array $r): array => [
             'at' => (string) $r['at'], 'type' => (string) $r['type'], 'amount' => $r['amount'] === null ? null : (int) $r['amount'],
@@ -463,8 +522,10 @@ final class AudienceStats
      *
      * @return list<array<string, mixed>>
      */
-    public static function giveaways(string $id): array
+    public static function giveaways(StatsScope $scope, string $id): array
     {
+        $channel = $scope->filter();
+
         $statement = ChannelStats::prepare(
             "WITH k AS (
                 SELECT giveaway_id, entered_at AS at FROM giveaway_entries WHERE twitch_user_id = :id
@@ -476,10 +537,11 @@ final class AudienceStats
                     bool_or(w.claimed_at IS NOT NULL AND w.removed_at IS NULL) AS claimed
                FROM k JOIN giveaways g ON g.id = k.giveaway_id JOIN users u ON u.id = g.user_id
                LEFT JOIN giveaway_winners w ON w.giveaway_id = g.id AND w.twitch_user_id = :id
+              WHERE (CAST(:ch AS int) IS NULL OR g.user_id = CAST(:ch AS int))
               GROUP BY g.id, u.display_name, u.username
               ORDER BY at DESC LIMIT 100"
         );
-        $statement->execute(['id' => $id]);
+        $statement->execute(['id' => $id, 'ch' => $channel]);
 
         return array_map(static fn (array $r): array => [
             'id' => (int) $r['id'], 'title' => (string) $r['title'], 'direct' => (bool) $r['is_direct'],
@@ -494,8 +556,10 @@ final class AudienceStats
      *
      * @return array<string, string>
      */
-    public static function categoryOptions(?int $userId, int $days): array
+    public static function categoryOptions(StatsScope $scope, ?int $userId, int $days): array
     {
+        $userId = $scope->filter($userId);
+
         $statement = ChannelStats::prepare(
             "SELECT s.category_id, max(s.category_name) AS name FROM chat_viewer_stats s JOIN twitch_broadcasts tb ON tb.id = s.broadcast_id
               WHERE tb.started_at > now() - make_interval(days => :days) AND (CAST(:user AS int) IS NULL OR s.user_id = CAST(:user AS int))

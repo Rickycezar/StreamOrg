@@ -57,6 +57,14 @@ final class ChannelStats
         return in_array((int) $days, self::PERIODS, true) ? (int) $days : self::DEFAULT_PERIOD;
     }
 
+    /** A query-string value as text ('' when missing or given as a list, as in ?q[]=). */
+    public static function param(string $key): string
+    {
+        $value = $_GET[$key] ?? '';
+
+        return is_string($value) ? $value : '';
+    }
+
     /** A known IANA time zone, or UTC. */
     public static function timezone(string $timezone): string
     {
@@ -87,8 +95,10 @@ final class ChannelStats
      * Different people in the chats across every channel in the period
      * (someone in two chats counts once).
      */
-    public static function people(int $days, int $offset = 0): int
+    public static function people(StatsScope $scope, int $days, int $offset = 0): int
     {
+        $scope->requireAdmin();
+
         $statement = self::prepare(
             'SELECT count(DISTINCT s.viewer_id) FROM chat_viewer_stats s JOIN twitch_broadcasts tb ON tb.id = s.broadcast_id
               WHERE ' . self::window('tb.started_at') . ' AND ' . self::personSql('s')
@@ -105,12 +115,14 @@ final class ChannelStats
      *
      * @return list<array<string, mixed>>
      */
-    public static function channels(int $days, int $offset = 0): array
+    public static function channels(StatsScope $scope, int $days, int $offset = 0): array
     {
+        $scope->requireAdmin();
+
         $statement = self::prepare(
             'SELECT * FROM (' . self::summarySql('true') . ') x ORDER BY seconds_live DESC, last_live DESC NULLS LAST, lower(name)'
         );
-        $statement->execute(['from' => $days + $offset, 'to' => $offset]);
+        $statement->execute(['from' => $days + $offset, 'to' => $offset, 'only' => null]);
 
         return array_map([self::class, 'summaryRow'], $statement->fetchAll());
     }
@@ -121,13 +133,21 @@ final class ChannelStats
      *
      * @return array<string, mixed>|null
      */
-    public static function channel(int $userId, int $days, int $offset = 0): ?array
+    public static function channel(StatsScope $scope, ?int $userId, int $days, int $offset = 0): ?array
     {
+        $userId = $scope->only($userId);
+
         $statement = self::prepare(self::summarySql('u.id = :user'));
-        $statement->execute(['from' => $days + $offset, 'to' => $offset, 'user' => $userId]);
+        $statement->execute(['from' => $days + $offset, 'to' => $offset, 'user' => $userId, 'only' => $userId]);
         $row = $statement->fetch();
 
-        return $row === false ? null : self::summaryRow($row);
+        if ($row === false) {
+            return null;
+        }
+
+        $summary = self::summaryRow($row);
+
+        return $scope->isAdmin() ? $summary : array_diff_key($summary, array_flip(['role', 'last_seen', 'overlays']));
     }
 
     /**
@@ -136,8 +156,10 @@ final class ChannelStats
      *
      * @return list<array{user_id:int, name:string, twitch_login:string, is_live:bool}>
      */
-    public static function switcher(): array
+    public static function switcher(StatsScope $scope): array
     {
+        $scope->requireAdmin();
+
         $rows = Database::connection()->query(
             "SELECT u.id, coalesce(nullif(u.display_name, ''), u.username) AS name, t.twitch_login, t.is_live
                FROM users u JOIN twitch_connections t ON t.user_id = u.id
@@ -189,8 +211,9 @@ final class ChannelStats
      *
      * @return array{days:list<string>, series:array<string, list<float|int>>, by_channel:array<int, array<string, list<float|int>>>}
      */
-    public static function daily(?int $userId, int $days): array
+    public static function daily(StatsScope $scope, ?int $userId, int $days): array
     {
+        $userId = $scope->filter($userId);
         $timezone = self::$zone;
         $statement = self::prepare(
             "WITH b AS (
@@ -318,15 +341,17 @@ final class ChannelStats
      *
      * @return list<array<string, mixed>>
      */
-    public static function broadcasts(int $userId, int $days): array
+    public static function broadcasts(StatsScope $scope, ?int $userId, int $days): array
     {
+        $userId = $scope->only($userId);
+
         $statement = self::prepare(
             "SELECT b.id, b.started_at, b.ended_at, b.title, b.peak_viewers, b.viewer_total, b.viewer_samples,
                     extract(epoch FROM coalesce(b.ended_at, b.last_seen_at, now()) - b.started_at) AS seconds,
-                    (SELECT count(DISTINCT s.viewer_id) FROM chat_viewer_stats s WHERE s.broadcast_id = b.id AND " . self::personSql('s') . ") AS chatters,
-                    (SELECT count(DISTINCT s.viewer_id) FROM chat_viewer_stats s WHERE s.broadcast_id = b.id AND s.messages > 0 AND " . self::personSql('s') . ") AS talkers,
-                    (SELECT coalesce(sum(s.messages), 0) FROM chat_viewer_stats s WHERE s.broadcast_id = b.id AND " . self::personSql('s') . ") AS messages,
-                    (SELECT string_agg(DISTINCT category_name, ' · ') FROM chat_viewer_stats WHERE broadcast_id = b.id AND category_name <> '') AS categories,
+                    (SELECT count(DISTINCT s.viewer_id) FROM chat_viewer_stats s WHERE s.broadcast_id = b.id AND s.user_id = b.user_id AND " . self::personSql('s') . ") AS chatters,
+                    (SELECT count(DISTINCT s.viewer_id) FROM chat_viewer_stats s WHERE s.broadcast_id = b.id AND s.user_id = b.user_id AND s.messages > 0 AND " . self::personSql('s') . ") AS talkers,
+                    (SELECT coalesce(sum(s.messages), 0) FROM chat_viewer_stats s WHERE s.broadcast_id = b.id AND s.user_id = b.user_id AND " . self::personSql('s') . ") AS messages,
+                    (SELECT string_agg(DISTINCT category_name, ' · ') FROM chat_viewer_stats WHERE broadcast_id = b.id AND user_id = b.user_id AND category_name <> '') AS categories,
                     (SELECT count(*) FROM channel_events e WHERE e.user_id = b.user_id AND e.type = 'follow'
                         AND e.at BETWEEN b.started_at AND coalesce(b.ended_at, b.last_seen_at, now())) AS follows,
                     (SELECT count(*) FROM channel_events e WHERE e.user_id = b.user_id AND e.type = 'raid'
@@ -410,8 +435,10 @@ final class ChannelStats
      *
      * @return list<array{category_id:string, category:string, broadcasts:int, chatters:int, messages:int, chat_hours:float}>
      */
-    public static function categories(int $userId, int $days): array
+    public static function categories(StatsScope $scope, ?int $userId, int $days): array
     {
+        $userId = $scope->only($userId);
+
         $statement = self::prepare(
             "SELECT s.category_id, coalesce(nullif(max(s.category_name), ''), '—') AS category, count(DISTINCT s.broadcast_id) AS broadcasts,
                     count(DISTINCT s.viewer_id) AS chatters, sum(s.messages) AS messages, sum(s.watch_seconds) AS watch
@@ -441,8 +468,10 @@ final class ChannelStats
      *
      * @return array{unique:int, new:int, returning:int, talkers:int, per_live:float, loyalty:array<string, int>, since:?string, partial:bool, top:list<array<string, mixed>>}
      */
-    public static function audience(int $userId, int $days): array
+    public static function audience(StatsScope $scope, ?int $userId, int $days): array
     {
+        $userId = $scope->only($userId);
+
         $pdo   = Database::connection();
         $stats = self::prepare(
             "WITH p AS (
@@ -529,8 +558,10 @@ final class ChannelStats
      *
      * @return array{types:array<string, array{count:int, amount:int}>, supporters:list<array<string, mixed>>, raids:list<array<string, mixed>>}
      */
-    public static function events(int $userId, int $days): array
+    public static function events(StatsScope $scope, ?int $userId, int $days): array
     {
+        $userId = $scope->only($userId);
+
         $pdo   = Database::connection();
         $types = self::prepare(
             "SELECT type, count(*) AS n, coalesce(sum(amount), 0) AS amount FROM channel_events
@@ -587,8 +618,10 @@ final class ChannelStats
      *
      * @return list<array<string, mixed>>
      */
-    public static function giveaways(int $userId, int $days): array
+    public static function giveaways(StatsScope $scope, ?int $userId, int $days): array
     {
+        $userId = $scope->only($userId);
+
         $statement = self::prepare(
             "SELECT g.id, g.title, g.status, g.created_at, g.drawn_at, g.entry_method,
                     (SELECT count(*) FROM giveaway_entries WHERE giveaway_id = g.id) AS entries,
@@ -616,8 +649,10 @@ final class ChannelStats
      *
      * @return array<string, mixed>
      */
-    public static function account(int $userId, int $days): array
+    public static function account(StatsScope $scope, int $userId, int $days): array
     {
+        $scope->requireAdmin();
+
         $pdo   = Database::connection();
         $count = static function (string $sql) use ($pdo, $userId, $days): array {
             $statement = self::prepare($sql);
@@ -766,11 +801,25 @@ final class ChannelStats
     /**
      * Prepares a query, with every "> now() - make_interval(days => :days)"
      * turned into "from local midnight :days - 1 days ago", so periods are
-     * whole days in the viewer's time zone, like the daily charts.
+     * whole days in the viewer's time zone, like the daily charts, and
+     * every join of a chat statistic to its live also requiring the same
+     * channel (a guard: a row can never count for another channel's live).
      */
     public static function prepare(string $sql): PDOStatement
     {
-        return Database::connection()->prepare(str_replace('> now() - make_interval(days => :days)', '>= ' . self::startSql(':days'), $sql));
+        $sql = str_replace('> now() - make_interval(days => :days)', '>= ' . self::startSql(':days'), $sql);
+
+        foreach (['tb', 'b', 't2', 'cb', 'rb'] as $alias) {
+            foreach (['s', 'c', 's2'] as $stats) {
+                $sql = str_replace(
+                    "JOIN twitch_broadcasts {$alias} ON {$alias}.id = {$stats}.broadcast_id",
+                    "JOIN twitch_broadcasts {$alias} ON {$alias}.id = {$stats}.broadcast_id AND {$alias}.user_id = {$stats}.user_id",
+                    $sql
+                );
+            }
+        }
+
+        return Database::connection()->prepare($sql);
     }
 
     /** SQL for local midnight $days - 1 days ago (a period of $days days ends today). */
@@ -819,7 +868,7 @@ final class ChannelStats
     /** The summary query, one row per connected channel matching $where, for the days :from to :to ago. */
     private static function summarySql(string $where): string
     {
-        $in = static fn (string $column): string => self::window($column);
+        $in = static fn (string $column): string => self::window($column) . ' AND (CAST(:only AS int) IS NULL OR ' . (str_contains($column, '.') ? strtok($column, '.') . '.' : '') . 'user_id = CAST(:only AS int))';
 
         return "WITH b AS (
                     SELECT user_id, count(*) AS broadcasts,

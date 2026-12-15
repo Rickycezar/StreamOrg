@@ -4275,3 +4275,10 @@ td .delta { margin-left: .35rem; }
 .growth-cell.neg { background: color-mix(in srgb, var(--danger) calc(var(--g) * 55%), transparent); }
 .growth-cell.unrated { color: var(--muted); font-weight: 400; }
 .stats-card .heat + .stats-sub { margin-top: 1.2rem; }
+.stats-area-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .6rem; }
+.stats-area-head .stats-nav { flex: 1 1 auto; }
+.stats-area-head select { max-width: 18rem; margin-bottom: .9rem; }
+.stats-gate { max-width: 40rem; margin: 2rem auto; text-align: center; }
+.stats-access-row { display: flex; gap: .5rem; flex-wrap: wrap; margin: .35rem 0; }
+.stats-access-row input { flex: 1 1 14rem; }
+.stats-access-item { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }

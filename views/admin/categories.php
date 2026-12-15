@@ -6,12 +6,24 @@
  * (category × channel), and the table of categories; a category opens its
  * detail.
  *
- * @var int $days @var ?int $channel @var string $q @var list<array> $pairs @var list<array> $summary @var list<array> $switcher
+ * In the channel's own area ($links) only that channel's categories
+ * against its own level: no growth map, channel choice or counts of
+ * channels.
+ *
+ * @var int $days @var ?int $channel @var string $q @var list<array> $pairs @var list<array> $summary @var ?list<array> $switcher
+ * @var StatsLinks $links @var ?int $modChannel
  */
 $C     = static fn (string $key): string => __('ui.categories.' . $key);
 $L     = static fn (string $key): string => __('ui.channel_stats.' . $key);
-$here  = static fn (array $change): string => url('/admin/categories?' . http_build_query(array_filter(array_merge(['days' => $days, 'channel' => $channel, 'q' => $q], $change), static fn ($v) => $v !== null && $v !== '')));
-$open  = static fn (string $id): string => url('/admin/categories/view?' . http_build_query(array_filter(['id' => $id, 'days' => $days, 'channel' => $channel])));
+$admin = $links->isAdmin();
+$here  = static function (array $change) use ($days, $channel, $q, $links): string {
+    $all = array_merge(['days' => $days, 'channel' => $channel, 'q' => $q], $change);
+    $d   = (int) $all['days'];
+    unset($all['days']);
+
+    return $links->categories($d, $all);
+};
+$open  = static fn (string $id): string => $links->category($id, $days, ['channel' => $channel]);
 $lift  = static fn (?float $v): string => $v === null ? '<span class="muted" title="' . e(__('ui.categories.no_lift_hint')) . '">—</span>'
     : '<span class="delta ' . ($v > CategoryStats::GROWTH ? 'up' : ($v < -CategoryStats::GROWTH ? 'down' : 'flat')) . '">' . ($v > 0 ? '+' : '') . e(StatsView::num($v, 'dec')) . '%</span>';
 $top   = array_slice($summary, 0, 14);
@@ -33,20 +45,20 @@ foreach ($pairs as $p) {
 uasort($chans, static fn (array $a, array $b): int => $b['hours'] <=> $a['hours']);
 $maxH = max([1, ...array_column($summary, 'hours')]);
 ?>
-<?= View::partial('partials/stats_nav', ['active' => 'categories', 'days' => $days]) ?>
+<?= $admin ? View::partial('partials/stats_nav', ['active' => 'categories', 'days' => $days]) : View::partial('stats/_nav', ['active' => 'categories', 'days' => $days, 'links' => $links, 'channels' => $channels ?? [], 'current' => (int) $channel]) ?>
 
 <div class="stats-head">
     <div class="stats-title-block">
         <h1><?= e($C('title')) ?></h1>
-        <p class="muted small stats-status"><?= e(sprintf($C('summary'), StatsView::num(count($summary)), StatsView::num(count($chans)))) ?></p>
+        <p class="muted small stats-status"><?= e($admin ? sprintf($C('summary'), StatsView::num(count($summary)), StatsView::num(count($chans))) : sprintf($C('summary_own'), StatsView::num(count($summary)))) ?></p>
     </div>
     <div class="stats-controls">
-        <?= View::partial('partials/category_channel_select', ['switcher' => $switcher, 'channel' => $channel, 'link' => static fn (?int $c): string => $here(['channel' => $c])]) ?>
+        <?php if ($admin): ?><?= View::partial('partials/category_channel_select', ['switcher' => $switcher, 'channel' => $channel, 'link' => static fn (?int $c): string => $here(['channel' => $c])]) ?><?php endif; ?>
         <?= View::partial('partials/stats_periods', ['days' => $days, 'link' => static fn (int $d): string => $here(['days' => $d])]) ?>
     </div>
 </div>
 
-<p class="muted small stats-note"><?= e($C('method')) ?></p>
+<p class="muted small stats-note"><?= e($C($admin ? 'method' : 'method_own')) ?></p>
 
 <?php if ($summary !== []): ?>
 <section class="insights">
@@ -85,7 +97,7 @@ $maxH = max([1, ...array_column($summary, 'hours')]);
     ]) ?>
 </section>
 
-<?php if ($channel === null && count($chans) > 1): ?>
+<?php if ($admin && $channel === null && count($chans) > 1): ?>
 <section class="card stats-card">
     <div class="card-head"><h2><?= e($C('growth_map')) ?></h2><small class="muted"><?= e($C('growth_map_hint')) ?></small></div>
     <div class="table-wrap">
@@ -123,11 +135,11 @@ $maxH = max([1, ...array_column($summary, 'hours')]);
 <?php endif; ?>
 <?php endif; ?>
 
-<form class="card filters" method="get" action="<?= e(url('/admin/categories')) ?>" data-filters>
+<form class="card filters" method="get" action="<?= e(strtok($links->categories($days), '?')) ?>" data-filters>
     <input type="hidden" name="days" value="<?= (int) $days ?>">
-    <?php if ($channel !== null): ?><input type="hidden" name="channel" value="<?= (int) $channel ?>"><?php endif; ?>
+    <?php if ($admin ? $channel !== null : ($modChannel ?? null) !== null): ?><input type="hidden" name="channel" value="<?= (int) ($admin ? $channel : $modChannel) ?>"><?php endif; ?>
     <?= View::partial('partials/filter_search', ['value' => $q, 'placeholder' => $C('search_hint')]) ?>
-    <?= View::partial('partials/filter_actions', ['clear' => '/admin/categories?days=' . $days . ($channel !== null ? '&channel=' . $channel : ''), 'active' => $q !== '']) ?>
+    <?= View::partial('partials/filter_actions', ['clear' => '', 'clearUrl' => $here(['q' => null]), 'active' => $q !== '']) ?>
 </form>
 
 <section class="card stats-card">
@@ -138,7 +150,7 @@ $maxH = max([1, ...array_column($summary, 'hours')]);
             <table class="stats-table" data-sortable data-table="categories">
                 <thead><tr>
                     <th data-col="category"><?= e($C('category')) ?></th>
-                    <?php if ($channel === null): ?><th data-col="channels" class="num"><?= e($C('channels')) ?></th><?php endif; ?>
+                    <?php if ($admin && $channel === null): ?><th data-col="channels" class="num"><?= e($C('channels')) ?></th><?php endif; ?>
                     <th data-col="lives" class="num"><?= e($L('lives')) ?></th>
                     <th data-col="hours"><?= e($C('hours')) ?></th>
                     <th data-col="people" class="num"><?= e($C('people')) ?></th>
@@ -147,14 +159,14 @@ $maxH = max([1, ...array_column($summary, 'hours')]);
                     <th data-col="back" class="num" title="<?= e($C('came_back_hint')) ?>"><?= e($C('came_back')) ?></th>
                     <th data-col="follows" class="num"><?= e($C('follows_h')) ?></th>
                     <th data-col="lift" class="num" title="<?= e($C('lift_hint')) ?>"><?= e($C('lift')) ?></th>
-                    <?php if ($channel === null): ?><th data-col="grew" class="num" title="<?= e($C('grew_hint')) ?>"><?= e($C('grew')) ?></th><?php endif; ?>
+                    <?php if ($admin && $channel === null): ?><th data-col="grew" class="num" title="<?= e($C('grew_hint')) ?>"><?= e($C('grew')) ?></th><?php endif; ?>
                     <th data-col="last"><?= e($C('last_played')) ?></th>
                 </tr></thead>
                 <tbody>
                 <?php foreach ($summary as $c): ?>
                     <tr>
                         <td data-col="category" data-card-title><a href="<?= e($open($c['category_id'])) ?>"><strong><?= e($c['category'] ?: '—') ?></strong></a></td>
-                        <?php if ($channel === null): ?><td data-col="channels" class="num"><?= e(StatsView::num($c['channels'])) ?></td><?php endif; ?>
+                        <?php if ($admin && $channel === null): ?><td data-col="channels" class="num"><?= e(StatsView::num($c['channels'])) ?></td><?php endif; ?>
                         <td data-col="lives" class="num"><?= e(StatsView::num($c['lives'])) ?></td>
                         <td data-col="hours" data-sort="<?= e((string) $c['hours']) ?>"><?= StatsView::bar($c['hours'], $maxH, StatsView::num($c['hours'], 'hours')) ?></td>
                         <td data-col="people" class="num"><?= e(StatsView::num($c['people'])) ?></td>
@@ -163,7 +175,7 @@ $maxH = max([1, ...array_column($summary, 'hours')]);
                         <td data-col="back" class="num" data-sort="<?= e((string) ($c['came_back'] ?? -1)) ?>"><?= $c['came_back'] === null ? '—' : e(StatsView::num($c['came_back'], 'pct')) ?></td>
                         <td data-col="follows" class="num"><?= e(StatsView::num($c['follows_h'], 'dec')) ?></td>
                         <td data-col="lift" class="num" data-sort="<?= e((string) ($c['lift'] ?? -9999)) ?>"><?= $lift($c['lift']) ?></td>
-                        <?php if ($channel === null): ?><td data-col="grew" class="num" data-sort="<?= $c['grew'] ?>"><?= $c['rated'] > 0 ? e(sprintf($C('grew_of'), $c['grew'], $c['rated'])) : '—' ?></td><?php endif; ?>
+                        <?php if ($admin && $channel === null): ?><td data-col="grew" class="num" data-sort="<?= $c['grew'] ?>"><?= $c['rated'] > 0 ? e(sprintf($C('grew_of'), $c['grew'], $c['rated'])) : '—' ?></td><?php endif; ?>
                         <td data-col="last" class="nowrap cell-last" data-sort="<?= e(sort_key($c['last_at'])) ?>"><?= e(fmt_datetime($c['last_at'], 'd/m/y')) ?></td>
                     </tr>
                 <?php endforeach; ?>
