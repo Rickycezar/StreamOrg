@@ -10,6 +10,29 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
+## 0.7.3 — 2026-12-15
+
+Needs migration 083 (StreamOrg 0.17.4 is released first).
+
+### Added
+- `!clip`, made as whoever typed it, with their own Twitch permission
+  (given once on their StreamOrg clips page; a streamer's channel
+  connection works too). The words after the command become the clip's
+  title. The bot waits for Twitch to finish the clip and posts its link.
+  Who has not allowed clips gets the link to their clips page; when Twitch
+  says no (offline, the channel limits who can clip or has clips off, too
+  many clips at once, a clip that never finished) the chat hears why. On
+  in every channel; each streamer may turn it off or keep some viewers
+  from using it.
+- Automatic shoutouts, set by each streamer on the bot's Shoutouts tab:
+  the channels on their list get a shoutout the first time they chat in
+  each live (once per live, even across restarts), and anyone who raids
+  when the streamer asks for it. They show on the shoutout overlay too.
+- Twitch's own /shoutout along with the chat message, for automatic
+  shoutouts and for the shoutout overlay's commands when asked. The bot
+  must be a moderator in the channel and its account connected again with
+  the new permission; Twitch's refusals are logged with the reason.
+
 ## 0.7.2 — 2026-12-15
 
 Needs migration 081 (StreamOrg 0.17.3 is released first).

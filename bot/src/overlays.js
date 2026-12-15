@@ -55,6 +55,7 @@ export class OverlayReplies {
                     commands: (settings.commands || []).map((c) => String(c).toLowerCase()),
                     roles: settings.roles || ['broadcaster', 'mod'],
                     reply: String(settings.bot_reply),
+                    twitchShoutout: settings.twitch_shoutout === true,
                 });
             }
 
@@ -92,7 +93,7 @@ export class OverlayReplies {
      * The shoutout a chat message asks for ("!so @name"), and whether the
      * person who typed it may give one; null when it is not a shoutout.
      *
-     * @returns {{command: string, target: string, reply: string, allowed: boolean}|null}
+     * @returns {{command: string, target: string, reply: string, allowed: boolean, twitchShoutout: boolean}|null}
      */
     shoutout(userId, text, badges) {
         const rule = this.shoutouts.get(userId);
@@ -100,7 +101,7 @@ export class OverlayReplies {
 
         if (!rule || !match || !rule.commands.includes(match[1].toLowerCase())) return null;
 
-        return { command: match[1].toLowerCase(), target: match[2].toLowerCase(), reply: rule.reply, allowed: holdsRole(rule.roles, badges) };
+        return { command: match[1].toLowerCase(), target: match[2].toLowerCase(), reply: rule.reply, allowed: holdsRole(rule.roles, badges), twitchShoutout: rule.twitchShoutout };
     }
 
     /** The reply for a watch streak, or null when that kind of streak has none. */

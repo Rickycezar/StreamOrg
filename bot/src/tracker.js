@@ -46,6 +46,11 @@ export class Tracker {
         }
     }
 
+    /** @returns {?(string|number)} the live being recorded now in a channel, or null when none */
+    broadcastOf(twitchId) {
+        return this.live.get(twitchId)?.at.broadcastId ?? null;
+    }
+
     /** Whether a channel is being recorded right now (live, as of the last check). */
     isLive(twitchId) {
         return this.live.has(twitchId);

@@ -219,6 +219,115 @@ export class Store {
         }
     }
 
+    /**
+     * The token to clip with as a Twitch user: the permission they gave on
+     * their clips page (refreshed when about to expire; dropped when Twitch
+     * no longer accepts it), else their channel connection when it allows
+     * clips. Null when they gave neither.
+     *
+     * @param {?string} refused a token Twitch just turned down: a fresh one is asked for
+     */
+    async clipToken(twitchUserId, refused = null, fetchImpl = fetch) {
+        const read = async (client, lock) => (await client.query(
+            `SELECT t.viewer_id, t.access_token, t.refresh_token, t.expires_at < now() + interval '2 minutes' AS expiring
+               FROM viewer_twitch_tokens t JOIN viewers v ON v.id = t.viewer_id
+              WHERE v.twitch_user_id = $1 ${lock ? 'FOR UPDATE OF t' : ''}`,
+            [String(twitchUserId)]
+        )).rows[0];
+
+        const row = await read(this.pool, false);
+
+        if (!row) {
+            const { rows } = await this.pool.query(
+                "SELECT user_id FROM twitch_connections WHERE twitch_user_id = $1 AND ' ' || coalesce(scopes, '') || ' ' LIKE '% clips:edit %'",
+                [String(twitchUserId)]
+            );
+
+            return rows[0] ? this.streamerToken(Number(rows[0].user_id), refused, fetchImpl) : null;
+        }
+
+        const current = this.crypto.decrypt(row.access_token);
+        if (!row.expiring && current !== refused) return current;
+
+        const app = await this.twitchApp();
+        if (!app) return null;
+
+        const client = await this.pool.connect();
+
+        try {
+            await client.query('BEGIN');
+            const locked = await read(client, true);
+
+            if (!locked) {
+                await client.query('ROLLBACK');
+                return null;
+            }
+
+            const stored = this.crypto.decrypt(locked.access_token);
+
+            if (!locked.expiring && stored !== refused) {
+                await client.query('COMMIT');
+                return stored;
+            }
+
+            const fresh = await refreshToken(app, this.crypto.decrypt(locked.refresh_token), fetchImpl);
+
+            if (!fresh || fresh.invalid) {
+                if (fresh?.invalid) await client.query('DELETE FROM viewer_twitch_tokens WHERE viewer_id = $1', [locked.viewer_id]);
+                await client.query('COMMIT');
+                return null;
+            }
+
+            await client.query(
+                `UPDATE viewer_twitch_tokens
+                    SET access_token = $2, refresh_token = $3, expires_at = now() + make_interval(secs => $4)
+                  WHERE viewer_id = $1`,
+                [locked.viewer_id, this.crypto.encrypt(fresh.accessToken), this.crypto.encrypt(fresh.refreshToken), fresh.expiresIn]
+            );
+            await client.query('COMMIT');
+
+            return fresh.accessToken;
+        } catch (e) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw e;
+        } finally {
+            client.release();
+        }
+    }
+
+    /** @returns {Promise<Map<number, Set<string>>>} per streamer, the logins kept from using !clip */
+    async clipBlocked() {
+        const { rows } = await this.pool.query('SELECT user_id, login FROM bot_clip_blocked');
+        const out = new Map();
+
+        for (const row of rows) {
+            const id = Number(row.user_id);
+            if (!out.has(id)) out.set(id, new Set());
+            out.get(id).add(String(row.login).toLowerCase());
+        }
+
+        return out;
+    }
+
+    /** Notes a !clip attempt and how it went (the clip's id when one was made). */
+    async recordClip(userId, twitchUserId, login, outcome, clipId = null) {
+        await this.pool.query(
+            'INSERT INTO viewer_clips (user_id, twitch_user_id, twitch_login, outcome, clip_id) VALUES ($1, $2, $3, $4, $5)',
+            [userId, String(twitchUserId), String(login).toLowerCase(), outcome, clipId]
+        );
+    }
+
+    /** @returns {Promise<Object<string, string>>} the viewers' clips page, by language */
+    async clipPageUrls() {
+        const { rows } = await this.pool.query("SELECT value FROM app_settings WHERE key = 'bot.clip_page_urls'");
+
+        try {
+            return rows[0] ? JSON.parse(rows[0].value) : {};
+        } catch {
+            return {};
+        }
+    }
+
     /** The StreamOrg content marked live for a user right now, if any. */
     async liveContent(userId) {
         const { rows } = await this.pool.query(
@@ -512,6 +621,40 @@ export class Store {
         );
 
         return rows[0] && rows[0].since ? { seconds: Number(rows[0].seconds), since: rows[0].since } : null;
+    }
+
+    /** @returns {Promise<Array<{userId: number, logins: string[], onRaid: boolean, twitchShoutout: boolean, message: string}>>} the switched-on automatic shoutouts */
+    async autoShoutouts() {
+        const { rows } = await this.pool.query(
+            'SELECT user_id, logins, on_raid, twitch_shoutout, message FROM bot_auto_shoutouts WHERE is_enabled'
+        );
+
+        return rows.map((r) => ({ userId: Number(r.user_id), logins: r.logins || [], onRaid: r.on_raid, twitchShoutout: r.twitch_shoutout, message: r.message }));
+    }
+
+    /** @returns {Promise<boolean>} true when this channel was not shouted out yet in this live (and now is, for good) */
+    async claimAutoShoutout(userId, broadcastId, login) {
+        const { rowCount } = await this.pool.query(
+            'INSERT INTO bot_auto_shoutout_log (user_id, broadcast_id, login) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+            [userId, String(broadcastId), String(login).toLowerCase()]
+        );
+
+        return rowCount === 1;
+    }
+
+    /** Shows a shoutout on the streamer's shoutout overlays that are switched on (a signal each, as the site sends them). */
+    async overlayShoutout(userId, login) {
+        const { rows } = await this.pool.query(
+            `INSERT INTO overlay_signals (overlay_id, kind, payload)
+             SELECT id, 'event', jsonb_build_object('event', 'shoutout', 'user', $2::text) FROM overlays
+              WHERE user_id = $1 AND type = 'shoutout' AND is_enabled
+             RETURNING id, overlay_id`,
+            [userId, String(login).toLowerCase()]
+        );
+
+        for (const row of rows) {
+            await this.pool.query('SELECT pg_notify($1, $2)', ['streamorg_overlay', JSON.stringify({ overlay: Number(row.overlay_id), signal: Number(row.id) })]);
+        }
     }
 
     /** @returns {Promise<?{login: string, name: string}>} a viewer with a public page turned on, by Twitch login */

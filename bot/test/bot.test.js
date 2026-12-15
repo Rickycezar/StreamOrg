@@ -335,6 +335,106 @@ test('a lead moderator counts as a moderator, and an ignored shoutout says why',
     assert.ok(store.logs.every((l) => !/Vipper|Lead\b/.test(l.message)), 'No viewer names in the log.');
 });
 
+test('automatic shoutouts: once per live for those on the list, on the overlay too, and Twitch\'s /shoutout when asked', async () => {
+    const { bot, helix, store } = await started(twitchUsers, overlays);
+    const claimed = new Set();
+    const shown = [];
+    const twitch = [];
+
+    store.autoShoutouts = async () => [{ userId: 9, logins: ['Gaules'], onRaid: false, twitchShoutout: true, message: '📣 {name} ({category})' }];
+    store.claimAutoShoutout = async (userId, live, login) => !claimed.has(`${userId}:${live}:${login}`) && claimed.add(`${userId}:${live}:${login}`) !== null;
+    store.overlayShoutout = async (userId, login) => { shown.push(`${userId}:${login}`); };
+    store.account = async () => ({ enabled: true, prefix: '!', login: 'streamorg', userId: '999', accessToken: 't', refreshToken: 'r', expiresAt: Date.now() + 3_600_000, scopes: ['moderator:manage:shoutouts'] });
+    helix.user = async (token, method, path, options) => { twitch.push({ method, path, ...options }); return { status: 204, data: null }; };
+    await bot.load();
+
+    const said = () => helix.calls.filter((c) => c.path === 'chat/messages').map((c) => c.body.message);
+
+    await bot.onChat(chat('200', 'oi', [], 'Gaules', '42'));
+    assert.deepEqual(said(), [], 'Not while the channel is not live.');
+
+    bot.tracker.live.set('200', { at: { broadcastId: 77 }, sampledAt: Date.now() });
+    await bot.onChat(chat('200', 'oi', [], 'Gaules', '42'));
+    await bot.onChat(chat('200', 'de novo', [], 'Gaules', '42'));
+    await bot.onChat(chat('200', 'oi', [], 'Viewer'));
+
+    assert.deepEqual(said(), ['📣 Gaules (Counter-Strike)'], 'Once per live, only for those on the list.');
+    assert.deepEqual(shown, ['9:gaules']);
+    assert.equal(twitch.length, 1);
+    assert.deepEqual(twitch[0].query, { from_broadcaster_id: '200', to_broadcaster_id: '42', moderator_id: '999' });
+
+    bot.tracker.live.set('200', { at: { broadcastId: 78 }, sampledAt: Date.now() });
+    await bot.onChat(chat('200', 'voltei', [], 'Gaules', '42'));
+    assert.equal(said().length, 2, 'A new live, a new shoutout.');
+    await bot.stop();
+});
+
+test('a raid gets an automatic shoutout when the streamer asked for raids; Twitch refusing /shoutout is logged', async () => {
+    const { bot, helix, store } = await started(twitchUsers, overlays);
+
+    store.autoShoutouts = async () => [{ userId: 9, logins: [], onRaid: true, twitchShoutout: true, message: 'Raid de {name}!' }];
+    store.claimAutoShoutout = async () => true;
+    store.overlayShoutout = async () => {};
+    await bot.load();
+
+    await bot.onNotice({ broadcaster_user_id: '200', notice_type: 'raid', raid: { user_id: '42', user_login: 'gaules', user_name: 'Gaules', viewer_count: 30 } });
+
+    assert.deepEqual(helix.calls.filter((c) => c.path === 'chat/messages').map((c) => c.body.message), ['Raid de Gaules!']);
+    assert.ok(store.logs.some((l) => l.userId === 9 && /must be connected again/.test(l.message)), 'Without the scope, it says so.');
+    await bot.stop();
+});
+
+test('the shoutout overlay can ask for Twitch\'s /shoutout with !so too', async () => {
+    const rows = overlays.rows.map((r) => (r.userId === 9 && r.type === 'shoutout' ? { ...r, settings: { ...r.settings, twitch_shoutout: true } } : r));
+    const { bot, store } = await started(twitchUsers, { ...overlays, rows });
+    const twitch = [];
+
+    store.account = async () => ({ enabled: true, prefix: '!', login: 'streamorg', userId: '999', accessToken: 't', refreshToken: 'r', expiresAt: Date.now() + 3_600_000, scopes: ['moderator:manage:shoutouts'] });
+    bot.helix.user = async (token, method, path, options) => { twitch.push(path); return { status: 403, data: null }; };
+    await bot.load();
+
+    await bot.onChat(chat('200', '!so gaules', [{ set_id: 'moderator', id: '1' }], 'Mod'));
+
+    assert.deepEqual(twitch, ['chat/shoutouts']);
+    assert.ok(store.logs.some((l) => /not a moderator/.test(l.message)));
+    await bot.stop();
+});
+
+test('!clip: asks for the permission with the clips page, makes the clip as the caller and posts its link, keeps the blocked out', async () => {
+    const { bot, helix, store } = await started();
+    const recorded = [];
+    const clip = { userId: null, code: 'clip', trigger: 'clip', response: '🎬 @{user}: {link}', enabled: true, permission: 'everyone', cooldown: 0,
+        messages: { making: '', permission: '@{user} allow: {link}', denied: '', blocked: '@{user} blocked', offline: '@{user} offline' } };
+    const commands = await store.commands();
+
+    store.commands = async () => [...commands, clip];
+    store.clipPageUrls = async () => ({ en: 'https://streamorg.com/me/clips' });
+    store.clipBlocked = async () => new Map([[9, new Set(['chato'])]]);
+    store.clipToken = async (twitchId) => (twitchId === 'fan' ? 'fan-token' : null);
+    store.recordClip = async (userId, twitchId, login, outcome, clipId = null) => { recorded.push([login, outcome, clipId]); };
+    bot.helix.user = async (token, method, path, options) => (options.query.broadcaster_id === '200'
+        ? { status: 202, data: { data: [{ id: 'Clip1' }] } }
+        : { status: 403, data: { message: 'no' } });
+    helix.app = ((app) => async (method, path, options = {}) => (path === 'clips'
+        ? { status: 200, data: { data: [{ id: options.query.id, url: 'https://clips.twitch.tv/' + options.query.id }] } }
+        : app(method, path, options)))(helix.app);
+    await bot.load();
+    bot.clipChecks = [0];
+
+    await bot.onChat(chat('200', '!clip', [], 'Viewer', 'v1'));
+    await bot.onChat(chat('200', '!clip Que jogada', [], 'Fan', 'fan'));
+    await bot.onChat(chat('200', '!clip', [], 'Chato', 'chato'));
+    await bot.onChat(chat('100', '!clip', [], 'Fan', 'fan'));
+
+    assert.deepEqual(helix.calls.filter((c) => c.path === 'chat/messages').map((c) => c.body.message), [
+        '@Viewer allow: https://streamorg.com/me/clips',
+        '🎬 @Fan: https://clips.twitch.tv/Clip1',
+        '@Fan blocked',
+    ]);
+    assert.deepEqual(recorded, [['viewer', 'permission', null], ['fan', 'made', 'Clip1'], ['chato', 'denied', null], ['fan', 'blocked', null]]);
+    await bot.stop();
+});
+
 test('badges: lead_moderator also reads as moderator', () => {
     assert.deepEqual(badgesOf({ badges: [{ set_id: 'lead_moderator', id: '1' }] }), { lead_moderator: '1', moderator: '1' });
 });

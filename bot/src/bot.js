@@ -35,6 +35,8 @@ import { EventSubSocket } from './eventsub.js';
 import { FollowerCheck, FOLLOWERS_SCOPE } from './followers.js';
 import { ChatQueue } from './queue.js';
 import { OverlayReplies } from './overlays.js';
+import { AutoShoutouts } from './shoutouts.js';
+import { makeClip, clipTitle } from './clips.js';
 import { Helix } from './helix.js';
 import { Timers } from './timers.js';
 import { Tracker } from './tracker.js';
@@ -53,6 +55,7 @@ const OUTBOX_TTL = 5 * 60_000;
 const DROP_LOG_EVERY = 60_000;
 const RETRY_FOLLOWS_AFTER = 30 * 60_000;
 const SHOUTOUT_AGAIN_AFTER = 60_000;
+const SHOUTOUT_SCOPE = 'moderator:manage:shoutouts';
 const ALERT_AGAIN_AFTER = 5_000;
 const CHAT = 'channel.chat.message';
 const NOTICES = 'channel.chat.notification';
@@ -120,8 +123,13 @@ export class Bot {
         this.prizeUrls = {};
         this.profileUrls = {};
         this.setupUrls = {};
+        this.clipUrls = {};
+        this.clipBlocked = new Map();
+        this.clipping = new Set();
+        this.clipChecks = null;
         this.droppedAt = new Map();
         this.replies = new OverlayReplies();
+        this.autoShoutouts = new AutoShoutouts();
         this.shoutedAt = new Map();
         this.access = new Map();
         this.commands = new CommandBook();
@@ -236,9 +244,12 @@ export class Bot {
         this.commands.load(await this.store.commands(), await this.store.customCommands());
         this.timers.load(await this.store.timers());
         this.replies.load(await this.store.overlayReplies());
+        this.autoShoutouts.load(await this.store.autoShoutouts?.() || []);
         this.prizeUrls = await this.store.prizePageUrls?.() || {};
         this.profileUrls = await this.store.profilePageUrls?.() || {};
         this.setupUrls = await this.store.profileSetupUrls?.() || {};
+        this.clipUrls = await this.store.clipPageUrls?.() || {};
+        this.clipBlocked = await this.store.clipBlocked?.() || new Map();
 
         const channels = await this.store.channels();
         this.channels = new Map(channels.map((c) => [c.twitchId, { ...c, locale: c.locale || 'en', timezone: validTimezone(c.timezone || 'UTC') }]));
@@ -641,6 +652,7 @@ export class Bot {
         if (await this.answer({ channel, id: event.message_id, text, user })) return;
         await this.alerted(channel, event.message_id, text, user);
         await this.shoutout(channel, text, user);
+        await this.autoShoutout(channel, user.login, this.autoShoutouts.forChat(channel.userId, user.login), this.tracker.broadcastOf(channel.twitchId));
     }
 
     /**
@@ -664,6 +676,12 @@ export class Bot {
 
         const privileged = 'broadcaster' in user.badges || 'moderator' in user.badges;
         if (!privileged && !this.cooldowns.take(`${channel.userId}:${command.code}:${command.trigger}`, command.cooldown)) return true;
+
+        if (command.code === 'clip') {
+            const job = this.clip(channel, command, user, text, id, locale).catch((e) => console.error('clip:', e.message));
+            if (this.clipChecks) await job;
+            return true;
+        }
 
         const texts = LOOKUPS.includes(command.code)
             ? await runLookup(command.code, {
@@ -698,6 +716,66 @@ export class Bot {
         return true;
     }
 
+    /**
+     * !clip: a clip of the live made with the caller's own permission (see
+     * clips.js), its link posted by the bot. Who never allowed clips gets
+     * the link to their clips page; who is on the streamer's block list
+     * gets the "denied" message, if any; Twitch saying no gets the reason.
+     * One clip at a time per person per channel.
+     */
+    async clip(channel, command, user, text, id, locale) {
+        const login = String(user.login || '').toLowerCase();
+        const busyKey = `${channel.userId}:${user.id}`;
+        const messages = command.messages || {};
+        const tell = (template, values = {}) => {
+            const line = render(template || '', { user: user.displayName, ...values });
+            return line === '' ? Promise.resolve(false) : this.say(channel, line, id, { key: `clip:${user.id}` });
+        };
+
+        if (this.clipBlocked.get(channel.userId)?.has(login)) {
+            await this.store.recordClip(channel.userId, user.id, login, 'denied').catch(() => {});
+            await tell(messages.denied);
+            return;
+        }
+
+        if (this.clipping.has(busyKey)) return;
+        this.clipping.add(busyKey);
+
+        try {
+            const first = await this.store.clipToken(user.id, null, this.fetch).catch(() => null);
+            const page = this.clipUrls[locale] || this.clipUrls.en || Object.values(this.clipUrls)[0] || '';
+
+            if (!first) {
+                await this.store.recordClip(channel.userId, user.id, login, 'permission').catch(() => {});
+                await tell(messages.permission, { link: page });
+                return;
+            }
+
+            tell(messages.making);
+
+            const result = await makeClip({
+                helix: this.helix,
+                token: (refused) => (refused ? this.store.clipToken(user.id, refused, this.fetch) : Promise.resolve(first)),
+                broadcasterId: channel.twitchId,
+                title: clipTitle(text),
+                ...(this.clipChecks ? { checks: this.clipChecks, wait: async () => {} } : {}),
+            });
+
+            await this.store.recordClip(channel.userId, user.id, login, result.outcome, result.clipId).catch(() => {});
+
+            if (result.outcome === 'made') {
+                await tell(command.response, { link: result.url });
+                await this.store.log(channel.userId, 'info', 'Made a clip with !clip');
+                return;
+            }
+
+            await tell(result.outcome === 'permission' ? messages.permission : messages[result.outcome], { link: page });
+            await this.store.log(channel.userId, result.outcome === 'failed' ? 'warn' : 'info', `!clip did not make a clip: ${result.outcome}`);
+        } finally {
+            this.clipping.delete(busyKey);
+        }
+    }
+
     /** A custom alert fired from chat: each alert overlay's reply (once every few seconds per command). */
     async alerted(channel, id, text, user) {
         for (const alert of this.replies.alert(channel.userId, text, user.badges)) {
@@ -715,7 +793,8 @@ export class Bot {
     /**
      * A shoutout with the shoutout overlay's commands: the reply set on the
      * overlay, with the channel's name, category and title (once a minute
-     * per channel shouted out).
+     * per channel shouted out), and Twitch's own /shoutout when the overlay
+     * asks for it.
      */
     async shoutout(channel, text, user) {
         const asked = this.replies.shoutout(channel.userId, text, user.badges);
@@ -731,13 +810,37 @@ export class Bot {
         if (now - (this.shoutedAt.get(key) || 0) < SHOUTOUT_AGAIN_AFTER) return;
         this.shoutedAt.set(key, now);
 
-        const found = await this.helix.app('GET', 'users', { query: { login: asked.target } });
+        await this.giveShoutout(channel, asked.target, asked.reply, { by: user.displayName, twitch: asked.twitchShoutout, overlay: false });
+    }
+
+    /**
+     * An automatic shoutout (see AutoShoutouts): once per live per channel
+     * shouted out, kept in the database so a restart never repeats it;
+     * nothing while the channel is not live (a raid counts for the day
+     * when the live was not seen yet). It also shows on the shoutout
+     * overlay, which does not see it in chat.
+     */
+    async autoShoutout(channel, login, rule, broadcastId) {
+        if (!rule || !login || String(login).toLowerCase() === channel.login.toLowerCase() || broadcastId === null) return;
+        if (!(await this.store.claimAutoShoutout(channel.userId, broadcastId, login).catch(() => false))) return;
+
+        this.shoutedAt.set(`${channel.userId}:${String(login).toLowerCase()}`, Date.now());
+        await this.giveShoutout(channel, String(login).toLowerCase(), rule.message, { by: channel.login, twitch: rule.twitchShoutout, overlay: true, auto: true });
+    }
+
+    /**
+     * Gives a shoutout: the reply in chat with the channel's name, category
+     * and title, the shoutout overlay's card when asked (an automatic one),
+     * and Twitch's /shoutout when asked.
+     */
+    async giveShoutout(channel, login, reply, { by, twitch = false, overlay = false, auto = false }) {
+        const found = await this.helix.app('GET', 'users', { query: { login } });
         const target = found.data?.data?.[0];
 
         if (found.status !== 200 || !target) {
             await this.store.log(channel.userId, 'warn', found.status === 200
-                ? `Shoutout to ${asked.target}: no Twitch channel with that name`
-                : `Shoutout to ${asked.target}: Twitch did not answer (${found.status})`);
+                ? `Shoutout to ${login}: no Twitch channel with that name`
+                : `Shoutout to ${login}: Twitch did not answer (${found.status})`);
             return;
         }
 
@@ -745,25 +848,70 @@ export class Bot {
         const live = info.data?.data?.[0] || {};
 
         const values = {
-            user: user.displayName,
+            user: by,
             name: target.display_name || target.login,
             login: target.login,
             category: live.game_name || '',
             title: live.title || '',
         };
 
-        if (await this.say(channel, render(asked.reply, values), null, { key: `shoutout:${target.login}` })) {
-            await this.store.log(channel.userId, 'info', `Answered a shoutout to ${target.login}`);
+        if (await this.say(channel, render(reply, values), null, { key: `shoutout:${target.login}` })) {
+            await this.store.log(channel.userId, 'info', auto ? `Gave an automatic shoutout to ${target.login}` : `Answered a shoutout to ${target.login}`);
         }
+
+        if (overlay) await this.store.overlayShoutout(channel.userId, target.login).catch(() => {});
+        if (twitch) await this.twitchShoutout(channel, target);
     }
 
-    /** A chat notification: recorded as an event; a watch streak shared in chat gets the overlay's reply. */
+    /**
+     * Twitch's own /shoutout, by the bot as a moderator of the channel.
+     * Twitch takes one every 2 minutes per channel and the same channel
+     * once an hour, only while live; what goes wrong is logged.
+     */
+    async twitchShoutout(channel, target) {
+        if (!(this.account?.scopes || []).includes(SHOUTOUT_SCOPE)) {
+            await this.store.log(channel.userId, 'warn', `Twitch /shoutout to ${target.login} not sent: the bot's account must be connected again on the admin page to allow it`);
+            return;
+        }
+
+        const token = await this.botToken();
+        if (!token) return;
+
+        const result = await this.helix.user(token, 'POST', 'chat/shoutouts', {
+            query: { from_broadcaster_id: channel.twitchId, to_broadcaster_id: target.id, moderator_id: this.account.userId },
+        });
+
+        const why = {
+            204: null,
+            400: 'the channel is not live, or it cannot shout itself out',
+            401: 'Twitch did not accept the bot\'s token',
+            403: 'the bot is not a moderator in this channel',
+            429: 'Twitch allows one /shoutout every 2 minutes, and the same channel once an hour',
+        };
+        const reason = result.status in why ? why[result.status] : `Twitch answered ${result.status}`;
+
+        await this.store.log(channel.userId, reason === null ? 'info' : 'warn',
+            reason === null ? `Sent Twitch's /shoutout to ${target.login}` : `Twitch /shoutout to ${target.login} not sent: ${reason}`);
+    }
+
+    /**
+     * A chat notification: recorded as an event; a raid may get an
+     * automatic shoutout; a watch streak shared in chat gets the overlay's
+     * reply.
+     */
     async onNotice(event) {
         const channel = this.channels.get(String(event.broadcaster_user_id));
         if (!channel || fromSharedChat(event)) return;
 
         const recorded = fromNotice(event);
         if (recorded) await this.record(channel, recorded);
+
+        if (event.notice_type === 'raid' && event.raid?.user_login) {
+            const raider = event.raid.user_login;
+            const live = this.tracker.broadcastOf(channel.twitchId) ?? `day:${new Date().toISOString().slice(0, 10)}`;
+            await this.autoShoutout(channel, raider, this.autoShoutouts.forRaid(channel.userId, raider), live);
+            return;
+        }
 
         if (event.notice_type !== 'watch_streak' || !event.watch_streak) return;
 
