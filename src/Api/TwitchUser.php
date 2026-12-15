@@ -19,7 +19,7 @@ declare(strict_types=1);
  */
 final class TwitchUser
 {
-    public const SCOPE = 'channel:manage:broadcast channel:manage:schedule channel:bot moderator:read:chatters moderator:read:followers channel:read:subscriptions';
+    public const SCOPE = 'channel:manage:broadcast channel:manage:schedule channel:bot moderator:read:chatters moderator:read:followers channel:read:subscriptions clips:edit';
 
     public const SCHEDULE_SCOPE = 'channel:manage:schedule';
 
@@ -34,6 +34,9 @@ final class TwitchUser
 
     /** Lets StreamOrg read the channel's subscriber list (administrators' gifts to a channel's subscribers). */
     public const SUBSCRIBERS_SCOPE = 'channel:read:subscriptions';
+
+    /** Clips made with !clip by the streamer, as themselves. */
+    public const CLIPS_SCOPE = 'clips:edit';
 
     /** Twitch's limits for Modify Channel Information. */
     public const TITLE_MAX = 140;

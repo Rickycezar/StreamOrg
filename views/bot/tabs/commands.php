@@ -1,9 +1,10 @@
 <?php
 /**
  * Chat bot → Commands: the built-in ones (made the streamer's own, or the
- * defaults) and the streamer's custom commands.
+ * defaults), the streamer's custom commands, and the viewers kept from
+ * using !clip in the channel.
  *
- * @var string $prefix @var array<string, array> $commands @var list<array> $custom
+ * @var string $prefix @var array<string, array> $commands @var list<array> $custom @var list<string> $clipBlocked
  */
 ?>
 <section class="card">
@@ -73,3 +74,17 @@
         ]) ?>
     <?php endforeach; ?>
 </section>
+
+<form class="card" id="clip-blocked" method="post" action="<?= e(url('/bot/clip-blocked')) ?>">
+    <?= Csrf::field() ?>
+    <h2><?= e(__('ui.viewer_clips.blocked_title')) ?></h2>
+    <p class="muted small"><?= e(sprintf(__('ui.viewer_clips.blocked_help'), $prefix)) ?></p>
+    <?php if (TwitchUser::connection((int) Auth::id()) !== null && !TwitchUser::hasScope((int) Auth::id(), TwitchUser::CLIPS_SCOPE)): ?>
+        <p class="notice small"><?= e(__('ui.message.twitch_reconnect_clips')) ?> <a href="<?= e(url('/profile/twitch/connect')) ?>" data-turbo="false"><?= e(__('ui.action.twitch_reconnect')) ?></a></p>
+    <?php endif; ?>
+    <label>
+        <span><?= e(__('ui.viewer_clips.blocked_label')) ?></span>
+        <textarea name="logins" rows="3" spellcheck="false"><?= e(implode("\n", $clipBlocked)) ?></textarea>
+    </label>
+    <div class="card-actions"><button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button></div>
+</form>

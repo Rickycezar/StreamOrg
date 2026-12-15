@@ -4,7 +4,8 @@
  * picture, category and title, looked up by StreamOrg. Colours are fixed
  * or worked out from the channel's name (the same name always gets the
  * same colours); rules per channel ([user name]) set its own colours and
- * sound. Shoutouts wait their turn; a test shows your own channel.
+ * sound. Shoutouts wait their turn; a test shows your own channel. The
+ * chat bot's automatic shoutouts arrive as a "shoutout" event.
  */
 (function () {
     'use strict';
@@ -133,6 +134,7 @@
     });
 
     overlay.on('test', function (payload) { add(payload.user || overlay.channel); });
+    overlay.on('shoutout', function (payload) { if (payload.user) add(payload.user); });
 
     overlay.on('command', function (c) {
         const settings = s();

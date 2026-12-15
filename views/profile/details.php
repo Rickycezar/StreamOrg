@@ -55,6 +55,11 @@ $twitchSource = $twitch !== null || (($user['channel_handle'] ?? '') !== '' && T
                 <p><?= e(__('ui.message.twitch_reconnect_subscribers')) ?></p>
                 <a class="btn small primary" href="<?= e(url('/profile/twitch/connect')) ?>" data-turbo="false"><?= e(__('ui.action.twitch_reconnect')) ?></a>
             </div>
+        <?php elseif (!TwitchUser::hasScope((int) Auth::id(), TwitchUser::CLIPS_SCOPE)): ?>
+            <div class="notice">
+                <p><?= e(__('ui.message.twitch_reconnect_clips')) ?></p>
+                <a class="btn small primary" href="<?= e(url('/profile/twitch/connect')) ?>" data-turbo="false"><?= e(__('ui.action.twitch_reconnect')) ?></a>
+            </div>
         <?php endif; ?>
         <form method="post" action="<?= e(url('/profile/twitch/disconnect')) ?>">
             <?= Csrf::field() ?>

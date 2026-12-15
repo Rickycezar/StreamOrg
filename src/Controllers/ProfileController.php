@@ -536,14 +536,18 @@ final class ProfileController
 
     /**
      * Where Twitch sends the user back, with a code or with an error. The
-     * same address serves viewer sign-ins and the chat bot's account (told
-     * apart by their state), so the Twitch console needs no extra redirect
+     * same address serves viewer sign-ins, viewers' clip permission and the
+     * chat bot's account (told apart by their state), so the Twitch console needs no extra redirect
      * URL.
      */
     public static function twitchCallback(): void
     {
         if (Viewers::isViewerCallback((string) ($_GET['state'] ?? ''))) {
             ViewerController::callback((string) ($_GET['code'] ?? ''));
+        }
+
+        if (ViewerClips::isCallback((string) ($_GET['state'] ?? ''))) {
+            ViewerAccountController::clipsCallback((string) ($_GET['code'] ?? ''));
         }
 
         if (ChatBot::isBotCallback((string) ($_GET['state'] ?? ''))) {

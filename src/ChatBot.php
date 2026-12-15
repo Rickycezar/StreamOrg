@@ -20,10 +20,17 @@ final class ChatBot
 {
     /**
      * Scopes asked of the bot account: reading and writing chat through
-     * Twitch's chat API (so it shows as a chat bot), and the chatter list
-     * in channels where the streamer made it a moderator.
+     * Twitch's chat API (so it shows as a chat bot), and, in channels
+     * where the streamer made it a moderator, the chatter list, the
+     * followers and Twitch's own /shoutout.
      */
-    public const SCOPES = 'user:read:chat user:write:chat user:bot moderator:read:chatters moderator:read:followers';
+    public const SCOPES = 'user:read:chat user:write:chat user:bot moderator:read:chatters moderator:read:followers moderator:manage:shoutouts';
+
+    /** The scope Twitch's /shoutout needs on the bot's account. */
+    public const SHOUTOUT_SCOPE = 'moderator:manage:shoutouts';
+
+    /** Most channels on a streamer's automatic shoutout list. */
+    public const AUTO_SHOUTOUT_MAX = 200;
 
     /** Built-in behaviours, and the {placeholders} their reply may use. */
     public const CODES = [
@@ -35,6 +42,7 @@ final class ChatBot
         'week'      => ['user', 'list'],
         'watchtime' => ['user', 'target', 'time', 'since'],
         'profile'   => ['user', 'target', 'link'],
+        'clip'      => ['user', 'link'],
     ];
 
     /**
@@ -49,6 +57,7 @@ final class ChatBot
         'week'      => ['none' => ['user']],
         'watchtime' => ['none' => ['user', 'target']],
         'profile'   => ['none' => ['user', 'target'], 'setup' => ['user', 'link']],
+        'clip'      => ['making' => ['user'], 'permission' => ['user', 'link'], 'offline' => ['user'], 'blocked' => ['user'], 'busy' => ['user'], 'failed' => ['user'], 'denied' => ['user']],
     ];
 
     /** The language whose defaults a channel falls back to. */
@@ -583,6 +592,82 @@ final class ChatBot
         }
     }
 
+    /**
+     * A streamer's automatic shoutouts (see 082_auto_shoutouts_stats_ignored.sql),
+     * or the defaults when never saved: off, nobody on the list.
+     *
+     * @return array{enabled: bool, logins: list<string>, on_raid: bool, twitch_shoutout: bool, message: string}
+     */
+    public static function autoShoutouts(int $userId): array
+    {
+        $stmt = Database::connection()->prepare('SELECT is_enabled, array_to_json(logins) AS logins, on_raid, twitch_shoutout, message FROM bot_auto_shoutouts WHERE user_id = ?');
+        $stmt->execute([$userId]);
+        $row = $stmt->fetch();
+
+        if ($row === false) {
+            return ['enabled' => false, 'logins' => [], 'on_raid' => false, 'twitch_shoutout' => false, 'message' => __('ui.auto_shoutout.default_message')];
+        }
+
+        return [
+            'enabled'         => (bool) $row['is_enabled'],
+            'logins'          => array_map('strval', json_decode((string) $row['logins'], true) ?: []),
+            'on_raid'         => (bool) $row['on_raid'],
+            'twitch_shoutout' => (bool) $row['twitch_shoutout'],
+            'message'         => (string) $row['message'],
+        ];
+    }
+
+    /**
+     * Saves a streamer's automatic shoutouts and tells the bot. The list
+     * takes Twitch logins one per line, or separated by commas or spaces
+     * (an "@" or a twitch.tv link is fine).
+     *
+     * @throws UserError
+     */
+    public static function saveAutoShoutouts(int $userId, bool $enabled, string $logins, bool $onRaid, bool $twitchShoutout, string $message): void
+    {
+        $list = [];
+
+        foreach (preg_split('/[\s,;]+/', strtolower($logins)) ?: [] as $word) {
+            $word = (string) preg_replace('#^(https?://)?(www\.)?twitch\.tv/#', '', trim($word, " \t@/"));
+
+            if ($word === '') {
+                continue;
+            }
+
+            if (!preg_match('/^[a-z0-9_]{1,25}$/', $word)) {
+                throw new UserError(sprintf(__('ui.auto_shoutout.error_login'), $word));
+            }
+
+            $list[$word] = true;
+        }
+
+        if (count($list) > self::AUTO_SHOUTOUT_MAX) {
+            throw new UserError(sprintf(__('ui.auto_shoutout.error_many'), self::AUTO_SHOUTOUT_MAX));
+        }
+
+        $message = trim((string) preg_replace('/\s+/u', ' ', $message));
+
+        if ($message === '') {
+            $message = __('ui.auto_shoutout.default_message');
+        }
+
+        Database::connection()->prepare(
+            'INSERT INTO bot_auto_shoutouts (user_id, is_enabled, logins, on_raid, twitch_shoutout, message)
+             VALUES (?, ?, CAST(? AS text[]), ?, ?, ?)
+             ON CONFLICT (user_id) DO UPDATE SET is_enabled = EXCLUDED.is_enabled, logins = EXCLUDED.logins, on_raid = EXCLUDED.on_raid,
+                    twitch_shoutout = EXCLUDED.twitch_shoutout, message = EXCLUDED.message, updated_at = now()'
+        )->execute([$userId, $enabled ? 'true' : 'false', pg_text_array(array_keys($list)), $onRaid ? 'true' : 'false', $twitchShoutout ? 'true' : 'false', mb_substr($message, 0, 300)]);
+
+        self::notify();
+    }
+
+    /** Whether the bot's Twitch account allows Twitch's /shoutout (connected with its scope). */
+    public static function canTwitchShoutout(): bool
+    {
+        return in_array(self::SHOUTOUT_SCOPE, preg_split('/\s+/', (string) (self::account()['scopes'] ?? '')) ?: [], true);
+    }
+
     /** @return list<array<string,mixed>> a streamer's timed messages, oldest first */
     public static function timers(int $userId): array
     {
@@ -751,9 +836,10 @@ final class ChatBot
 
     /**
      * Keeps the addresses of the public prize page, of viewers' public
-     * pages and of the page where a viewer turns theirs on, for each
-     * language, where the bot reads them (app_settings bot.prize_page_urls,
-     * bot.profile_page_urls, bot.profile_setup_urls), so the links it gives
+     * pages, of the page where a viewer turns theirs on and of the clips
+     * page, for each language, where the bot reads them (app_settings
+     * bot.prize_page_urls, bot.profile_page_urls, bot.profile_setup_urls,
+     * bot.clip_page_urls), so the links it gives
      * in chat open on the streamer's language domain.
      */
     public static function publishUrls(): void
@@ -792,6 +878,18 @@ final class ChatBot
 
         if (Settings::get('bot.profile_setup_urls') !== $json) {
             Settings::set('bot.profile_setup_urls', (string) $json, null);
+        }
+
+        $clips = [];
+
+        foreach (Lang::available() as $locale) {
+            $clips[$locale] = public_base_url($locale) . url('/me/clips');
+        }
+
+        $json = json_encode($clips, JSON_UNESCAPED_SLASHES);
+
+        if (Settings::get('bot.clip_page_urls') !== $json) {
+            Settings::set('bot.clip_page_urls', (string) $json, null);
         }
     }
 

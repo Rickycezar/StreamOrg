@@ -5,6 +5,29 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.17.4 — 2026-12-15
+
+### Added
+- `!clip`, made as whoever typed it: viewers allow it once on their clips
+  page (now open; the permission can be taken back there, and Twitch is
+  told), streamers with their channel connection. The words after the
+  command become the clip's title; the bot posts the clip's link and says
+  why when Twitch refuses. On in every channel with the bot; streamers
+  can limit it like any command or keep some viewers from it
+  (Chat bot → Commands). Needs bot 0.7.3.
+- Automatic shoutouts (Chat bot → Shoutouts): the channels on the list
+  the first time they chat in each live, and anyone who raids when asked,
+  with the shoutout overlay's card and, optionally, Twitch's /shoutout.
+  The shoutout overlay can send Twitch's /shoutout with `!so` too.
+- Administration → Ignored accounts: the accounts the viewer statistics
+  leave out, editable, starting with the chat bots left out before.
+
+### Changed
+- Streamers' Twitch connection asks for the clip permission too: older
+  connections are asked to connect again. The bot's account asks for
+  Twitch's /shoutout permission: an administrator connects it again.
+- The privacy policy explains the clip permission.
+
 ## 0.17.3 — 2026-12-15
 
 ### Added

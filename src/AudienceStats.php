@@ -258,7 +258,7 @@ final class AudienceStats
             'public'        => (bool) $r['public_profile'],
             'avatar_url'    => $r['account_id'] === null ? null : Avatars::viewerUrl($r),
             'streamer_id'   => $r['streamer_id'] === null ? null : (int) $r['streamer_id'],
-            'is_bot'        => in_array(strtolower((string) $r['login']), ChannelStats::BOTS, true),
+            'is_bot'        => StatsIgnored::has((string) $r['login']),
         ];
     }
 

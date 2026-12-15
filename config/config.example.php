@@ -43,7 +43,7 @@ return [
         'base_url' => 'http://localhost:8000',
         'timezone' => 'UTC',
         'contact_email' => 'streamorg@outlook.com',
-        'viewer_clips' => false,
+        'viewer_clips' => true,
         'domain_locales' => [
             'streamorg.com.br' => 'pt-BR',
             'streamorg.com'    => 'en',

@@ -230,7 +230,7 @@ final class ViewerAccountController
         redirect('/me/public');
     }
 
-    /** GET /me/clips — making clips with !clip (hidden until ViewerClips is turned on). */
+    /** GET /me/clips — making clips with !clip: the permission on Twitch, the channels, the latest clips. */
     public static function clips(): void
     {
         if (!ViewerClips::enabled()) {
@@ -243,7 +243,51 @@ final class ViewerAccountController
             'viewer'   => $viewer,
             'auth'     => ViewerClips::authorization($viewer),
             'channels' => ViewerClips::channels($viewer),
+            'recent'   => ViewerClips::recent($viewer),
+            'twitch'   => Twitch::isConfigured(),
         ], __('ui.viewer_clips.title'));
+    }
+
+    /** GET /me/clips/authorize — to Twitch, to allow StreamOrg to create clips as the viewer. */
+    public static function clipsAuthorize(): void
+    {
+        if (!ViewerClips::enabled()) {
+            error_page(404);
+        }
+
+        self::viewer();
+
+        if (!Twitch::isConfigured()) {
+            flash('error', __('ui.message.twitch_not_configured'));
+            redirect('/me/clips');
+        }
+
+        header('Location: ' . ViewerClips::authorizeUrl());
+        exit;
+    }
+
+    /** Twitch's answer to the clip permission, handed over by the shared callback. */
+    public static function clipsCallback(string $code): never
+    {
+        $viewer = self::viewer();
+
+        try {
+            ViewerClips::complete($viewer, $code);
+            flash('success', __('ui.viewer_clips.authorized'));
+        } catch (UserError $e) {
+            flash('error', $e->getMessage());
+        }
+
+        redirect('/me/clips');
+    }
+
+    /** POST /me/clips/revoke — takes the clip permission back. */
+    public static function clipsRevoke(): void
+    {
+        Csrf::verify();
+        ViewerClips::revoke(self::viewer());
+        flash('success', __('ui.viewer_clips.revoked'));
+        redirect('/me/clips');
     }
 
     /** GET /me/public — the public page's settings: on or off, its link, the background. */

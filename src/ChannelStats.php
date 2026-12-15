@@ -13,7 +13,7 @@ declare(strict_types=1);
  *   average viewers × time live, so a live tracked late is not cut short);
  * - people in the chat and messages: the chat bot (chat_viewer_stats,
  *   only where the bot is in the chat), without the streamer, StreamOrg's
- *   bot and known chat bots (BOTS);
+ *   bot and the accounts administrators set aside (StatsIgnored);
  * - follows, subs, gifts, bits and raids: the bot's events
  *   (channel_events), kept EVENTS_DAYS days;
  * - giveaways, keys, content, overlays: StreamOrg itself.
@@ -45,8 +45,6 @@ final class ChannelStats
 
     private static string $zone = 'UTC';
 
-    /** Chat bots left out of the audience, as the chat overlay ignores them by default (plus StreamOrg's own bot). */
-    public const BOTS = ['streamorg', 'streamelements', 'nightbot', 'streamlabs', 'pokemoncommunitygame', 'moobot', 'wizebot', 'fossabot', 'sery_bot', 'soundalerts', 'kofistreambot', 'botrixoficial', 'creatisbot', 'botnobbie01'];
 
     /** Lives attended, the audience's loyalty steps: label => [from, to]. */
     public const LOYALTY = ['1' => [1, 1], '2-3' => [2, 3], '4-7' => [4, 7], '8+' => [8, PHP_INT_MAX]];
@@ -786,16 +784,15 @@ final class ChannelStats
 
     /**
      * SQL that is true when chat_viewer_stats row $alias is a person in the
-     * audience: not the streamer, StreamOrg's bot or a known chat bot
-     * (written as NOT EXISTS so the database runs them as anti-joins).
+     * audience: not the streamer, StreamOrg's bot or an ignored account
+     * (StatsIgnored; written as NOT EXISTS so the database runs them as
+     * anti-joins).
      */
     public static function personSql(string $alias): string
     {
-        $bots = implode(', ', array_map(static fn (string $b): string => "'" . $b . "'", self::BOTS));
-
         return "NOT EXISTS (SELECT 1 FROM twitch_connections tc WHERE tc.user_id = {$alias}.user_id AND tc.twitch_user_id = {$alias}.viewer_id)
             AND NOT EXISTS (SELECT 1 FROM bot_account ba WHERE ba.twitch_user_id = {$alias}.viewer_id)
-            AND NOT EXISTS (SELECT 1 FROM chat_viewers cv WHERE cv.twitch_user_id = {$alias}.viewer_id AND cv.login IN ({$bots}))";
+            AND NOT EXISTS (SELECT 1 FROM chat_viewers cv WHERE cv.twitch_user_id = {$alias}.viewer_id AND cv.login IN (SELECT login FROM stats_ignored_accounts))";
     }
 
     /**

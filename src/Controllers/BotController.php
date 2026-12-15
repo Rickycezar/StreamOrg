@@ -149,6 +149,7 @@ final class BotController
         '/bot'          => ['ui.label.bot_overview', 'overview'],
         '/bot/commands' => ['ui.label.bot_commands', 'commands'],
         '/bot/timers'   => ['ui.label.bot_timers', 'timers'],
+        '/bot/shoutouts' => ['ui.auto_shoutout.tab', 'shoutouts'],
         '/bot/logs'     => ['ui.label.bot_logs', 'logs'],
     ];
 
@@ -175,8 +176,9 @@ final class BotController
     public static function commands(): void
     {
         self::section('/bot/commands', static fn (int $userId): array => [
-            'commands' => ChatBot::commandsFor($userId),
-            'custom'   => ChatBot::customCommands($userId),
+            'commands'    => ChatBot::commandsFor($userId),
+            'custom'      => ChatBot::customCommands($userId),
+            'clipBlocked' => ViewerClips::blocked($userId),
         ]);
     }
 
@@ -186,6 +188,49 @@ final class BotController
         self::section('/bot/timers', static fn (int $userId): array => [
             'timers' => ChatBot::timers($userId),
         ]);
+    }
+
+    /** GET /bot/shoutouts — the automatic shoutouts. */
+    public static function shoutouts(): void
+    {
+        self::section('/bot/shoutouts', static fn (int $userId): array => [
+            'auto'      => ChatBot::autoShoutouts($userId),
+            'canTwitch' => ChatBot::canTwitchShoutout(),
+            'channel'   => ChatBot::channel($userId),
+        ]);
+    }
+
+    /** POST /bot/shoutouts */
+    public static function saveShoutouts(): void
+    {
+        Auth::requireLogin();
+        Csrf::verify();
+
+        try {
+            ChatBot::saveAutoShoutouts((int) Auth::id(), ($_POST['enabled'] ?? '') === '1', (string) ($_POST['logins'] ?? ''),
+                ($_POST['on_raid'] ?? '') === '1', ($_POST['twitch_shoutout'] ?? '') === '1', (string) ($_POST['message'] ?? ''));
+            flash('success', __('ui.message.saved'));
+        } catch (UserError $e) {
+            flash('error', $e->getMessage());
+        }
+
+        redirect('/bot/shoutouts');
+    }
+
+    /** POST /bot/clip-blocked — the viewers kept from using !clip in the streamer's channel. */
+    public static function saveClipBlocked(): void
+    {
+        Auth::requireLogin();
+        Csrf::verify();
+
+        try {
+            ViewerClips::saveBlocked((int) Auth::id(), (string) ($_POST['logins'] ?? ''));
+            flash('success', __('ui.message.saved'));
+        } catch (UserError $e) {
+            flash('error', $e->getMessage());
+        }
+
+        redirect('/bot/commands#clip-blocked');
     }
 
     /** GET /bot/logs */

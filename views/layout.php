@@ -118,6 +118,7 @@ $asset = static fn (string $path): string => url($path) . '?v=' . (@filemtime(di
                     __('ui.nav.stream_tools') => [
                         '/admin/bot'      => __('ui.nav.chat_bot'),
                         '/admin/overlays' => __('ui.nav.overlays'),
+                        '/admin/stats-ignored' => __('ui.stats_ignored.nav'),
                     ],
                     __('ui.nav.support') => [
                         '/admin/bugs'     => __('ui.nav.bug_tracker'),

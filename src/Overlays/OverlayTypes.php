@@ -92,6 +92,7 @@ final class OverlayTypes
                     'show_box_art'  => ['kind' => 'toggle', 'default' => true, 'pt' => 'mostrar_capa'],
                     'show_title'    => ['kind' => 'toggle', 'default' => true, 'pt' => 'mostrar_titulo'],
                     'bot_reply'     => ['kind' => 'text', 'max' => 300, 'default' => 'so_bot_reply', 'pt' => 'resposta_do_bot', 'bot' => true],
+                    'twitch_shoutout' => ['kind' => 'toggle', 'default' => false, 'pt' => 'shoutout_da_twitch'],
                     'no_category'   => ['kind' => 'text', 'max' => 60, 'default' => 'so_no_category', 'pt' => 'texto_sem_categoria', 'advanced' => true],
                     'colors'        => ['kind' => 'select', 'options' => ['auto', 'fixed'], 'default' => 'auto', 'pt' => 'cores'],
                     'bar_color'     => ['kind' => 'color', 'default' => '#26bddf', 'pt' => 'cor_da_barra'],
