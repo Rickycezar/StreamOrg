@@ -229,10 +229,15 @@ $itemPicker = static function (string $name) use ($looks, $kinds, $nameOf, $prev
                 <label><input type="radio" name="match" value="any"> <?= e(__('ui.cosmetics.match_any')) ?></label>
             </div>
         </fieldset>
+        <label class="cos-release">
+            <span><?= e(__('ui.cosmetics.release_at')) ?> <small class="muted"><?= e(__('ui.label.optional')) ?></small></span>
+            <input type="datetime-local" name="release_at" data-release-at min="<?= e(date('Y-m-d\TH:i', time() + 60)) ?>">
+            <small class="muted"><?= e(sprintf(__('ui.cosmetics.release_help'), date_default_timezone_get())) ?></small>
+        </label>
         <p class="cos-audience" data-audience-result hidden></p>
         <div class="card-actions">
             <button type="button" class="btn" data-audience-check><?= e(__('ui.cosmetics.audience_check')) ?></button>
-            <button type="submit" class="btn primary" data-audience-give data-confirm="<?= e(__('ui.cosmetics.bulk_confirm')) ?>" data-confirm-template="<?= e(__('ui.cosmetics.bulk_confirm_count')) ?>"><?= e(__('ui.cosmetics.bulk_give')) ?></button>
+            <button type="submit" class="btn primary" data-audience-give data-confirm="<?= e(__('ui.cosmetics.bulk_confirm')) ?>" data-confirm-template="<?= e(__('ui.cosmetics.bulk_confirm_count')) ?>" data-now="<?= e(__('ui.cosmetics.bulk_give')) ?>" data-later="<?= e(__('ui.cosmetics.bulk_schedule')) ?>"><?= e(__('ui.cosmetics.bulk_give')) ?></button>
         </div>
     </form>
 </div>

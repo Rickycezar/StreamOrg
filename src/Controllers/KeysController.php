@@ -19,6 +19,9 @@ final class KeysController
     /** Public so other screens offering a key status use this list, not their own. */
     public const STATUSES = ['available', 'reserved', 'for_giveaway', 'used', 'given_away', 'expired', 'revoked'];
 
+    /** What a key is for (lang key_type.<code>): an ordinary copy, a pre-release copy (stored as review), a demo or a playtest. */
+    public const KEY_TYPES = ['common', 'review', 'demo', 'playtest'];
+
     /** The statuses the list can show: the ones above, and a key handed over to another creator. */
     public const LIST_STATUSES = [...self::STATUSES, 'transferred'];
 
@@ -173,6 +176,26 @@ final class KeysController
         redirect('/keys');
     }
 
+    /** The vault's filters, kept between visits (the query string as it was last asked). */
+    private const SEARCH_KEY = 'vault_search';
+
+    /**
+     * The vault opens on the last search, or on the available keys the
+     * first time: a bare /keys goes there. "Clear" asks for everything
+     * (?all=1), and that is remembered too.
+     */
+    private static function rememberSearch(): void
+    {
+        $asked = array_intersect_key($_GET, array_flip(['status', 'key_type', 'content_type', 'platform', 'source', 'q', 'all']));
+
+        if ($asked === []) {
+            $last = $_SESSION[self::SEARCH_KEY] ?? null;
+            redirect('/keys?' . (is_string($last) && $last !== '' ? $last : http_build_query(['status' => ['available']])));
+        }
+
+        $_SESSION[self::SEARCH_KEY] = http_build_query($asked);
+    }
+
     /**
      * The key list's query, without filters or ordering. Shared by the list
      * and by the on-demand edit form, so both see a key the same way. With
@@ -188,7 +211,7 @@ final class KeysController
                        k.game_id, g.title AS game_title, g.release_date,
                        gp.code AS game_platform_code, gp.family AS game_platform_family,
                        kp.code AS key_platform_code,
-                       (k.key_type = 'review' AND g.release_date IS NOT NULL
+                       (k.key_type IN ('review', 'playtest') AND g.release_date IS NOT NULL
                         AND g.release_date > CURRENT_DATE) AS playable_early,
                        k.is_placeholder, k.origin, k.code_seen, k.transfer_item_id, k.bundle_id, k.cosmetic_code_id, gift.prize_id,
                        (SELECT coalesce(b.title, '') || '|' || count(*) FROM key_bundles b JOIN game_keys bk ON bk.bundle_id = b.id
@@ -233,6 +256,7 @@ final class KeysController
     public static function index(): void
     {
         Auth::requireLogin();
+        self::rememberSearch();
         KeyTransfers::expireStale();
 
         $pdo    = Database::connection();
@@ -240,7 +264,7 @@ final class KeysController
 
         $filters = [
             'status'       => filter_values('status', self::LIST_STATUSES),
-            'key_type'     => filter_values('key_type', ['common', 'review']),
+            'key_type'     => filter_values('key_type', self::KEY_TYPES),
             'content_type' => filter_values('content_type', ['game', 'dlc']),
             'platform'     => filter_values('platform'),
             'source'       => filter_values('source'),
@@ -548,7 +572,7 @@ final class KeysController
                 $game === null                                                     => 'ui.batch.error_game',
                 $codes === []                                                      => 'ui.batch.error_codes',
                 !isset($gamePlatforms[$row['game_platform'] ?? ''], $sources[$row['key_platform'] ?? '']) => 'ui.message.invalid_input',
-                !in_array($row['key_type'] ?? '', ['common', 'review'], true)      => 'ui.message.invalid_input',
+                !in_array($row['key_type'] ?? '', self::KEY_TYPES, true)      => 'ui.message.invalid_input',
                 !in_array($row['content_type'] ?? '', ['game', 'dlc'], true)       => 'ui.message.invalid_input',
                 !in_array($status, self::STATUSES, true) || $status === 'given_away' => 'ui.message.invalid_input',
                 $expires !== '' && strtotime($expires) === false                   => 'ui.batch.error_date',
@@ -665,7 +689,7 @@ final class KeysController
             redirect('/keys');
         }
 
-        $keyType     = in_array($_POST['key_type'] ?? '', ['common', 'review'], true) ? $_POST['key_type'] : 'common';
+        $keyType     = in_array($_POST['key_type'] ?? '', self::KEY_TYPES, true) ? $_POST['key_type'] : 'common';
         $contentType = in_array($_POST['content_type'] ?? '', ['game', 'dlc'], true) ? $_POST['content_type'] : 'game';
         $status      = in_array($_POST['status'] ?? '', self::STATUSES, true) ? $_POST['status'] : 'available';
 
@@ -743,7 +767,7 @@ final class KeysController
             json_response(['ok' => false, 'error' => __('ui.message.invalid_input')], 400);
         }
 
-        $keyType     = in_array($_POST['key_type'] ?? '', ['common', 'review'], true) ? $_POST['key_type'] : 'common';
+        $keyType     = in_array($_POST['key_type'] ?? '', self::KEY_TYPES, true) ? $_POST['key_type'] : 'common';
         $contentType = in_array($_POST['content_type'] ?? '', ['game', 'dlc'], true) ? $_POST['content_type'] : 'game';
         $status      = in_array($_POST['status'] ?? '', self::STATUSES, true) ? $_POST['status'] : 'available';
 
@@ -833,7 +857,7 @@ final class KeysController
         }
 
         $status      = in_array($_POST['status'] ?? '', self::STATUSES, true) ? $_POST['status'] : null;
-        $keyType     = in_array($_POST['key_type'] ?? '', ['common', 'review'], true) ? $_POST['key_type'] : null;
+        $keyType     = in_array($_POST['key_type'] ?? '', self::KEY_TYPES, true) ? $_POST['key_type'] : null;
         $contentType = in_array($_POST['content_type'] ?? '', ['game', 'dlc'], true) ? $_POST['content_type'] : null;
 
         if ($status === null || $keyType === null || $contentType === null) {

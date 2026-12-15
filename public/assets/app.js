@@ -7692,4 +7692,10 @@
         const flip = event.target.closest('.who-flip');
         if (flip) flip.classList.add('is-turned');
     });
+
+    document.addEventListener('input', function (event) {
+        if (!event.target.matches('[data-release-at]')) return;
+        const give = event.target.form.querySelector('[data-audience-give]');
+        if (give) give.textContent = event.target.value ? give.dataset.later : give.dataset.now;
+    });
 })();

@@ -140,7 +140,9 @@ return [
 
     'key_type' => [
         'common' => 'Common key',
-        'review' => 'Review key',
+        'review' => 'Pre-release key',
+        'demo' => 'Demo key',
+        'playtest' => 'Playtest key',
     ],
 
     'content_type' => [
@@ -693,7 +695,7 @@ return [
             'heartbeat' => 'Checks the bot is listening: it answers right away. For the streamer and moderators it also adds the bot\'s version at the end, which no wording can remove.',
             'giveaway' => 'Lists the open giveaways and points to the prizes command.',
             'join' => 'Enters a giveaway that takes entries by chat: the command and the giveaway keyword (or just the command, when only one is open).',
-            'prizes' => 'Gives the link to a giveaway\'s public prize page: the keys still to win and the ones already won. Without a name, asks which giveaway.',
+            'prizes' => 'Gives the link to a giveaway\'s public prize page, naming its games ({games}): the keys still to win and the ones already won. Without a name, asks which giveaway.',
             'today' => 'Today\'s planned content: each time (in your timezone) with its games, or its Twitch category when it has none. Long lists go in more than one message.',
             'week' => 'The planned content for the next 7 days: each day and time with its games, or its Twitch category when it has none. Long lists go in more than one message.',
             'watchtime' => 'How long someone (whoever typed it, or the name after the command) has watched your channel since the bot started counting.',
@@ -715,6 +717,8 @@ return [
             'watchtime_none' => 'No watch time recorded for that person',
             'giveaway_winner' => 'Tags a new winner with their claim link, when the giveaway posts winners\' links in chat',
             'profile_none' => 'That person has no public page turned on',
+            'prizes_empty' => 'The giveaway has no prizes yet',
+            'profile_setup' => 'Someone asks for their own page and has none: where to turn it on',
         ],
         'bot_access' => [
             'permission' => 'With your permission',
@@ -2613,7 +2617,7 @@ Variables: --viewers-accent, --viewers-text, --viewers-size',
             'pre_release' => 'pre-release',
             'no_label' => 'no label',
             'playable_early' => 'Playable before release',
-            'playable_early_hint' => 'Review keys you already hold for games that have not shipped yet.',
+            'playable_early_hint' => 'Pre-release and playtest keys you already hold for games that have not shipped yet.',
             'one_per_line' => 'One key per line',
             'manage_games' => 'Titles in the shared catalog',
             'manage_publishers' => 'Companies that publish',
@@ -3979,6 +3983,13 @@ Sonic Lost World GGGGG-HHHHH-IIIII',
             'log_bulk' => 'Given to many',
             'log_prize' => 'Prize link',
             'comes_with' => 'Comes with %s',
+            'release_at' => 'Release on',
+            'release_help' => 'Empty: right now. With a date, everyone chosen gets it now but only sees it from that moment (time zone %s).',
+            'release_invalid' => 'The release must be a moment in the future, up to a year from now.',
+            'release_note' => 'released on %s',
+            'bulk_scheduled' => '%1$d people fit; %2$d looks will be released on %3$s.',
+            'waiting_until' => 'released on %s',
+            'bulk_schedule' => 'Give, released on that date',
         ],
 
         'viewer_public' => [

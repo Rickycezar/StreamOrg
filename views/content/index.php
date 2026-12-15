@@ -268,7 +268,7 @@ $fcLocale = strtolower(Lang::locale()) === 'pt-br' ? 'pt-br' : 'en';
                     <label>
                         <span><?= e(__('ui.field.key_type')) ?></span>
                         <select id="inline-key-type">
-                            <?php foreach (['common', 'review'] as $type): ?>
+                            <?php foreach (KeysController::KEY_TYPES as $type): ?>
                                 <option value="<?= e($type) ?>"><?= e(code_label('key_type', $type)) ?></option>
                             <?php endforeach; ?>
                         </select>

@@ -70,7 +70,7 @@ $select = static function (string $name, array $options, string $selected, strin
                 <div class="grid batch-fields">
                     <label><span><?= e(__('ui.field.platform')) ?></span><?= $select('game_platform', $platforms, 'pc_steam', 'game_platform') ?></label>
                     <label><span><?= e(__('ui.field.source')) ?></span><?= $select('key_platform', $sources, $sources[0] ?? '', 'key_platform') ?></label>
-                    <label><span><?= e(__('ui.field.key_type')) ?></span><?= $select('key_type', ['common', 'review'], 'common', 'key_type') ?></label>
+                    <label><span><?= e(__('ui.field.key_type')) ?></span><?= $select('key_type', KeysController::KEY_TYPES, 'common', 'key_type') ?></label>
                     <label><span><?= e(__('ui.field.content_type')) ?></span><?= $select('content_type', ['game', 'dlc'], 'game', 'content_type') ?></label>
                     <label><span><?= e(__('ui.field.status')) ?></span><?= $select('status', $statuses, 'available', 'key_status') ?></label>
                     <label>

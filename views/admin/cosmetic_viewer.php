@@ -60,6 +60,7 @@ foreach ($grants as $g) {
                         <span class="cos-art"><?php if ($art !== null): ?><img src="<?= e($art) ?>" alt=""><?php else: ?>✦<?php endif; ?></span>
                         <div>
                             <strong><?= e($nameOf($game, (string) $row['kind'], (string) $row['item_id'])) ?></strong>
+                            <?php if ($row['available_at'] !== null && strtotime((string) $row['available_at']) > time()): ?><span class="badge warn"><?= e(sprintf(__('ui.cosmetics.waiting_until'), fmt_datetime($row['available_at']))) ?></span><?php endif; ?>
                             <small class="muted"><?= e($kinds[$row['kind']] ?? $row['kind']) ?> · <?= e($row['source'] === 'code' ? sprintf(__('ui.cosmetics.source_code'), (string) $row['code_hint']) : sprintf(__('ui.cosmetics.source_admin'), (string) ($row['granted_by_name'] ?? '—'))) ?> · <?= e(fmt_date($row['created_at'])) ?></small>
                         </div>
                         <form method="post" action="<?= e(url('/admin/cosmetics/revoke')) ?>">

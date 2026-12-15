@@ -41,7 +41,7 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
     ]) ?>
     <?= View::partial('partials/filter_select', [
         'name' => 'key_type', 'label' => __('ui.field.key_type'), 'selected' => $filters['key_type'],
-        'options' => ['common' => code_label('key_type', 'common'), 'review' => code_label('key_type', 'review')],
+        'options' => array_combine(KeysController::KEY_TYPES, array_map(static fn (string $t): string => code_label('key_type', $t), KeysController::KEY_TYPES)),
     ]) ?>
     <?= View::partial('partials/filter_select', [
         'name' => 'content_type', 'label' => __('ui.field.content_type'), 'selected' => $filters['content_type'],
@@ -55,7 +55,7 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
         'name' => 'source', 'label' => __('ui.field.source'), 'selected' => $filters['source'],
         'options' => array_combine($sources, array_map(static fn ($s) => code_label('key_platform', $s), $sources)),
     ]) ?>
-    <?= View::partial('partials/filter_actions', ['clear' => '/keys', 'active' => $filterActive]) ?>
+    <?= View::partial('partials/filter_actions', ['clear' => '/keys?all=1', 'active' => $filterActive]) ?>
 </form>
 
 <section class="card">
@@ -102,7 +102,7 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
             <label>
                 <span><?= e(__('ui.field.key_type')) ?></span>
                 <select name="key_type">
-                    <?php foreach (['common', 'review'] as $type): ?>
+                    <?php foreach (KeysController::KEY_TYPES as $type): ?>
                         <option value="<?= e($type) ?>"><?= e(code_label('key_type', $type)) ?></option>
                     <?php endforeach; ?>
                 </select>

@@ -55,7 +55,7 @@
         <label>
             <span><?= e(__('ui.field.key_type')) ?></span>
             <select name="key_type">
-                <?php foreach (['common', 'review'] as $type): ?>
+                <?php foreach (KeysController::KEY_TYPES as $type): ?>
                     <option value="<?= e($type) ?>" <?= $key['key_type'] === $type ? 'selected' : '' ?>>
                         <?= e(code_label('key_type', $type)) ?>
                     </option>

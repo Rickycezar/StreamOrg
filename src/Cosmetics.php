@@ -82,7 +82,7 @@ final class Cosmetics
         }
 
         if ($viewerIds !== []) {
-            $stmt = Database::connection()->prepare('SELECT viewer_id, kind, item_id FROM cosmetic_grants WHERE game = ? AND viewer_id = ANY(?::bigint[])');
+            $stmt = Database::connection()->prepare('SELECT viewer_id, kind, item_id FROM cosmetic_grants WHERE game = ? AND viewer_id = ANY(?::bigint[]) AND (available_at IS NULL OR available_at <= now())');
             $stmt->execute([$game, '{' . implode(',', array_map('intval', $viewerIds)) . '}']);
 
             foreach ($stmt->fetchAll() as $row) {
@@ -197,20 +197,26 @@ final class Cosmetics
      * written in their history (see 071_cosmetic_log.sql) as given,
      * redeemed with a code, or given to many at once ($note: the criteria).
      *
-     * @return bool whether it was new to them
+     * With $availableAt the look is theirs only from that moment (see
+     * ownedBy); a look already waiting is brought forward, never delayed.
+     *
+     * @return bool whether it was new to them (or now comes sooner)
      * @throws UserError
      */
-    public static function grant(int $viewerId, string $game, string $kind, string $id, string $source, ?int $codeId = null, ?int $userId = null, bool $bulk = false, ?string $note = null): bool
+    public static function grant(int $viewerId, string $game, string $kind, string $id, string $source, ?int $codeId = null, ?int $userId = null, bool $bulk = false, ?string $note = null, ?string $availableAt = null): bool
     {
         if (!isset(self::looks($game)[$kind][$id])) {
             throw new UserError(__('ui.message.not_found'));
         }
 
         $stmt = Database::connection()->prepare(
-            'INSERT INTO cosmetic_grants (viewer_id, game, kind, item_id, source, code_id, granted_by) VALUES (?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (viewer_id, game, kind, item_id) DO NOTHING'
+            'INSERT INTO cosmetic_grants (viewer_id, game, kind, item_id, source, code_id, granted_by, available_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (viewer_id, game, kind, item_id) DO UPDATE
+                SET available_at = CASE WHEN EXCLUDED.available_at IS NULL THEN NULL ELSE least(cosmetic_grants.available_at, EXCLUDED.available_at) END
+              WHERE cosmetic_grants.available_at IS NOT NULL
+                AND (EXCLUDED.available_at IS NULL OR EXCLUDED.available_at < cosmetic_grants.available_at)'
         );
-        $stmt->execute([$viewerId, $game, $kind, $id, $source, $codeId, $userId]);
+        $stmt->execute([$viewerId, $game, $kind, $id, $source, $codeId, $userId, $availableAt]);
 
         if ($stmt->rowCount() === 0) {
             return false;

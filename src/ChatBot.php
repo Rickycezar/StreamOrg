@@ -30,7 +30,7 @@ final class ChatBot
         'heartbeat' => ['user', 'channel', 'uptime'],
         'giveaway'  => ['user', 'list', 'prizes'],
         'join'      => ['user', 'giveaway'],
-        'prizes'    => ['user', 'giveaway', 'link'],
+        'prizes'    => ['user', 'giveaway', 'link', 'games'],
         'today'     => ['user', 'list'],
         'week'      => ['user', 'list'],
         'watchtime' => ['user', 'target', 'time', 'since'],
@@ -44,11 +44,11 @@ final class ChatBot
     public const MESSAGES = [
         'giveaway'  => ['none' => ['user'], 'entry' => ['command'], 'announce' => ['giveaway', 'entry', 'link'], 'winner' => ['user', 'giveaway', 'link']],
         'join'      => ['already' => ['user', 'giveaway'], 'which' => ['user', 'list'], 'unknown' => ['user', 'keyword', 'list'], 'none' => ['user']],
-        'prizes'    => ['ask' => ['user', 'command', 'list'], 'unknown' => ['user', 'name', 'list'], 'none' => ['user']],
+        'prizes'    => ['ask' => ['user', 'command', 'list'], 'unknown' => ['user', 'name', 'list'], 'none' => ['user'], 'empty' => ['user', 'giveaway']],
         'today'     => ['none' => ['user']],
         'week'      => ['none' => ['user']],
         'watchtime' => ['none' => ['user', 'target']],
-        'profile'   => ['none' => ['user', 'target']],
+        'profile'   => ['none' => ['user', 'target'], 'setup' => ['user', 'link']],
     ];
 
     /** The language whose defaults a channel falls back to. */
@@ -750,10 +750,11 @@ final class ChatBot
     }
 
     /**
-     * Keeps the addresses of the public prize page and of viewers' public
-     * pages for each language where the bot reads them (app_settings
-     * bot.prize_page_urls, bot.profile_page_urls), so the links it gives in
-     * chat open on the streamer's language domain.
+     * Keeps the addresses of the public prize page, of viewers' public
+     * pages and of the page where a viewer turns theirs on, for each
+     * language, where the bot reads them (app_settings bot.prize_page_urls,
+     * bot.profile_page_urls, bot.profile_setup_urls), so the links it gives
+     * in chat open on the streamer's language domain.
      */
     public static function publishUrls(): void
     {
@@ -779,6 +780,18 @@ final class ChatBot
 
         if (Settings::get('bot.profile_page_urls') !== $json) {
             Settings::set('bot.profile_page_urls', (string) $json, null);
+        }
+
+        $setup = [];
+
+        foreach (Lang::available() as $locale) {
+            $setup[$locale] = public_base_url($locale) . url('/me/public');
+        }
+
+        $json = json_encode($setup, JSON_UNESCAPED_SLASHES);
+
+        if (Settings::get('bot.profile_setup_urls') !== $json) {
+            Settings::set('bot.profile_setup_urls', (string) $json, null);
         }
     }
 

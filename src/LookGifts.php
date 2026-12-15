@@ -87,24 +87,31 @@ final class LookGifts
     }
 
     /**
-     * Gives looks to everybody who fits the criteria now.
+     * Gives looks to everybody who fits the criteria now. With $releaseAt
+     * they are theirs only from that moment: nothing runs then, the looks
+     * just start counting as owned (see Cosmetics::ownedBy).
      *
      * @param list<string> $items "kind:id" looks of $game
      * @return array{people: int, given: int} how many fit, and how many looks were new to someone
      * @throws UserError
      */
-    public static function giveToMany(string $game, array $items, array $criteria, string $match, ?string $channel, int $adminId): array
+    public static function giveToMany(string $game, array $items, array $criteria, string $match, ?string $channel, int $adminId, ?DateTimeImmutable $releaseAt = null): array
     {
         $looks = self::looksOf($game, $items);
         $ids   = self::audience($criteria, $match, $channel);
         $note  = self::describe($criteria, $match, $channel);
+        $at    = $releaseAt?->format(DATE_ATOM);
 
-        $given = Database::transaction(static function () use ($ids, $looks, $game, $adminId, $note): int {
+        if ($releaseAt !== null) {
+            $note = sprintf(__('ui.cosmetics.release_note'), fmt_datetime($at)) . ' · ' . $note;
+        }
+
+        $given = Database::transaction(static function () use ($ids, $looks, $game, $adminId, $note, $at): int {
             $given = 0;
 
             foreach ($ids as $viewerId) {
                 foreach ($looks as [$kind, $id]) {
-                    $given += Cosmetics::grant($viewerId, $game, $kind, $id, 'admin', null, $adminId, true, $note) ? 1 : 0;
+                    $given += Cosmetics::grant($viewerId, $game, $kind, $id, 'admin', null, $adminId, true, $note, $at) ? 1 : 0;
                 }
             }
 

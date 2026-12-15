@@ -5,6 +5,23 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.17.3 — 2026-12-15
+
+### Added
+- Two more kinds of key: demo and playtest. Playtest keys for games not
+  out yet are marked as playable early, like pre-release ones.
+- Looks given to many viewers at once can wait for a date and time: they
+  are given right away but only count as owned from that moment, with
+  nothing to run then. A viewer's admin page shows what is still waiting.
+
+### Changed
+- Review keys are now called pre-release keys.
+- The vault opens on the last search, or on the available keys the first
+  time; Clear shows everything, and is remembered too.
+- The chat bot's default `!prizes` names the giveaway's games and says when
+  a giveaway has no prizes yet; `!profile` tells someone without a public
+  page where to turn it on (needs bot 0.7.2).
+
 ## 0.17.2 — 2026-12-15
 
 ### Changed

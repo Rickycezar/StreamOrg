@@ -139,7 +139,9 @@ return [
 
     'key_type' => [
         'common' => 'Chave comum',
-        'review' => 'Chave de análise',
+        'review' => 'Chave de pré-lançamento',
+        'demo' => 'Chave de demo',
+        'playtest' => 'Chave de playtest',
     ],
 
     'content_type' => [
@@ -692,7 +694,7 @@ return [
             'heartbeat' => 'Confere se o bot está ouvindo: ele responde na hora. Para o streamer e os moderadores, também mostra a versão do bot no fim, que nenhum texto consegue tirar.',
             'giveaway' => 'Lista os sorteios abertos e indica o comando dos prêmios.',
             'join' => 'Inscreve no sorteio que aceita participação pelo chat: o comando e a palavra do sorteio (ou só o comando, quando há um só aberto).',
-            'prizes' => 'Dá o link da página pública de prêmios de um sorteio: as chaves que ainda estão em jogo e as já ganhas. Sem nome, pergunta qual sorteio.',
+            'prizes' => 'Dá o link da página pública de prêmios de um sorteio, com os jogos ({games}): as chaves que ainda estão em jogo e as já ganhas. Sem nome, pergunta qual sorteio.',
             'today' => 'O conteúdo planejado para hoje: cada horário (no seu fuso) com os jogos, ou a categoria da Twitch quando não há jogos. Listas longas vão em mais de uma mensagem.',
             'week' => 'O conteúdo planejado para os próximos 7 dias: cada dia e horário com os jogos, ou a categoria da Twitch quando não há jogos. Listas longas vão em mais de uma mensagem.',
             'watchtime' => 'Quanto tempo alguém (quem digitou, ou o nome depois do comando) assistiu o seu canal desde que o bot começou a contar.',
@@ -714,6 +716,8 @@ return [
             'watchtime_none' => 'Nenhum tempo registrado para essa pessoa',
             'giveaway_winner' => 'Marca um novo vencedor com o link de resgate, quando o sorteio posta os links dos vencedores no chat',
             'profile_none' => 'Essa pessoa não tem página pública ligada',
+            'prizes_empty' => 'O sorteio ainda não tem prêmios',
+            'profile_setup' => 'Alguém pede a própria página e não tem: onde ligar',
         ],
         'bot_access' => [
             'permission' => 'Com a sua permissão',
@@ -2612,7 +2616,7 @@ Variáveis: --viewers-accent, --viewers-text, --viewers-size',
             'pre_release' => 'pré-lançamento',
             'no_label' => 'sem rótulo',
             'playable_early' => 'Jogáveis antes do lançamento',
-            'playable_early_hint' => 'Chaves de análise que você já tem para jogos ainda não lançados.',
+            'playable_early_hint' => 'Chaves de pré-lançamento e de playtest que você já tem para jogos ainda não lançados.',
             'one_per_line' => 'Uma chave por linha',
             'manage_games' => 'Títulos no catálogo compartilhado',
             'manage_publishers' => 'Empresas que publicam',
@@ -3978,6 +3982,13 @@ Sonic Lost World GGGGG-HHHHH-IIIII',
             'log_bulk' => 'Dado a vários',
             'log_prize' => 'Link de prêmio',
             'comes_with' => 'Vem com %s',
+            'release_at' => 'Liberar em',
+            'release_help' => 'Vazio: agora mesmo. Com data, todos os escolhidos recebem agora, mas só passam a ver a partir desse momento (fuso %s).',
+            'release_invalid' => 'A liberação precisa ser um momento no futuro, até um ano a partir de agora.',
+            'release_note' => 'liberado em %s',
+            'bulk_scheduled' => '%1$d pessoas se encaixam; %2$d visuais serão liberados em %3$s.',
+            'waiting_until' => 'libera em %s',
+            'bulk_schedule' => 'Dar, liberando na data',
         ],
 
         'viewer_public' => [

@@ -128,14 +128,38 @@ final class CosmeticsAdminController
         $game = (string) ($_POST['game'] ?? '');
 
         try {
-            $done = LookGifts::giveToMany($game, array_map('strval', (array) ($_POST['items'] ?? [])), array_map('strval', (array) ($_POST['criteria'] ?? [])),
-                (string) ($_POST['match'] ?? 'all'), (string) ($_POST['channel'] ?? ''), (int) Auth::id());
-            flash('success', sprintf(__('ui.cosmetics.bulk_done'), $done['people'], $done['given']));
+            $releaseAt = self::releaseAt((string) ($_POST['release_at'] ?? ''));
+            $done      = LookGifts::giveToMany($game, array_map('strval', (array) ($_POST['items'] ?? [])), array_map('strval', (array) ($_POST['criteria'] ?? [])),
+                (string) ($_POST['match'] ?? 'all'), (string) ($_POST['channel'] ?? ''), (int) Auth::id(), $releaseAt);
+            flash('success', $releaseAt === null
+                ? sprintf(__('ui.cosmetics.bulk_done'), $done['people'], $done['given'])
+                : sprintf(__('ui.cosmetics.bulk_scheduled'), $done['people'], $done['given'], fmt_datetime($releaseAt->format(DATE_ATOM))));
         } catch (UserError $e) {
             flash('error', $e->getMessage());
         }
 
         redirect('/admin/cosmetics?' . http_build_query(['tab' => 'everybody', 'game' => $game]));
+    }
+
+    /**
+     * The release moment typed in the form (the administrator's time
+     * zone), or null for "now". Only the future, up to a year ahead.
+     *
+     * @throws UserError
+     */
+    private static function releaseAt(string $value): ?DateTimeImmutable
+    {
+        if (trim($value) === '') {
+            return null;
+        }
+
+        $at = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', trim($value));
+
+        if ($at === false || $at <= new DateTimeImmutable() || $at > new DateTimeImmutable('+1 year')) {
+            throw new UserError(__('ui.cosmetics.release_invalid'));
+        }
+
+        return $at;
     }
 
     /** GET /admin/cosmetics/code?id= — a code's history. */

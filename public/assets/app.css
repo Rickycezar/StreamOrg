@@ -4344,3 +4344,4 @@ td .delta { margin-left: .35rem; }
     .who-prize, .who-stage .gp-sprite { animation: none; }
     .who-face::after { display: none; }
 }
+.cos-release { display: grid; gap: .3rem; max-width: 22rem; margin: .9rem 0 0; }

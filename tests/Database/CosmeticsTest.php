@@ -48,6 +48,25 @@ final class CosmeticsTest extends DatabaseTestCase
         self::assertNull(Cosmetics::settings('boss-draw')['hero:dwarf']['free'], 'A hero the game makes free stays following the game.');
     }
 
+    public function testALookGivenAheadIsOwnedOnlyFromItsReleaseOn(): void
+    {
+        $id   = (int) $this->viewer['id'];
+        $soon = (new DateTimeImmutable('+2 hours'))->format(DATE_ATOM);
+
+        self::assertTrue(Cosmetics::grant($id, 'boss-draw', 'finale', 'sword', 'admin', null, null, true, 'phpunit', $soon));
+        self::assertArrayNotHasKey('sword', Cosmetics::owned($id, 'boss-draw')['finale'], 'Not before its release.');
+
+        $later = (new DateTimeImmutable('+5 hours'))->format(DATE_ATOM);
+        self::assertFalse(Cosmetics::grant($id, 'boss-draw', 'finale', 'sword', 'admin', null, null, true, 'phpunit', $later), 'A later release never delays it.');
+
+        $this->pdo->prepare("UPDATE cosmetic_grants SET available_at = now() - interval '1 minute' WHERE viewer_id = ?")->execute([$id]);
+        self::assertArrayHasKey('sword', Cosmetics::owned($id, 'boss-draw')['finale'], 'From its release on, nothing has to run.');
+
+        self::assertTrue(Cosmetics::grant($id, 'boss-draw', 'effect', 'sparkles', 'admin', null, null, true, 'phpunit', $soon));
+        self::assertTrue(Cosmetics::grant($id, 'boss-draw', 'effect', 'sparkles', 'admin'), 'Giving it now brings a waiting look forward.');
+        self::assertArrayHasKey('sparkles', Cosmetics::owned($id, 'boss-draw')['effect']);
+    }
+
     public function testACodeGivesItsLooksOncePerViewerWhileItHasUses(): void
     {
         $user = $this->createUser('phpunit_cosmetic_admin2');
