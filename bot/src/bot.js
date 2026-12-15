@@ -119,6 +119,7 @@ export class Bot {
         this.followsFailed = new Map();
         this.prizeUrls = {};
         this.profileUrls = {};
+        this.setupUrls = {};
         this.droppedAt = new Map();
         this.replies = new OverlayReplies();
         this.shoutedAt = new Map();
@@ -237,6 +238,7 @@ export class Bot {
         this.replies.load(await this.store.overlayReplies());
         this.prizeUrls = await this.store.prizePageUrls?.() || {};
         this.profileUrls = await this.store.profilePageUrls?.() || {};
+        this.setupUrls = await this.store.profileSetupUrls?.() || {};
 
         const channels = await this.store.channels();
         this.channels = new Map(channels.map((c) => [c.twitchId, { ...c, locale: c.locale || 'en', timezone: validTimezone(c.timezone || 'UTC') }]));
@@ -674,6 +676,7 @@ export class Bot {
                 builtins: this.commands.builtinsFor(channel.userId, locale),
                 prizeUrl: this.prizeUrls[locale] || this.prizeUrls.en || Object.values(this.prizeUrls)[0] || null,
                 profileUrl: this.profileUrls[locale] || this.profileUrls.en || Object.values(this.profileUrls)[0] || null,
+                setupUrl: this.setupUrls[locale] || this.setupUrls.en || Object.values(this.setupUrls)[0] || null,
             })
             : [render(command.response, (BUILTINS[command.code] || BUILTINS.custom)({
                 channel: channel.login,

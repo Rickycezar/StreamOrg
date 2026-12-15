@@ -120,9 +120,18 @@ async function prizes(ctx) {
         if (!chosen) return say(message(ctx.command, 'unknown'), { user, name, list: names });
     }
 
+    if (chosen.prizeCount === 0 && message(ctx.command, 'empty') !== '') return say(message(ctx.command, 'empty'), { user, giveaway: chosen.title });
     if (!ctx.prizeUrl) return [];
 
-    return say(ctx.command.response, { user, giveaway: chosen.title, link: `${ctx.prizeUrl}?g=${chosen.publicCode}` });
+    return say(ctx.command.response, { user, giveaway: chosen.title, games: gamesOf(chosen), link: `${ctx.prizeUrl}?g=${chosen.publicCode}` });
+}
+
+/** A giveaway's games for chat: the first three (still to win first), then how many more. */
+function gamesOf(giveaway) {
+    const games = [...new Set(giveaway.games || [])];
+    const shown = games.slice(0, 3).join(', ');
+
+    return games.length > 3 ? `${shown} +${games.length - 3}` : shown;
 }
 
 /** A content title for chat: without its hashtags. */
@@ -172,7 +181,8 @@ async function watchtime(ctx) {
 
 /**
  * The link to someone's public StreamOrg page: the sender's, or the
- * viewer named after the command; "none" when they have not turned one on.
+ * viewer named after the command; "none" when they have not turned one on,
+ * or "setup" (where to turn it on) when the sender asked about themselves.
  */
 async function profile(ctx) {
     const user = ctx.user.displayName;
@@ -181,6 +191,9 @@ async function profile(ctx) {
     const page = ctx.profileUrl && /^[a-z0-9_]{1,25}$/.test(login) ? await ctx.store.publicProfile(login) : null;
     const shown = page?.name || target || user;
 
+    const self = target === '' || target.toLowerCase() === (ctx.user.login || '').toLowerCase();
+
+    if (!page && self && ctx.setupUrl && message(ctx.command, 'setup') !== '') return say(message(ctx.command, 'setup'), { user, link: ctx.setupUrl });
     if (!page) return say(message(ctx.command, 'none'), { user, target: shown });
 
     return say(ctx.command.response, { user, target: shown, link: `${ctx.profileUrl}?u=${encodeURIComponent(page.login)}` });

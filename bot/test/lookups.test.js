@@ -86,6 +86,18 @@ test('prizes: the link of the named giveaway; without a name it asks which, and 
     assert.deepEqual(await runLookup('prizes', ctx('prizes', '!premios', prizes, { store: one })), ['🎁 Prêmios de Só um: https://streamorg.com.br/giveaway?g=aaa']);
 });
 
+test('prizes: names the games (still to win first, three at most), and says when there are no prizes yet', async () => {
+    const prizes = command('prizes', '🎁 Prêmios de {giveaway} ({games}): {link}', { empty: '@{user} {giveaway} ainda sem prêmios.' }, 'premios');
+    const many = store({ giveaways: async () => [{ id: 1, title: 'Natal', status: 'open', keyword: 'natal', entryMethod: 'chat', publicCode: 'aaa', games: ['Hades', 'Celeste', 'Hades', 'Tunic', 'Inside'], prizeCount: 5 }] });
+    const none = store({ giveaways: async () => [{ id: 1, title: 'Natal', status: 'planned', keyword: 'natal', entryMethod: 'chat', publicCode: 'aaa', games: [], prizeCount: 0 }] });
+
+    assert.deepEqual(await runLookup('prizes', ctx('prizes', '!premios', prizes, { store: many })), ['🎁 Prêmios de Natal (Hades, Celeste, Tunic +1): https://streamorg.com.br/giveaway?g=aaa']);
+    assert.deepEqual(await runLookup('prizes', ctx('prizes', '!premios', prizes, { store: none })), ['@Viewer Natal ainda sem prêmios.']);
+
+    const old = command('prizes', '🎁 Prêmios de {giveaway}: {link}', {}, 'premios');
+    assert.deepEqual(await runLookup('prizes', ctx('prizes', '!premios', old, { store: none })), ['🎁 Prêmios de Natal: https://streamorg.com.br/giveaway?g=aaa'], 'A channel\'s own version without the message keeps linking.');
+});
+
 test('the schedule: times in the streamer\'s timezone, the games (or the category), live marked', async () => {
     const rows = [
         { title: '[Steam Deck] Vamos jogar #keymailer', games: ['Hades', 'Celeste'], category: 'Games + Demos', start: '2026-10-14T22:00:00Z', status: 'planned' },
@@ -116,6 +128,15 @@ test('profile: the sender\'s page, or a named viewer\'s; no public page says so'
     assert.deepEqual(await runLookup('profile', ctx('profile', '!perfil @Fan', cmd, extra)), ['Página de Super Fan: https://streamorg.com.br/player?u=fan']);
     assert.deepEqual(await runLookup('profile', ctx('profile', '!perfil ninguem', cmd, extra)), ['@Viewer ninguem não tem página.']);
     assert.deepEqual(await runLookup('profile', ctx('profile', '!perfil', cmd, { ...extra, profileUrl: null })), ['@Viewer Viewer não tem página.']);
+});
+
+test('profile: asking about yourself without a page tells where to turn it on, on the streamer\'s domain', async () => {
+    const extra = { store: store({ publicProfile: async () => null }), profileUrl: 'https://streamorg.com.br/player', setupUrl: 'https://streamorg.com.br/me/public' };
+    const cmd = command('profile', 'Página de {target}: {link}', { none: '@{user} {target} não tem página.', setup: '@{user} ligue a sua em {link}' }, 'perfil');
+
+    assert.deepEqual(await runLookup('profile', ctx('profile', '!perfil', cmd, extra)), ['@Viewer ligue a sua em https://streamorg.com.br/me/public']);
+    assert.deepEqual(await runLookup('profile', ctx('profile', '!perfil @viewer', cmd, extra)), ['@Viewer ligue a sua em https://streamorg.com.br/me/public']);
+    assert.deepEqual(await runLookup('profile', ctx('profile', '!perfil fan', cmd, extra)), ['@Viewer fan não tem página.'], 'About someone else: no link to change their page.');
 });
 
 test('long lists go in more messages, each under the chat limit', () => {

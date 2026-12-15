@@ -414,16 +414,25 @@ export class Store {
      * A streamer's giveaways the chat may hear about: open ones, and
      * planned ones that are not a surprise. Never direct gifts.
      *
+     * With each, the games of its prizes as its public page lists them
+     * (the ones still to win first) and how many prizes it has.
+     *
      * @returns {Promise<Array<{id: number, title: string, status: string, keyword: ?string, entryMethod: string,
-     *          startsAt: ?Date, endsAt: ?Date, publicCode: string}>>}
+     *          startsAt: ?Date, endsAt: ?Date, publicCode: string, games: string[], prizeCount: number}>>}
      */
     async giveaways(userId) {
         const { rows } = await this.pool.query(
-            `SELECT id, title, status, keyword, entry_method, starts_at, ends_at, public_code
-               FROM giveaways
-              WHERE user_id = $1 AND NOT is_direct
-                AND (status = 'open' OR (status = 'planned' AND NOT is_surprise))
-           ORDER BY status = 'open' DESC, ends_at NULLS LAST, id`,
+            `SELECT gw.id, gw.title, gw.status, gw.keyword, gw.entry_method, gw.starts_at, gw.ends_at, gw.public_code,
+                    coalesce((SELECT array_agg(gm.title ORDER BY (w.id IS NOT NULL), p.position, p.id)
+                                FROM giveaway_prizes p
+                                JOIN game_keys k ON k.id = p.game_key_id
+                                JOIN games gm ON gm.id = k.game_id
+                           LEFT JOIN giveaway_winners w ON w.id = p.winner_id AND w.cancelled_at IS NULL
+                               WHERE p.giveaway_id = gw.id), '{}') AS games
+               FROM giveaways gw
+              WHERE gw.user_id = $1 AND NOT gw.is_direct
+                AND (gw.status = 'open' OR (gw.status = 'planned' AND NOT gw.is_surprise))
+           ORDER BY gw.status = 'open' DESC, gw.ends_at NULLS LAST, gw.id`,
             [userId]
         );
 
@@ -436,6 +445,8 @@ export class Store {
             startsAt: row.starts_at,
             endsAt: row.ends_at,
             publicCode: row.public_code,
+            games: Array.isArray(row.games) ? row.games : [],
+            prizeCount: Array.isArray(row.games) ? row.games.length : 0,
         }));
     }
 
@@ -503,7 +514,6 @@ export class Store {
         return rows[0] && rows[0].since ? { seconds: Number(rows[0].seconds), since: rows[0].since } : null;
     }
 
-    /** @returns {Promise<Object<string, string>>} the public prize page address per language, kept by the site */
     /** @returns {Promise<?{login: string, name: string}>} a viewer with a public page turned on, by Twitch login */
     async publicProfile(login) {
         const { rows } = await this.pool.query(
@@ -526,6 +536,18 @@ export class Store {
         }
     }
 
+    /** @returns {Promise<Object<string, string>>} the page where viewers turn their public page on, by language */
+    async profileSetupUrls() {
+        const { rows } = await this.pool.query("SELECT value FROM app_settings WHERE key = 'bot.profile_setup_urls'");
+
+        try {
+            return rows[0] ? JSON.parse(rows[0].value) : {};
+        } catch {
+            return {};
+        }
+    }
+
+    /** @returns {Promise<Object<string, string>>} the public prize page address per language, kept by the site */
     async prizePageUrls() {
         const { rows } = await this.pool.query("SELECT value FROM app_settings WHERE key = 'bot.prize_page_urls'");
 

@@ -10,6 +10,19 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
+## 0.7.2 — 2026-12-15
+
+Needs migration 081 (StreamOrg 0.17.3 is released first).
+
+### Changed
+- `!prizes` names the giveaway's games (the ones still to win first, three
+  at most, then how many more) with `{games}`, and says the prizes are not
+  announced yet when the giveaway has none, instead of linking an empty
+  page.
+- `!profile` asked by someone about themselves, without a public page,
+  tells them where to turn it on (their /me/public page, on the
+  streamer's language domain).
+
 ## 0.7.1 — 2026-11-30
 
 No new migration (still needs 074; StreamOrg 0.15.1 is released first).
