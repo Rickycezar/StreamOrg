@@ -72,7 +72,7 @@ final class ViewerController
     {
         if (!Twitch::isConfigured()) {
             flash('error', __('ui.message.twitch_not_configured'));
-            redirect('/login');
+            redirect('/login?as=viewer');
         }
 
         header('Location: ' . Viewers::authorizeUrl((string) ($_GET['back'] ?? '/prizes')));

@@ -4128,7 +4128,7 @@ textarea.uploading { opacity: .6; cursor: progress; }
 .tl-twitch strong { color: #9146ff; font-size: 1.05rem; }
 .tl-choice { display: grid; gap: .7rem; }
 .tl-or { margin: .4rem 0 0; text-align: center; color: var(--muted); }
-.tl-create { padding-top: .9rem; padding-bottom: .9rem; font-size: 1.05rem; font-weight: 800; letter-spacing: .02em; }
+.tl-create { font-weight: 600; }
 .tl-other { margin-top: .6rem; text-align: center; }
 .tl-viewer { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--border-soft); }
 
@@ -4282,3 +4282,20 @@ td .delta { margin-left: .35rem; }
 .stats-access-row { display: flex; gap: .5rem; flex-wrap: wrap; margin: .35rem 0; }
 .stats-access-row input { flex: 1 1 14rem; }
 .stats-access-item { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+.login-viewer-way { margin: 1.1rem 0 0; padding-top: .9rem; border-top: 1px solid var(--border-soft); text-align: center; font-size: .88rem; color: var(--muted); }
+.tl-viewer.tl-viewer-lead { margin: .2rem 0 0; padding: 1rem; border: 1px solid rgba(145, 70, 255, .35); border-radius: 12px; background: rgba(145, 70, 255, .07); text-align: center; }
+.tl-viewer-lead p { margin: 0 0 .7rem; font-size: .92rem; }
+.tl-viewer-lead .btn { margin-top: 0; }
+.tl-streamer-split { margin-top: 1.3rem; }
+.signup-viewer-way { margin: .2rem 0 1.2rem; padding: .7rem .85rem; border: 1px solid rgba(145, 70, 255, .3); border-radius: 10px; background: rgba(145, 70, 255, .06); font-size: .88rem; text-align: center; }
+.viewer-like > summary { cursor: pointer; list-style: none; }
+.viewer-like > summary::-webkit-details-marker { display: none; }
+.viewer-like > summary h2 { display: inline; margin: 0; }
+.viewer-like > summary h2::after { content: " ▸"; color: var(--muted); font-weight: 400; }
+.viewer-like[open] > summary h2::after { content: " ▾"; }
+.viewer-like[open] > summary { margin-bottom: .6rem; }
+.maint-banner { margin: 0 0 1rem; padding: .6rem .9rem; border-radius: 10px; border: 1px solid rgba(245, 158, 11, .5); background: rgba(245, 158, 11, .12); font-size: .9rem; font-weight: 600; }
+.maint-card.is-on { border-color: rgba(245, 158, 11, .55); }
+.maint-card label.inline { margin: .35rem 0; }
+.maint-mine { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.maint-way { display: inline-block; padding: .35rem .6rem; border-radius: 8px; user-select: all; word-break: break-all; }

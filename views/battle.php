@@ -5,7 +5,7 @@
  * (the public game, no account) and what a StreamOrg account adds. Drawn
  * like the home page, always dark.
  *
- * @var bool $signedIn @var bool $signup @var string $game the public game's address @var string $path
+ * @var bool $signedIn @var ?array $viewer a signed-in viewer (only when no streamer is signed in) @var bool $signup @var string $game the public game's address @var string $path
  */
 $asset = static fn (string $path): string => url($path) . '?v=' . (@filemtime(dirname(__DIR__) . '/public' . $path) ?: 0);
 $arrow = '<svg class="lp-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
@@ -24,8 +24,16 @@ $arrow = '<svg class="lp-btn-icon" viewBox="0 0 24 24" fill="none" stroke="curre
     </a>
     <div class="landing-bar-actions">
         <?php if (!$signedIn) { require __DIR__ . '/partials/language_switch.php'; } ?>
-        <a class="lp-btn ghost small" href="<?= e(url($signedIn ? '/dashboard' : '/login')) ?>" data-turbo="false"><?= e(__($signedIn ? 'ui.landing.open_app' : 'ui.landing.sign_in')) ?></a>
-        <?php if ($signup): ?>
+        <?php if ($viewer !== null): ?>
+            <a class="lp-btn viewer small" href="<?= e(url('/prizes')) ?>" data-turbo="false"><?= e(sprintf(__('ui.login.viewer_continue'), $viewer['display_name'] ?: $viewer['twitch_login'])) ?></a>
+            <a class="lp-btn ghost small lp-phone-hide" href="<?= e(url('/login?as=streamer')) ?>" data-turbo="false"><?= e(__('ui.signin.streamer_button')) ?></a>
+        <?php else: ?>
+            <?php if (!$signedIn): ?>
+                <a class="lp-bar-link lp-bar-viewer" href="<?= e(url('/login?as=viewer')) ?>" data-turbo="false"><?= e(__('ui.landing.header_viewers')) ?></a>
+            <?php endif; ?>
+            <a class="lp-btn ghost small" href="<?= e(url($signedIn ? '/dashboard' : '/login')) ?>" data-turbo="false"><?= e(__($signedIn ? 'ui.landing.open_app' : 'ui.landing.sign_in')) ?></a>
+        <?php endif; ?>
+        <?php if ($signup && $viewer === null): ?>
             <a class="lp-btn primary small lp-bar-signup" href="<?= e(url('/signup')) ?>" data-turbo="false"><?= e(__('ui.landing.header_signup')) ?></a>
         <?php endif; ?>
     </div>

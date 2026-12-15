@@ -23,7 +23,7 @@ final class EmailController
 
         if ($row === null || !EmailTokens::consume((int) $row['token_id'])) {
             flash('error', __('ui.message.email_link_invalid'));
-            redirect(Auth::check() ? '/profile' : '/login');
+            redirect(Auth::check() ? '/profile' : '/login?as=streamer');
         }
 
         Database::connection()->prepare('UPDATE users SET email_verified_at = now() WHERE id = ?')->execute([$row['id']]);
@@ -31,11 +31,11 @@ final class EmailController
         if ($row['signup_status'] === 'pending') {
             $row['email_verified_at'] = 'now';
             flash('success', __(Signups::confirmed($row) ? 'ui.message.signup_ready' : 'ui.message.signup_email_confirmed'));
-            redirect('/login');
+            redirect('/login?as=streamer');
         }
 
         flash('success', __('ui.message.email_verified'));
-        redirect(Auth::check() ? '/profile' : '/login');
+        redirect(Auth::check() ? '/profile' : '/login?as=streamer');
     }
 
     /** POST /profile/email/verify — sends the confirmation e-mail again. */
@@ -121,7 +121,7 @@ final class EmailController
         }
 
         flash('success', __('ui.message.password_reset_sent'));
-        redirect('/login');
+        redirect('/login?as=streamer');
     }
 
     /** GET /password/reset?t= — choose a new password (or the first one). */
@@ -134,7 +134,7 @@ final class EmailController
 
         if ($row === null) {
             flash('error', __('ui.message.email_link_invalid'));
-            redirect('/login');
+            redirect('/login?as=streamer');
         }
 
         View::authPage('email/reset', [
@@ -158,7 +158,7 @@ final class EmailController
 
         if ($row === null) {
             flash('error', __('ui.message.email_link_invalid'));
-            redirect('/login');
+            redirect('/login?as=streamer');
         }
 
         $new     = (string) ($_POST['new_password'] ?? '');
@@ -196,20 +196,20 @@ final class EmailController
             });
         } catch (UserError $e) {
             flash('error', $e->getMessage());
-            redirect('/login');
+            redirect('/login?as=streamer');
         }
 
         AccountEmails::passwordChanged($row);
 
         flash('success', __($row['purpose'] === 'welcome' ? 'ui.message.password_first_set' : 'ui.message.password_reset_done'));
-        redirect('/login');
+        redirect('/login?as=streamer');
     }
 
     /** Off to the sign-in page while e-mail does not really go out. */
     private static function requireReady(): void
     {
         if (!Mailer::ready()) {
-            redirect(Auth::check() ? '/profile' : '/login');
+            redirect(Auth::check() ? '/profile' : '/login?as=streamer');
         }
     }
 }

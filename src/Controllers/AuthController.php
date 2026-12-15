@@ -9,12 +9,36 @@ final class AuthController
             redirect('/dashboard');
         }
 
-        View::authPage('login', [
-            'username' => (string) ($_SESSION['login_username'] ?? ''),
-            'as'       => ($_GET['as'] ?? '') === 'viewer' ? 'viewer' : 'creator',
-            'viewer'   => Viewers::current(),
-            'twitch'   => Twitch::isConfigured(),
-        ], __('ui.action.login'));
+        $as     = is_string($_GET['as'] ?? null) ? $_GET['as'] : '';
+        $viewer = Viewers::current();
+        $twitch = Twitch::isConfigured();
+
+        if ($as === 'streamer' || $as === 'creator') {
+            View::authPage('login', [
+                'username' => (string) ($_SESSION['login_username'] ?? ''),
+                'twitch'   => $twitch,
+            ], __('ui.signin.streamer_title'));
+
+            return;
+        }
+
+        $data = ['viewer' => $viewer, 'twitch' => $twitch, 'signup' => Mailer::ready(), 'hero' => self::hero()];
+
+        if ($as === 'viewer') {
+            View::publicPage('signin/viewer', $data, __('ui.signin.viewer_title'));
+
+            return;
+        }
+
+        View::publicPage('signin/choose', $data, __('ui.signin.title'));
+    }
+
+    /** The game's default hero, standing in the viewer's card (null when the game is not installed). */
+    private static function hero(): ?array
+    {
+        $look = GameProfiles::defaults('boss-draw');
+
+        return GameProfiles::sprites('boss-draw')['heroes'][$look['melee'] ?? ''] ?? null;
     }
 
     public static function login(): void
@@ -23,7 +47,7 @@ final class AuthController
 
         $username = trim((string) ($_POST['username'] ?? ''));
         $password = (string) ($_POST['password'] ?? '');
-        $back     = isset($_SESSION['twitch_first']) ? '/login/twitch' : '/login';
+        $back     = isset($_SESSION['twitch_first']) ? '/login/twitch' : '/login?as=streamer';
 
         if ($username === '' || $password === '') {
             flash('error', __('ui.message.login_required_fields'));
@@ -51,6 +75,12 @@ final class AuthController
 
         unset($_SESSION['login_username']);
 
+        $viewer = Viewers::current();
+
+        if ($viewer !== null && (int) ($viewer['user_id'] ?? 0) !== (int) Auth::id()) {
+            Viewers::logout();
+        }
+
         $first = $_SESSION['twitch_first'] ?? null;
         unset($_SESSION['twitch_first']);
 
@@ -76,7 +106,7 @@ final class AuthController
         $first = $_SESSION['twitch_first'] ?? null;
 
         if (!is_array($first)) {
-            redirect('/login');
+            redirect('/login?as=streamer');
         }
 
         $stmt = Database::connection()->prepare('SELECT email_verified_at IS NOT NULL FROM users WHERE id = ?');

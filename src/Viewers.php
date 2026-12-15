@@ -177,6 +177,11 @@ final class Viewers
             unset($_SESSION[self::SESSION], $_SESSION['twitch_viewer']);
             self::$current = null;
 
+            if ($forArea) {
+                $user = Auth::user();
+                flash('success', sprintf(__('ui.signin.as_streamer_note'), (string) ($user['display_name'] ?? '') !== '' ? $user['display_name'] : ($user['username'] ?? '')));
+            }
+
             return !$forArea && TwitchUser::missingScopes($userId) !== [] ? TwitchUser::authorizeUrl() : $back;
         }
 
@@ -240,6 +245,7 @@ final class Viewers
         });
 
         ViewerBackgrounds::deleteFiles((int) $viewer['id']);
+        Avatars::forget($viewer['avatar_path'] ?? null);
 
         unset($_SESSION[self::SESSION]);
         self::$current = null;

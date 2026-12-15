@@ -21,6 +21,7 @@ final class LandingController
 
         echo View::partial('landing', [
             'signedIn' => Auth::check(),
+            'viewer'   => Auth::check() ? null : Viewers::current(),
             'signup'   => $signup,
             'autoApprove' => Signups::autoApprove(),
             'email'    => $email,
@@ -36,6 +37,7 @@ final class LandingController
     {
         echo View::partial('battle', [
             'signedIn' => Auth::check(),
+            'viewer'   => Auth::check() ? null : Viewers::current(),
             'signup'   => !Auth::check() && Mailer::ready(),
             'game'     => url('/games/boss-draw/?' . http_build_query(['lang' => Lang::locale()])),
             'path'     => (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/sorteio-batalha'), PHP_URL_PATH),

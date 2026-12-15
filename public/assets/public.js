@@ -118,6 +118,7 @@
 
     document.addEventListener('change', function (event) {
         if (event.target.matches('[data-vk-state]')) filterPrizes();
+        if (event.target.matches('input[data-autosubmit-file]') && event.target.files.length) event.target.form.requestSubmit();
     });
 
     document.addEventListener('click', function (event) {

@@ -5,6 +5,31 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.17.1 — 2026-12-15
+
+### Added
+- "Who's signing in?": /login is one card that flips between the viewer's
+  side (prizes, the battle, their look, signing in with Twitch) and the
+  streamer's, so viewers stop making streamer accounts by mistake.
+  /login?as=viewer and /login?as=streamer open each side directly.
+- A viewer's way in on every viewer page: a sign-in button in the header,
+  "See my prizes" on giveaway pages, a viewer-area button on the home
+  page (also on phones), and a pointer on the streamer sign-up form. A
+  signed-in viewer is greeted by name on the home and battle pages.
+- Viewer profile picture: upload one, copy the Twitch one, or remove it.
+- Administration → Users: streamer accounts that look like viewers, with
+  "Viewer only" to switch the streamer side off and keep the viewer side.
+- Administration → Maintenance: lock the site (only the home page, and
+  the viewer area if left open), with addresses that are never locked,
+  a message, an administrators' way in, and `bin/maintenance.php`.
+  Games, overlays and Twitch notifications keep working.
+
+### Changed
+- One vocabulary: every streamer action says "streamer"; the Twitch link
+  screen leads with "Continue as a viewer".
+- Signing in as a streamer drops another person's viewer session in the
+  same browser.
+
 ## 0.16.0 — 2026-12-15
 
 ### Added

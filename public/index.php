@@ -132,6 +132,7 @@ $routes = [
         '/me/game'           => [ViewerAccountController::class, 'game'],
         '/me/game/redeem'    => [ViewerAccountController::class, 'check'],
         '/me/public'         => [ViewerAccountController::class, 'publicEditor'],
+        '/me/clips'          => [ViewerAccountController::class, 'clips'],
         '/viewer/email/verify' => [ViewerAccountController::class, 'verify'],
         '/login/twitch'      => [AuthController::class, 'twitchFirst'],
         '/login/twitch/link' => [TwitchLinkController::class, 'show'],
@@ -233,6 +234,7 @@ $routes = [
         '/admin/key-sites'   => [AdminController::class, 'keySites'],
         '/admin/api'         => [AdminController::class, 'apiSettings'],
         '/admin/settings'    => [AdminController::class, 'settings'],
+        '/admin/maintenance' => [MaintenanceController::class, 'show'],
         '/admin/testimonials' => [AdminController::class, 'testimonials'],
         '/admin/users'       => [UserAdminController::class, 'index'],
         '/admin/testimonials/download' => [AdminController::class, 'downloadTestimonials'],
@@ -286,6 +288,9 @@ $routes = [
         '/viewer/logout'     => [ViewerController::class, 'logout'],
         '/viewer/signin'     => [ViewerAccountController::class, 'signIn'],
         '/me/name'           => [ViewerAccountController::class, 'name'],
+        '/me/avatar'         => [ViewerAccountController::class, 'avatar'],
+        '/me/avatar/twitch'  => [ViewerAccountController::class, 'avatarFromTwitch'],
+        '/me/avatar/remove'  => [ViewerAccountController::class, 'avatarRemove'],
         '/me/email'          => [ViewerAccountController::class, 'email'],
         '/me/email/resend'   => [ViewerAccountController::class, 'resend'],
         '/me/login'          => [ViewerAccountController::class, 'login'],
@@ -430,6 +435,7 @@ $routes = [
         '/admin/key-sites'   => [AdminController::class, 'storeKeySite'],
         '/admin/api'         => [AdminController::class, 'saveApiSettings'],
         '/admin/settings'    => [AdminController::class, 'saveSettings'],
+        '/admin/maintenance' => [MaintenanceController::class, 'save'],
         '/admin/settings/domains' => [AdminController::class, 'saveDomains'],
         '/admin/settings/contact' => [AdminController::class, 'saveContact'],
         '/admin/testimonials' => [AdminController::class, 'saveTestimonials'],
@@ -439,6 +445,7 @@ $routes = [
         '/admin/users/update' => [UserAdminController::class, 'update'],
         '/admin/users/password' => [UserAdminController::class, 'resetPassword'],
         '/admin/users/delete' => [UserAdminController::class, 'delete'],
+        '/admin/users/to-viewer' => [UserAdminController::class, 'toViewer'],
         '/admin/users/signup' => [UserAdminController::class, 'signup'],
         '/admin/users/auto-approve' => [UserAdminController::class, 'autoApprove'],
         '/admin/api/test'    => [AdminController::class, 'testProvider'],
@@ -454,6 +461,8 @@ $routes = [
         '/admin/import/game' => [ImportController::class, 'import'],
     ],
 ];
+
+Maintenance::guard($method, $path);
 
 $handler = $routes[$method][$path] ?? null;
 

@@ -71,7 +71,7 @@ final class SignupController
             redirect('/dashboard');
         }
         if (!Mailer::ready()) {
-            redirect('/login');
+            redirect('/login?as=streamer');
         }
     }
 }

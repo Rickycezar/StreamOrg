@@ -1,7 +1,7 @@
 <?php
 /**
- * A viewer's profile: the Twitch account they came with, a name of their
- * own, an e-mail (confirmed through a link), and, once it is confirmed, a
+ * A viewer's profile: the Twitch account they came with, their picture
+ * (uploaded, copied from Twitch, or removed), a name of their own, an e-mail (confirmed through a link), and, once it is confirmed, a
  * username and password to sign in without Twitch; at the end, deleting
  * the profile. A creator's viewer side follows their creator account, so
  * for them this only points to it.
@@ -13,7 +13,7 @@ $confirmed = !empty($viewer['email_verified_at']);
 <section class="vk-page">
     <header class="vk-hero">
         <span class="pub-avatar">
-            <?php if (!empty($viewer['avatar_url'])): ?><img src="<?= e($viewer['avatar_url']) ?>" alt="" referrerpolicy="no-referrer"><?php else: ?><span><?= e(mb_strtoupper(mb_substr((string) $viewer['twitch_login'], 0, 1))) ?></span><?php endif; ?>
+            <?php if ($pic = Avatars::viewerUrl($viewer)): ?><img src="<?= e($pic) ?>" alt="" referrerpolicy="no-referrer"><?php else: ?><span><?= e(mb_strtoupper(mb_substr((string) $viewer['twitch_login'], 0, 1))) ?></span><?php endif; ?>
         </span>
         <div>
             <span class="lp-eyebrow">@<?= e((string) $viewer['twitch_login']) ?></span>
@@ -35,6 +35,37 @@ $confirmed = !empty($viewer['email_verified_at']);
             <a class="lp-btn ghost small" href="<?= e(url('/profile')) ?>"><?= e(__('ui.viewer_account.creator_open')) ?></a>
         </div>
     <?php else: ?>
+        <?php $own = !empty($viewer['avatar_path']); ?>
+        <div class="vk-panel vk-avatar">
+            <h2><?= e(__('ui.label.avatar')) ?></h2>
+            <div class="vk-avatar-row">
+                <span class="pub-avatar vk-avatar-big">
+                    <?php if ($pic): ?><img src="<?= e($pic) ?>" alt="" referrerpolicy="no-referrer"><?php else: ?><span><?= e(mb_strtoupper(mb_substr((string) $viewer['twitch_login'], 0, 1))) ?></span><?php endif; ?>
+                </span>
+                <div class="vk-actions">
+                    <form method="post" action="<?= e(url('/me/avatar')) ?>" enctype="multipart/form-data" data-turbo="false">
+                        <?= Csrf::field() ?>
+                        <label class="lp-btn primary small vk-file">
+                            <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp,image/gif" required data-autosubmit-file>
+                            <?= e(__($own ? 'ui.action.avatar_change' : 'ui.action.avatar_upload')) ?>
+                        </label>
+                        <noscript><button type="submit" class="lp-btn ghost small"><?= e(__('ui.action.save')) ?></button></noscript>
+                    </form>
+                    <form method="post" action="<?= e(url('/me/avatar/twitch')) ?>">
+                        <?= Csrf::field() ?>
+                        <button type="submit" class="lp-btn pub-twitch small"><?= e(__('ui.action.avatar_twitch')) ?></button>
+                    </form>
+                    <?php if ($pic): ?>
+                        <form method="post" action="<?= e(url('/me/avatar/remove')) ?>">
+                            <?= Csrf::field() ?>
+                            <button type="submit" class="lp-btn ghost small"><?= e(__('ui.action.avatar_remove')) ?></button>
+                        </form>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <p class="vk-help"><?= e(__($own || !empty($viewer['avatar_updated_at']) ? 'ui.viewer_account.avatar_help' : 'ui.viewer_account.avatar_help_twitch')) ?></p>
+        </div>
+
         <form class="vk-panel" method="post" action="<?= e(url('/me/name')) ?>">
             <?= Csrf::field() ?>
             <h2><?= e(__('ui.viewer_account.name_title')) ?></h2>

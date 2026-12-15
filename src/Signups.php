@@ -123,7 +123,7 @@ final class Signups
         }
 
         Mailer::queue('signup_approved', ['user' => $user], ['username' => (string) $user['username']],
-            rtrim(public_base_url((string) $user['locale']), '/') . url('/login'));
+            rtrim(public_base_url((string) $user['locale']), '/') . url('/login?as=streamer'));
 
         return true;
     }

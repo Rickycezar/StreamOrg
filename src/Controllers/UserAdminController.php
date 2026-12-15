@@ -38,6 +38,7 @@ final class UserAdminController
 
         View::render('admin/users', [
             'signups'   => Signups::pending(),
+            'viewerLike' => ViewerLikeAccounts::all(),
             'signupOpen' => Mailer::ready(),
             'autoApprove' => Signups::autoApprove(),
             'users'     => $users,
@@ -316,6 +317,25 @@ final class UserAdminController
 
         flash('success', sprintf(__('ui.message.user_deleted'), $target['username']));
         redirect('/admin/users');
+    }
+
+    /** POST /admin/users/to-viewer — a streamer account that is really a viewer's goes back to viewer only. */
+    public static function toViewer(): void
+    {
+        Auth::requireAdmin();
+        Csrf::verify();
+
+        $target = self::target();
+
+        if (!ViewerLikeAccounts::isOne((int) $target['id'])) {
+            flash('error', __('ui.viewer_like.not_one'));
+            redirect('/admin/users#viewer-like');
+        }
+
+        ViewerLikeAccounts::convert((int) $target['id']);
+
+        flash('success', sprintf(__('ui.viewer_like.done'), $target['username']));
+        redirect('/admin/users#viewer-like');
     }
 
     /** The user named by the posted id, or back to the list. */

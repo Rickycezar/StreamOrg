@@ -8,8 +8,8 @@
  * in the order the streamer put them in (several keys of the same game
  * are one card, "3 keys", where its first key is), a bundle lists the
  * games it includes, and the first prize still in play is featured. The
- * prizes already won follow, quieter, with the winner's name. Never a
- * key code.
+ * prizes already won follow, quieter, with the winner's name, and a way
+ * to the viewer's own prizes. Never a key code.
  *
  * @var array $giveaway @var list<array> $prizes @var array<int, array<string, string>> $art the games' art by id
  * @var ?string $join the chat command that enters it, when it takes entries now
@@ -119,6 +119,11 @@ $card = static function (array $p, int $count, bool $featured) use ($art): void 
             <?php endif; ?>
         </div>
     <?php endif; ?>
+
+    <p class="gw-mine">
+        <span><?= e(__('ui.viewer.giveaway_mine')) ?></span>
+        <a class="lp-btn viewer small" href="<?= e(url('/prizes')) ?>" data-turbo="false"><?= e(__('ui.viewer.giveaway_mine_button')) ?></a>
+    </p>
 
     <?php if (!empty($g['rules_note'])): ?>
         <details class="pub-rules">

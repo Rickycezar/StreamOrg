@@ -2,7 +2,8 @@
 /** @var array $users @var ?array $generated @var array $old @var list<string> $roles
  *  @var list<string> $locales @var list<string> $timezones @var string $defaultTz
  *  @var list<array> $signups accounts waiting for approval @var bool $signupOpen whether the sign-up page is open (e-mail live)
- *  @var bool $autoApprove whether sign-ups need no approval */
+ *  @var bool $autoApprove whether sign-ups need no approval
+ *  @var list<array> $viewerLike active streamer accounts with no work of their own (see ViewerLikeAccounts) */
 
 $value = static fn (string $key, string $default = ''): string => (string) ($old[$key] ?? $default);
 ?>
@@ -65,6 +66,38 @@ $value = static fn (string $key, string $default = ''): string => (string) ($old
         </ul>
     <?php endif; ?>
 </section>
+<?php endif; ?>
+
+<?php if ($viewerLike !== []): ?>
+<details class="card viewer-like" id="viewer-like">
+    <summary><h2><?= e(sprintf(__('ui.viewer_like.title'), count($viewerLike))) ?></h2></summary>
+    <p class="muted small"><?= e(__('ui.viewer_like.intro')) ?></p>
+    <ul class="signup-list">
+        <?php foreach ($viewerLike as $u): ?>
+            <li>
+                <div>
+                    <strong><?= e($u['display_name'] ?: $u['username']) ?></strong> <small class="muted">@<?= e($u['username']) ?></small>
+                    <div class="muted small">
+                        <?php if ($u['viewer_login']): ?>
+                            <span class="badge ok">twitch.tv/<?= e($u['viewer_login']) ?></span>
+                        <?php else: ?>
+                            <span class="badge off"><?= e(__('ui.viewer_like.no_twitch')) ?></span>
+                        <?php endif; ?>
+                        · <?= e(sprintf(__('ui.viewer_like.created'), fmt_datetime($u['created_at'], 'd/m/Y'))) ?>
+                        · <?= e($u['last_login_at'] ? sprintf(__('ui.viewer_like.last_login'), fmt_datetime($u['last_login_at'], 'd/m/Y')) : __('ui.viewer_like.never')) ?>
+                    </div>
+                </div>
+                <div class="card-actions">
+                    <form method="post" action="<?= e(url('/admin/users/to-viewer')) ?>">
+                        <?= Csrf::field() ?>
+                        <input type="hidden" name="id" value="<?= (int) $u['id'] ?>">
+                        <button type="submit" class="btn small" data-confirm="<?= e(sprintf(__($u['viewer_login'] ? 'ui.viewer_like.confirm' : 'ui.viewer_like.confirm_no_twitch'), $u['username'])) ?>"><?= e(__('ui.viewer_like.convert')) ?></button>
+                    </form>
+                </div>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+</details>
 <?php endif; ?>
 
 <section class="card">

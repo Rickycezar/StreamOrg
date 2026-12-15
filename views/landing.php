@@ -5,6 +5,7 @@
  * Always dark, whatever theme a signed-in user picked for the app.
  *
  * @var bool    $signedIn
+ * @var ?array  $viewer  a signed-in viewer (only when no streamer is signed in): greeted by name
  * @var string  $email   the contact address (footer, and the way in while sign-up is closed)
  * @var bool    $signup  whether streamers can sign up (e-mail is live and nobody is signed in)
  * @var bool    $autoApprove whether sign-ups need no approval
@@ -60,6 +61,9 @@ $features = [
     ['events',  'pulse',    'green'],
 ];
 
+$viewerButton = '<a class="lp-btn viewer" href="' . e(url($viewer !== null ? '/prizes' : '/login?as=viewer')) . '" data-turbo="false">' . $icon($I['gift'], 'lp-btn-icon', 2)
+    . e($viewer !== null ? sprintf(__('ui.login.viewer_continue'), $viewer['display_name'] ?: $viewer['twitch_login']) : __('ui.landing.viewers_button')) . '</a>';
+
 $today   = new DateTimeImmutable('today');
 $weekday = [7, 1, 2, 3, 4, 5, 6];
 $calFrom = $today->modify('-' . ((int) $today->format('w') + 7) . ' days');
@@ -92,13 +96,15 @@ $initials = static function (string $name): string {
     </a>
     <div class="landing-bar-actions">
         <?php if (!$signedIn) { require __DIR__ . '/partials/language_switch.php'; } ?>
-        <?php if (!$signedIn): ?>
-            <a class="lp-bar-link" href="<?= e(url('/login?as=viewer')) ?>" data-turbo="false"><?= e(__('ui.landing.header_viewers')) ?></a>
+        <?php if ($viewer !== null): ?>
+            <a class="lp-btn viewer small" href="<?= e(url('/prizes')) ?>" data-turbo="false"><?= $icon($I['gift'], 'lp-btn-icon', 2) ?><?= e(sprintf(__('ui.login.viewer_continue'), $viewer['display_name'] ?: $viewer['twitch_login'])) ?></a>
+        <?php elseif (!$signedIn): ?>
+            <a class="lp-bar-link lp-bar-viewer" href="<?= e(url('/login?as=viewer')) ?>" data-turbo="false"><?= $icon($I['gift'], 'lp-bar-icon', 2) ?><?= e(__('ui.landing.header_viewers')) ?></a>
         <?php endif; ?>
-        <a class="lp-btn ghost small" href="<?= e($enter) ?>" data-turbo="false">
-            <?= e(__($signedIn ? 'ui.landing.open_app' : 'ui.landing.sign_in')) ?>
+        <a class="lp-btn ghost small<?= $signedIn ? '' : ' lp-phone-hide' ?>" href="<?= e($viewer !== null ? url('/login?as=streamer') : $enter) ?>" data-turbo="false">
+            <?= e(__($signedIn ? 'ui.landing.open_app' : ($viewer !== null ? 'ui.signin.streamer_button' : 'ui.landing.sign_in'))) ?>
         </a>
-        <?php if ($signup): ?>
+        <?php if ($signup && $viewer === null): ?>
             <a class="lp-btn primary small lp-bar-signup" href="<?= e(url('/signup')) ?>" data-turbo="false"><?= e(__('ui.landing.header_signup')) ?></a>
         <?php endif; ?>
     </div>
@@ -116,9 +122,11 @@ $initials = static function (string $name): string {
                     <a class="lp-btn primary" href="<?= e($enter) ?>" data-turbo="false"><?= $icon($I['arrow'], 'lp-btn-icon', 2.2) ?><?= e(__('ui.landing.open_app')) ?></a>
                 <?php elseif ($signup): ?>
                     <a class="lp-btn primary" href="<?= e(url('/signup')) ?>" data-turbo="false"><?= $icon($I['arrow'], 'lp-btn-icon', 2.2) ?><?= e(__('ui.landing.signup')) ?></a>
+                    <?= $viewerButton ?>
                     <a class="lp-btn ghost" href="<?= e($enter) ?>" data-turbo="false"><?= e(__('ui.landing.sign_in')) ?></a>
                 <?php else: ?>
                     <a class="lp-btn primary" href="<?= e($enter) ?>" data-turbo="false"><?= $icon($I['arrow'], 'lp-btn-icon', 2.2) ?><?= e(__('ui.landing.sign_in')) ?></a>
+                    <?= $viewerButton ?>
                     <?php if ($mailto !== null): ?><a class="lp-btn ghost" href="<?= e($mailto) ?>"><?= e(__('ui.landing.contact_us')) ?></a><?php endif; ?>
                 <?php endif; ?>
             </div>
@@ -138,7 +146,6 @@ $initials = static function (string $name): string {
                 <p class="lp-note">
                     <?= $icon($I['gift'], 'lp-note-icon') ?>
                     <span><?= e(__('ui.landing.viewer_text')) ?>
-                        <a href="<?= e(url('/login?as=viewer')) ?>" data-turbo="false"><?= e(__('ui.landing.viewer_link')) ?></a> ·
                         <a href="<?= e(url('/me/game/redeem')) ?>" data-turbo="false"><?= e(__('ui.landing.code_link')) ?></a></span>
                 </p>
             <?php endif; ?>

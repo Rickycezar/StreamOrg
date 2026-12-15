@@ -204,7 +204,7 @@ final class TwitchLinkController
         if (!is_array($link) || time() - (int) ($link['at'] ?? 0) > self::TTL) {
             unset($_SESSION[self::KEY]);
             flash('error', __('ui.twitch_link.expired'));
-            redirect('/login');
+            redirect('/login?as=streamer');
         }
 
         return $link;

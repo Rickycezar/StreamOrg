@@ -19,7 +19,7 @@ $tones = ['valid' => 'ok', 'nothing' => 'warn', 'key_unavailable' => 'warn', 'us
     <header class="vk-hero">
         <?php if ($viewer !== null): ?>
             <span class="pub-avatar">
-                <?php if (!empty($viewer['avatar_url'])): ?><img src="<?= e($viewer['avatar_url']) ?>" alt="" referrerpolicy="no-referrer"><?php else: ?><span><?= e(mb_strtoupper(mb_substr((string) $viewer['twitch_login'], 0, 1))) ?></span><?php endif; ?>
+                <?php if ($pic = Avatars::viewerUrl($viewer)): ?><img src="<?= e($pic) ?>" alt="" referrerpolicy="no-referrer"><?php else: ?><span><?= e(mb_strtoupper(mb_substr((string) $viewer['twitch_login'], 0, 1))) ?></span><?php endif; ?>
             </span>
         <?php endif; ?>
         <div>

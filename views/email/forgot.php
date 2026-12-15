@@ -6,7 +6,7 @@
 ?>
 <div class="login-shell">
     <div class="login-card">
-        <a class="login-back" href="<?= e(url('/login')) ?>">
+        <a class="login-back" href="<?= e(url('/login?as=streamer')) ?>">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
             <?= e(__('ui.action.back')) ?>

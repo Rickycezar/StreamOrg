@@ -2,8 +2,8 @@
 /**
  * Layout of the pages for the general public — claim links, a viewer's
  * prizes, the privacy policy — in the landing page's look. Always dark,
- * with no app menu; whoever is signed in (a viewer, or a creator) shows
- * on the right.
+ * with no app menu; whoever is signed in (a viewer, or a streamer) shows
+ * on the right, and a signed-out visitor gets the viewer's way in.
  *
  * @var string  $content
  * @var ?string $pageTitle
@@ -12,6 +12,7 @@ $asset   = static fn (string $path): string => url($path) . '?v=' . (@filemtime(
 $viewer  = Viewers::current();
 $creator = Auth::user();
 $email   = contact_email();
+$here    = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
 ?>
 <!DOCTYPE html>
 <html lang="<?= e(Lang::locale()) ?>" data-theme="dark">
@@ -27,6 +28,7 @@ $email   = contact_email();
     <link rel="stylesheet" href="<?= e($asset('/assets/landing.css')) ?>">
     <link rel="stylesheet" href="<?= e($asset('/assets/public.css')) ?>">
     <script src="<?= e($asset('/assets/public.js')) ?>" defer></script>
+    <script src="<?= e($asset('/assets/charts.js')) ?>" defer></script>
 </head>
 <body class="landing public">
 
@@ -39,7 +41,7 @@ $email   = contact_email();
         <?php require __DIR__ . '/partials/language_switch.php'; ?>
         <?php if ($viewer !== null): ?>
             <span class="pub-who">
-                <?php if (!empty($viewer['avatar_url'])): ?><img src="<?= e($viewer['avatar_url']) ?>" alt="" referrerpolicy="no-referrer"><?php endif; ?>
+                <?php if ($pic = Avatars::viewerUrl($viewer)): ?><img src="<?= e($pic) ?>" alt="" referrerpolicy="no-referrer"><?php endif; ?>
                 <a href="<?= e(url('/prizes')) ?>"><?= e($viewer['display_name'] ?: $viewer['twitch_login']) ?></a>
                 <form method="post" action="<?= e(url('/viewer/logout')) ?>">
                     <?= Csrf::field() ?>
@@ -48,6 +50,8 @@ $email   = contact_email();
             </span>
         <?php elseif ($creator !== null): ?>
             <a class="lp-btn ghost small" href="<?= e(url('/dashboard')) ?>"><?= e(__('ui.landing.open_app')) ?></a>
+        <?php elseif ($here !== url('/login')): ?>
+            <a class="lp-btn viewer small" href="<?= e(url('/login?as=viewer')) ?>" data-turbo="false"><?= e(__('ui.signin.viewer_enter')) ?></a>
         <?php endif; ?>
     </div>
 </header>

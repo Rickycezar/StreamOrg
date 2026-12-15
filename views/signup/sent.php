@@ -19,6 +19,6 @@
                 <li><?= e(__('ui.signup.step_login_open')) ?></li>
             <?php endif; ?>
         </ol>
-        <a class="btn wide" href="<?= e(url('/login')) ?>"><?= e(__('ui.signup.back_login')) ?></a>
+        <a class="btn wide" href="<?= e(url('/login?as=streamer')) ?>"><?= e(__('ui.signup.back_login')) ?></a>
     </div>
 </div>

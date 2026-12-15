@@ -1,7 +1,8 @@
 <?php
 /**
  * Signing up as a streamer: the account waits for the address to be
- * confirmed and for an administrator's approval. The "website" field is
+ * confirmed and for an administrator's approval. Viewers who land here
+ * are pointed to their own area first: they need no account. The "website" field is
  * hidden from people; bots that fill it get nowhere.
  *
  * @var array<string, string> $old what was typed before an error (no passwords)
@@ -17,6 +18,7 @@ $v = static fn (string $key): string => (string) ($old[$key] ?? '');
         </a>
         <?php $class = 'login-mark'; $w = 84; $h = 70; require dirname(__DIR__) . '/partials/logo.php'; ?>
         <h1><?= e(__('ui.signup.title')) ?></h1>
+        <p class="signup-viewer-way"><?= e(__('ui.signup.viewer_way')) ?> <a href="<?= e(url('/login?as=viewer')) ?>" data-turbo="false"><?= e(__('ui.signup.viewer_way_link')) ?></a>.</p>
         <form method="post" action="<?= e(url('/signup')) ?>" data-turbo="false" autocomplete="on">
             <?= Csrf::field() ?>
             <p class="muted login-intro"><?= e(__(Signups::autoApprove() ? 'ui.signup.intro_open' : 'ui.signup.intro')) ?></p>

@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 /**
- * The viewer area beyond prizes: the profile (name, e-mail and its
- * confirmation, username and password, deleting the profile), signing in
+ * The viewer area beyond prizes: the profile (picture, name, e-mail and
+ * its confirmation, username and password, deleting the profile), signing in
  * with a password, and the game profile. A creator sees their own viewer
  * side here too: their name, e-mail and password belong to their creator
  * account, so the profile only points there.
@@ -230,6 +230,22 @@ final class ViewerAccountController
         redirect('/me/public');
     }
 
+    /** GET /me/clips — making clips with !clip (hidden until ViewerClips is turned on). */
+    public static function clips(): void
+    {
+        if (!ViewerClips::enabled()) {
+            error_page(404);
+        }
+
+        $viewer = self::viewer();
+
+        View::publicPage('viewer/clips', [
+            'viewer'   => $viewer,
+            'auth'     => ViewerClips::authorization($viewer),
+            'channels' => ViewerClips::channels($viewer),
+        ], __('ui.viewer_clips.title'));
+    }
+
     /** GET /me/public — the public page's settings: on or off, its link, the background. */
     public static function publicEditor(): void
     {
@@ -313,6 +329,53 @@ final class ViewerAccountController
             flash('error', $e->getMessage());
         }
 
+        redirect('/me');
+    }
+
+    /** POST /me/avatar — uploads the viewer's picture. */
+    public static function avatar(): void
+    {
+        $viewer = self::ownViewer();
+        $file   = $_FILES['avatar'] ?? null;
+
+        if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+            flash('error', __(($file['error'] ?? null) === UPLOAD_ERR_INI_SIZE || ($file['error'] ?? null) === UPLOAD_ERR_FORM_SIZE
+                ? 'ui.message.avatar_too_big' : 'ui.message.avatar_not_image'));
+            redirect('/me');
+        }
+
+        try {
+            Avatars::storeViewer((int) $viewer['id'], (string) file_get_contents($file['tmp_name']));
+            flash('success', __('ui.message.avatar_saved'));
+        } catch (UserError $e) {
+            flash('error', $e->getMessage());
+        }
+
+        redirect('/me');
+    }
+
+    /** POST /me/avatar/twitch — copies the viewer's Twitch picture. */
+    public static function avatarFromTwitch(): void
+    {
+        $viewer = self::ownViewer();
+
+        try {
+            Avatars::viewerFromTwitch($viewer);
+            flash('success', __('ui.message.avatar_from_twitch'));
+        } catch (UserError $e) {
+            flash('error', $e->getMessage());
+        }
+
+        redirect('/me');
+    }
+
+    /** POST /me/avatar/remove */
+    public static function avatarRemove(): void
+    {
+        $viewer = self::ownViewer();
+
+        Avatars::removeViewer((int) $viewer['id']);
+        flash('success', __('ui.message.avatar_removed'));
         redirect('/me');
     }
 

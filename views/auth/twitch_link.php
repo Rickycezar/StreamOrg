@@ -1,9 +1,10 @@
 <?php
 /**
- * Signing in with Twitch on the creators' side with a Twitch account
+ * Signing in with Twitch on the streamers' side with a Twitch account
  * linked to no StreamOrg account: one question per screen, in big plain
  * words (see TwitchLinkController). The Twitch account is always shown
- * on top, and "I'm only a viewer" is always at the bottom.
+ * on top. On the first questions "I'm a viewer" leads, since most people
+ * here only came for prizes or the battle; later it waits at the bottom.
  *
  * @var array $link @var string $step username | password | missing | create | sent
  * @var bool $canReset @var bool $canSign @var string $email
@@ -14,6 +15,10 @@ $twitch = '@' . (string) $link['login'];
     <div class="login-card tf-card tl-card">
         <?php $class = 'login-mark'; $w = 84; $h = 70; require dirname(__DIR__) . '/partials/logo.php'; ?>
         <p class="tl-twitch"><span><?= e(__('ui.twitch_link.twitch_is')) ?></span> <strong><?= e($twitch) ?></strong></p>
+        <?php $lead = in_array($step, ['username', 'missing'], true); ?>
+        <?php if ($lead): ?>
+            <?= View::partial('auth/_viewer_exit', ['lead' => true]) ?>
+        <?php endif; ?>
 
         <?php if ($step === 'username'): ?>
             <h1 class="tf-title"><?= e(__('ui.twitch_link.title')) ?></h1>
@@ -24,7 +29,7 @@ $twitch = '@' . (string) $link['login'];
                     <span><?= e(__('ui.twitch_link.your_username')) ?></span>
                     <input type="text" name="username" value="<?= e((string) ($link['username'] ?? $link['wanted'] ?? $link['login'])) ?>" maxlength="32" autocomplete="username" autofocus required>
                 </label>
-                <button type="submit" class="btn primary wide"><?= e(__('ui.twitch_link.continue')) ?></button>
+                <button type="submit" class="btn wide"><?= e(__('ui.twitch_link.continue')) ?></button>
             </form>
             <p class="muted small tf-why"><?= e(__('ui.twitch_link.username_help')) ?></p>
 
@@ -62,7 +67,7 @@ $twitch = '@' . (string) $link['login'];
                 <button type="submit" name="to" value="username" class="btn wide"><?= e(__('ui.twitch_link.try_other')) ?></button>
                 <?php if ($canSign): ?>
                     <p class="tl-or"><?= e(__('ui.twitch_link.or_create')) ?></p>
-                    <button type="submit" name="to" value="create" class="btn primary wide tl-create"><?= e(sprintf(__('ui.twitch_link.create_button'), (string) $link['wanted'])) ?></button>
+                    <button type="submit" name="to" value="create" class="btn wide tl-create"><?= e(sprintf(__('ui.twitch_link.create_button'), (string) $link['wanted'])) ?></button>
                 <?php else: ?>
                     <p class="muted small tf-why"><?= e(__('ui.twitch_link.signup_closed')) ?></p>
                 <?php endif; ?>
@@ -108,11 +113,11 @@ $twitch = '@' . (string) $link['login'];
                 <?php if (!Signups::autoApprove()): ?><li><span>2</span><?= e(__('ui.signup.step_approval')) ?></li><?php endif; ?>
                 <li><span><?= Signups::autoApprove() ? 2 : 3 ?></span><?= e(sprintf(__('ui.twitch_link.sent_twitch'), $twitch)) ?></li>
             </ol>
-            <a class="btn wide" href="<?= e(url('/login')) ?>"><?= e(__('ui.signup.back_login')) ?></a>
+            <a class="btn wide" href="<?= e(url('/login?as=streamer')) ?>"><?= e(__('ui.signup.back_login')) ?></a>
         <?php endif; ?>
 
-        <?php if ($step !== 'sent'): ?>
-            <?= View::partial('auth/_viewer_exit') ?>
+        <?php if ($step !== 'sent' && !$lead): ?>
+            <?= View::partial('auth/_viewer_exit', ['lead' => false]) ?>
         <?php endif; ?>
     </div>
 </div>

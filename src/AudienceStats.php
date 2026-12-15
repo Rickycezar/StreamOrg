@@ -231,7 +231,7 @@ final class AudienceStats
             "SELECT v.twitch_user_id, v.login, coalesce(v.display_name, v.login) AS name,
                     (SELECT min(first_seen_at) FROM chat_viewer_stats WHERE viewer_id = v.twitch_user_id) AS first_seen,
                     (SELECT max(last_seen_at) FROM chat_viewer_stats WHERE viewer_id = v.twitch_user_id) AS last_seen,
-                    a.id AS account_id, a.created_at AS account_since, a.last_login_at, a.username, a.public_profile, a.avatar_url,
+                    a.id AS account_id, a.created_at AS account_since, a.last_login_at, a.username, a.public_profile, a.avatar_url, a.avatar_path, a.avatar_updated_at,
                     tc.user_id AS streamer_id
                FROM chat_viewers v
                LEFT JOIN viewers a ON a.twitch_user_id = v.twitch_user_id
@@ -256,7 +256,7 @@ final class AudienceStats
             'last_login_at' => $r['last_login_at'],
             'username'      => $r['username'],
             'public'        => (bool) $r['public_profile'],
-            'avatar_url'    => $r['avatar_url'],
+            'avatar_url'    => $r['account_id'] === null ? null : Avatars::viewerUrl($r),
             'streamer_id'   => $r['streamer_id'] === null ? null : (int) $r['streamer_id'],
             'is_bot'        => in_array(strtolower((string) $r['login']), ChannelStats::BOTS, true),
         ];

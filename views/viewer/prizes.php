@@ -73,7 +73,7 @@ $count = ['claimed' => count($prizes), 'pending' => count($pending)];
 <section class="vk-page is-wide">
     <header class="vk-hero">
         <span class="pub-avatar">
-            <?php if (!empty($viewer['avatar_url'])): ?><img src="<?= e($viewer['avatar_url']) ?>" alt="" referrerpolicy="no-referrer"><?php else: ?><span><?= e(mb_strtoupper(mb_substr((string) $viewer['twitch_login'], 0, 1))) ?></span><?php endif; ?>
+            <?php if ($pic = Avatars::viewerUrl($viewer)): ?><img src="<?= e($pic) ?>" alt="" referrerpolicy="no-referrer"><?php else: ?><span><?= e(mb_strtoupper(mb_substr((string) $viewer['twitch_login'], 0, 1))) ?></span><?php endif; ?>
         </span>
         <div>
             <span class="lp-eyebrow">@<?= e((string) $viewer['twitch_login']) ?></span>

@@ -127,6 +127,7 @@ $asset = static fn (string $path): string => url($path) . '?v=' . (@filemtime(di
                     ],
                     __('ui.nav.admin_system') => [
                         '/admin/settings' => __('ui.nav.settings'),
+                        '/admin/maintenance' => __('ui.maintenance.nav'),
                         '/admin/api'      => __('ui.nav.api_settings'),
                         '/admin/lang'     => __('ui.nav.languages'),
                         '/admin/game-texts' => __('ui.nav.game_texts'),
@@ -325,6 +326,9 @@ $asset = static fn (string $path): string => url($path) . '?v=' . (@filemtime(di
 <?php endif; ?>
 
 <main class="<?= $chrome === null ? 'centered' : '' ?>">
+    <?php if (Auth::isAdmin() && Maintenance::on()): ?>
+        <div class="maint-banner"><?= e(__('ui.maintenance.banner')) ?> <a href="<?= e(url('/admin/maintenance')) ?>"><?= e(__('ui.maintenance.banner_link')) ?></a></div>
+    <?php endif; ?>
     <?php foreach (take_flashes() as $flash): ?>
         <div class="flash flash-<?= e($flash['type']) ?>"><?= e($flash['message']) ?></div>
     <?php endforeach; ?>

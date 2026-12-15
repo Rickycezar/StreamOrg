@@ -289,7 +289,7 @@ final class Auth
     public static function requireLogin(): void
     {
         if (!self::check()) {
-            redirect('/login');
+            redirect('/login?as=streamer');
         }
     }
 

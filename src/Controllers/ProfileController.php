@@ -304,7 +304,7 @@ final class ProfileController
 
         if ($sessionId === UserSessions::currentId($userId)) {
             Auth::logout();
-            redirect('/login');
+            redirect('/login?as=streamer');
         }
 
         if (!$sessionId || !UserSessions::revoke($userId, $sessionId)) {
