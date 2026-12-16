@@ -9,7 +9,7 @@ declare(strict_types=1);
 final class PreferenceController
 {
     /** Tables whose columns can be chosen and ordered. Any other key is rejected. */
-    private const TABLES = ['keys', 'content', 'catalog', 'embargoes', 'streamers', 'collabs'];
+    private const TABLES = ['keys', 'content', 'catalog', 'embargoes', 'streamers', 'collabs', 'admin_users', 'admin_user_groups', 'admin_user_networks', 'admin_user_chats'];
 
     /**
      * Every preference for the signed-in user, for injecting into the page.

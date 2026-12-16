@@ -240,6 +240,7 @@ $routes = [
         '/admin/stats-ignored' => [StatsIgnoredController::class, 'show'],
         '/admin/testimonials' => [AdminController::class, 'testimonials'],
         '/admin/users'       => [UserAdminController::class, 'index'],
+        '/admin/users/view'  => [UserAdminController::class, 'view'],
         '/admin/testimonials/download' => [AdminController::class, 'downloadTestimonials'],
         '/admin/lang'        => [LangController::class, 'index'],
         '/admin/lang/edits'  => [LangController::class, 'exportEdits'],

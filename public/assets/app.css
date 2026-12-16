@@ -4246,6 +4246,11 @@ td .delta { margin-left: .35rem; }
 .insight.tone-accent { border-left-color: var(--chart-ink); }
 
 .stats-grid { display: grid; gap: 1.1rem; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); margin-bottom: 1.1rem; }
+.stats-grid.four { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); margin: .8rem 0 0; }
+.stats-table.compact td { padding-top: .3rem; padding-bottom: .3rem; }
+.stats-table .cell-bar { width: 55%; }
+.insight-details { margin-top: .8rem; }
+.insight-details > summary { cursor: pointer; color: var(--accent); font-size: .88rem; margin-bottom: .5rem; }
 .stats-grid-3 { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
 .stats-grid > * { min-width: 0; }
 .stats-grid > .card { margin: 0; }

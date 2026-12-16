@@ -5,6 +5,24 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.18.1 — 2026-12-16
+
+### Added
+- Administration → Users can be sorted by any column and shows each
+  account's content, keys, giveaways, chat bot and sign-in networks.
+  Email, language and created start hidden (Columns brings them back).
+- Each user has a details page: sign-ins and the networks they came
+  from, the chat bot (setup, what it answered in the last 14 days, its
+  log), content, vault and giveaways, and chat participation in their
+  own channel and others.
+- Accounts that signed in from the same network (an IPv4 address or an
+  IPv6 /64) are flagged and grouped, with viewer profiles seen there, to
+  spot one person behind several accounts. Private addresses never count.
+
+### Changed
+- Privacy policy: sign-in and e-mail confirmation addresses are also
+  used to spot one person behind several accounts.
+
 ## 0.18.0 — 2026-12-16
 
 ### Added

@@ -3912,11 +3912,12 @@
             const orderKey = prefKey + '.order';
             const prefs = window.STREAMORG_PREFS || {};
             const L = window.STREAMORG_L || {};
-            let hidden = Array.isArray(prefs[prefKey]) ? prefs[prefKey].slice() : [];
-            let order = Array.isArray(prefs[orderKey]) ? prefs[orderKey].slice() : [];
-
             const headers = Array.prototype.slice.call(table.querySelectorAll('thead th[data-col]'));
             if (!headers.length) return;
+
+            let hidden = Array.isArray(prefs[prefKey]) ? prefs[prefKey].slice()
+                : headers.filter(function (th) { return th.hasAttribute('data-col-off'); }).map(function (th) { return th.dataset.col; });
+            let order = Array.isArray(prefs[orderKey]) ? prefs[orderKey].slice() : [];
 
             const labels = {};
             const defaults = headers.map(function (th) {

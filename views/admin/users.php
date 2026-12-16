@@ -3,7 +3,8 @@
  *  @var list<string> $locales @var list<string> $timezones @var string $defaultTz
  *  @var list<array> $signups accounts waiting for approval @var bool $signupOpen whether the sign-up page is open (e-mail live)
  *  @var bool $autoApprove whether sign-ups need no approval
- *  @var list<array> $viewerLike active streamer accounts with no work of their own (see ViewerLikeAccounts) */
+ *  @var list<array> $viewerLike active streamer accounts with no work of their own (see ViewerLikeAccounts)
+ *  @var list<array> $groups accounts that used the same networks (UserInsights::groups) */
 
 $value = static fn (string $key, string $default = ''): string => (string) ($old[$key] ?? $default);
 ?>
@@ -165,25 +166,30 @@ $value = static fn (string $key, string $default = ''): string => (string) ($old
     </form>
 
     <div class="table-wrap">
-        <table>
+        <table data-sortable data-table="admin_users">
             <thead>
             <tr>
-                <th><?= e(__('ui.field.username')) ?></th>
-                <th><?= e(__('ui.field.email')) ?></th>
-                <th><?= e(__('ui.field.role')) ?></th>
-                <th><?= e(__('ui.field.language')) ?></th>
-                <th>Twitch</th>
-                <th><?= e(__('ui.field.last_active')) ?></th>
-                <th><?= e(__('ui.field.created_at')) ?></th>
+                <th data-col="username"><?= e(__('ui.field.username')) ?></th>
+                <th data-col="email" data-col-off><?= e(__('ui.field.email')) ?></th>
+                <th data-col="role"><?= e(__('ui.field.role')) ?></th>
+                <th data-col="language" data-col-off><?= e(__('ui.field.language')) ?></th>
+                <th data-col="twitch">Twitch</th>
+                <th data-col="content" class="num"><?= e(__('ui.user_insights.content')) ?></th>
+                <th data-col="keys" class="num"><?= e(__('ui.user_insights.keys')) ?></th>
+                <th data-col="giveaways" class="num"><?= e(__('ui.user_insights.giveaways')) ?></th>
+                <th data-col="bot"><?= e(__('ui.user_insights.bot')) ?></th>
+                <th data-col="networks" class="num" title="<?= e(__('ui.user_insights.networks_hint')) ?>"><?= e(__('ui.user_insights.networks')) ?></th>
+                <th data-col="last_active"><?= e(__('ui.field.last_active')) ?></th>
+                <th data-col="created" data-col-off><?= e(__('ui.field.created_at')) ?></th>
                 <th></th>
             </tr>
             </thead>
             <tbody>
             <?php foreach ($users as $u): ?>
                 <tr class="<?= $u['is_active'] ? '' : 'user-inactive' ?>">
-                    <td data-card-title class="user-cell" data-label="<?= e(__('ui.field.username')) ?>">
+                    <td data-col="username" data-card-title class="user-cell" data-label="<?= e(__('ui.field.username')) ?>">
                         <?php $avatarUser = $u; $avatarSize = 'sm'; require dirname(__DIR__) . '/partials/avatar.php'; ?>
-                        <strong><?= e($u['username']) ?></strong>
+                        <a href="<?= e(url('/admin/users/view?id=' . (int) $u['id'])) ?>"><strong><?= e($u['username']) ?></strong></a>
                         <?php if ($u['display_name'] && $u['display_name'] !== $u['username']): ?>
                             <small class="muted"> · <?= e($u['display_name']) ?></small>
                         <?php endif; ?>
@@ -191,13 +197,22 @@ $value = static fn (string $key, string $default = ''): string => (string) ($old
                         <?php if (!$u['is_active']): ?><span class="badge warn"><?= e(__('ui.label.inactive')) ?></span><?php endif; ?>
                         <?php if ($u['vault_mode'] === 'private'): ?><span class="badge" title="<?= e(__('ui.label.vault_private')) ?>">🔒</span><?php endif; ?>
                     </td>
-                    <td data-label="<?= e(__('ui.field.email')) ?>"><?= e($u['email']) ?></td>
-                    <td data-label="<?= e(__('ui.field.role')) ?>"><span class="badge <?= $u['role'] === 'admin' ? 'early' : 'off' ?>"><?= e(code_label('user_role', $u['role'])) ?></span></td>
-                    <td data-label="<?= e(__('ui.field.language')) ?>"><?= e($u['locale']) ?></td>
-                    <td data-label="Twitch"><?= $u['twitch_login'] ? e($u['twitch_login']) : '<span class="muted">—</span>' ?></td>
-                    <td class="nowrap" data-label="<?= e(__('ui.field.last_active')) ?>"><?= $u['last_seen'] ? e(fmt_datetime($u['last_seen'])) : '<span class="muted">' . e(__('ui.label.never')) . '</span>' ?></td>
-                    <td class="nowrap" data-label="<?= e(__('ui.field.created_at')) ?>"><?= e(fmt_date($u['created_at'])) ?></td>
+                    <td data-col="email" data-label="<?= e(__('ui.field.email')) ?>"><?= e($u['email']) ?></td>
+                    <td data-col="role" data-label="<?= e(__('ui.field.role')) ?>"><span class="badge <?= $u['role'] === 'admin' ? 'early' : 'off' ?>"><?= e(code_label('user_role', $u['role'])) ?></span></td>
+                    <td data-col="language" data-label="<?= e(__('ui.field.language')) ?>"><?= e($u['locale']) ?></td>
+                    <td data-col="twitch" data-label="Twitch"><?= $u['twitch_login'] ? e($u['twitch_login']) : '<span class="muted">—</span>' ?></td>
+                    <td data-col="content" class="num" data-label="<?= e(__('ui.user_insights.content')) ?>"><?= (int) $u['contents'] ?: '<span class="muted">—</span>' ?></td>
+                    <td data-col="keys" class="num" data-label="<?= e(__('ui.user_insights.keys')) ?>"><?= (int) $u['keys'] ?: '<span class="muted">—</span>' ?></td>
+                    <td data-col="giveaways" class="num" data-label="<?= e(__('ui.user_insights.giveaways')) ?>"><?= (int) $u['giveaways'] ?: '<span class="muted">—</span>' ?></td>
+                    <td data-col="bot" data-label="<?= e(__('ui.user_insights.bot')) ?>"><?= $u['bot'] === null ? '<span class="muted">—</span>' : '<span class="badge ' . ['on' => 'ok', 'off' => 'off', 'blocked' => 'danger'][$u['bot']] . '">' . e(__('ui.user_insights.bot_' . $u['bot'])) . '</span>' ?></td>
+                    <td data-col="networks" class="num" data-label="<?= e(__('ui.user_insights.networks')) ?>" data-sort="<?= (int) $u['near'] * 1000 + (int) $u['networks'] ?>">
+                        <?= (int) $u['networks'] ?: '<span class="muted">—</span>' ?>
+                        <?php if ($u['near'] > 0): ?><a class="badge warn" href="#same-networks" title="<?= e(__('ui.user_insights.near_hint')) ?>"><?= e(sprintf(__('ui.user_insights.near_n'), (int) $u['near'])) ?></a><?php endif; ?>
+                    </td>
+                    <td data-col="last_active" class="nowrap" data-label="<?= e(__('ui.field.last_active')) ?>" data-sort="<?= e($u['last_seen'] ? sort_key((string) $u['last_seen']) : '') ?>"><?= $u['last_seen'] ? e(fmt_datetime($u['last_seen'])) : '<span class="muted">' . e(__('ui.label.never')) . '</span>' ?></td>
+                    <td data-col="created" class="nowrap" data-label="<?= e(__('ui.field.created_at')) ?>" data-sort="<?= e(sort_key((string) $u['created_at'])) ?>"><?= e(fmt_date($u['created_at'])) ?></td>
                     <td class="rowactions">
+                        <a class="btn small" href="<?= e(url('/admin/users/view?id=' . (int) $u['id'])) ?>"><?= icon_label('eye', __('ui.action.details')) ?></a>
                         <button type="button" class="btn small" data-modal-form="#edit-user-<?= (int) $u['id'] ?>"
                                 data-modal-title="<?= e(sprintf(__('ui.label.edit_user'), $u['username'])) ?>"><?= icon_label('edit', __('ui.action.edit')) ?></button>
                         <button type="button" class="btn small" data-modal-form="#reset-user-<?= (int) $u['id'] ?>"
@@ -212,6 +227,44 @@ $value = static fn (string $key, string $default = ''): string => (string) ($old
             </tbody>
         </table>
     </div>
+</section>
+
+<section class="card" id="same-networks">
+    <div class="card-head"><h2><?= e(__('ui.user_insights.groups_title')) ?> <span class="muted">(<?= count($groups) ?>)</span></h2></div>
+    <p class="muted small"><?= e(__('ui.user_insights.groups_help')) ?></p>
+    <?php if ($groups === []): ?>
+        <p class="empty"><?= e(__('ui.user_insights.groups_none')) ?></p>
+    <?php else: ?>
+        <div class="table-wrap">
+            <table data-sortable data-table="admin_user_groups">
+                <thead><tr>
+                    <th data-col="accounts"><?= e(__('ui.user_insights.accounts')) ?></th>
+                    <th data-col="viewers"><?= e(__('ui.user_insights.viewer_profiles')) ?></th>
+                    <th data-col="networks"><?= e(__('ui.user_insights.shared_networks')) ?></th>
+                    <th data-col="last"><?= e(__('ui.user_insights.last_used')) ?></th>
+                </tr></thead>
+                <tbody>
+                <?php foreach ($groups as $group): ?>
+                    <tr>
+                        <td data-col="accounts" data-card-title data-sort="<?= count($group['users']) ?>">
+                            <?php foreach ($group['users'] as $member): ?>
+                                <a class="badge info" href="<?= e(url('/admin/users/view?id=' . $member['id'])) ?>"><?= e($member['username']) ?><?= $member['handle'] !== '' && $member['handle'] !== $member['username'] ? ' · @' . e($member['handle']) : '' ?></a>
+                            <?php endforeach; ?>
+                        </td>
+                        <td data-col="viewers" data-sort="<?= count($group['viewers']) ?>">
+                            <?php foreach ($group['viewers'] as $viewer): ?><span class="badge off">@<?= e($viewer['login']) ?></span> <?php endforeach; ?>
+                            <?= $group['viewers'] === [] ? '<span class="muted">—</span>' : '' ?>
+                        </td>
+                        <td data-col="networks" class="small" data-sort="<?= count($group['networks']) ?>">
+                            <?php foreach ($group['networks'] as $net): ?><code><?= e($net['network']) ?></code> <?php endforeach; ?>
+                        </td>
+                        <td data-col="last" class="nowrap" data-sort="<?= e(sort_key($group['networks'][0]['last'])) ?>"><?= e(fmt_datetime($group['networks'][0]['last'])) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
 </section>
 
 <?php foreach ($users as $u):

@@ -33,6 +33,13 @@ final class UserAdminController
            ORDER BY u.created_at DESC, u.id DESC"
         )->fetchAll();
 
+        $totals = UserInsights::totals();
+
+        foreach ($users as &$u) {
+            $u += $totals[(int) $u['id']] ?? ['contents' => 0, 'keys' => 0, 'giveaways' => 0, 'bot' => null, 'networks' => 0, 'near' => 0];
+        }
+        unset($u);
+
         $generated = $_SESSION[self::GENERATED_KEY] ?? null;
         unset($_SESSION[self::GENERATED_KEY]);
 
@@ -42,6 +49,7 @@ final class UserAdminController
             'signupOpen' => Mailer::ready(),
             'autoApprove' => Signups::autoApprove(),
             'users'     => $users,
+            'groups'    => UserInsights::groups(),
             'generated' => is_array($generated) ? $generated : null,
             'old'       => (array) ($_SESSION['admin_new_user_old'] ?? []),
             'roles'     => self::ROLES,
@@ -51,6 +59,24 @@ final class UserAdminController
         ], __('ui.nav.users'));
 
         unset($_SESSION['admin_new_user_old']);
+    }
+
+    /**
+     * GET /admin/users/view?id= — one account in detail: sign-ins and the
+     * networks they came from (with the other accounts seen there), the
+     * chat bot, content, vault, giveaways and chat participation.
+     */
+    public static function view(): void
+    {
+        Auth::requireAdmin();
+
+        $profile = UserInsights::profile(filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?: 0);
+
+        if ($profile === null) {
+            error_page(404);
+        }
+
+        View::render('admin/user', $profile, (string) $profile['user']['username']);
     }
 
     public static function store(): void
