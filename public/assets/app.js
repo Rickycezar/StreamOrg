@@ -177,9 +177,11 @@
                 item: function (item, escape) {
                     const label = escape(item[conf.label] || item.text || '');
 
+                    const text = '<span class="picker-label" title="' + label + '">' + label + '</span>';
+
                     return (kind === 'games' || kind === 'categories') && item.cover
-                        ? '<div class="picker-item"><img class="picker-cover' + (kind === 'categories' ? ' boxart' : '') + '" src="' + escape(item.cover) + '" alt="">' + label + '</div>'
-                        : '<div>' + label + '</div>';
+                        ? '<div class="picker-item"><img class="picker-cover' + (kind === 'categories' ? ' boxart' : '') + '" src="' + escape(item.cover) + '" alt="">' + text + '</div>'
+                        : '<div class="picker-item">' + text + '</div>';
                 },
                 no_results: function (data, escape) {
                     return '<div class="no-results">' + escape(L.picker_none || '—') + '</div>';
@@ -569,6 +571,16 @@
         const box = row && row.querySelector('input[data-pick]');
         if (box) box.checked = true;
         syncPicks(form);
+    });
+
+    document.addEventListener('click', function (event) {
+        const use = event.target.closest('[data-hashtag-use]');
+        const row = use && use.closest('[data-pick-row]');
+        const field = row && row.querySelector('input[type="text"]');
+        if (!field) return;
+
+        field.value = use.dataset.hashtagUse;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
     });
 
     document.addEventListener('change', function (event) {
@@ -2827,9 +2839,9 @@
     /**
      * Blocking confirmation in the modal. Resolves true only on confirm.
      * A plain one is a heads-up rather than a warning: neutral colours
-     * and a primary button.
+     * and a primary button. Labels ({yes, no}) replace the buttons' words.
      */
-    function confirmModal(title, message, plain) {
+    function confirmModal(title, message, plain, labels) {
         return new Promise(function (resolve) {
             const body = openModal(title);
 
@@ -2850,12 +2862,12 @@
             const no = document.createElement('button');
             no.type = 'button';
             no.className = 'btn';
-            no.textContent = (window.STREAMORG_L || {}).cancel || 'Cancel';
+            no.textContent = (labels && labels.no) || (window.STREAMORG_L || {}).cancel || 'Cancel';
 
             const yes = document.createElement('button');
             yes.type = 'button';
             yes.className = plain ? 'btn primary' : 'btn danger-btn';
-            yes.textContent = (window.STREAMORG_L || {}).confirm_anyway || 'Confirm';
+            yes.textContent = (labels && labels.yes) || (window.STREAMORG_L || {}).confirm_anyway || 'Confirm';
 
             let settled = false;
             const finish = function (value) {
@@ -3665,6 +3677,62 @@
         field.classList.remove('masked');
         keyfield.hidden = false;
         button.closest('.keyseal').remove();
+    });
+
+    /**
+     * "Activate on Steam" (or GOG) in the vault: a sealed key warns first
+     * that activating reads its code. The store's tab is opened right
+     * away, while the click still counts (so it is not blocked as a
+     * pop-up), and pointed at the redeem page once the code arrives. The
+     * vault then waits with a question: only a "yes" marks the key used.
+     */
+    document.addEventListener('click', async function (event) {
+        const button = event.target.closest('.key-activate');
+        if (!button) return;
+
+        const L = window.STREAMORG_L || {};
+        const store = button.dataset.store || '';
+        const sealed = button.hasAttribute('data-sealed');
+
+        if (sealed && !await confirmModal(L.activate_sealed_title || '', (L.activate_sealed || '').replace('%s', store))) return;
+
+        const tab = window.open('', '_blank');
+        button.disabled = true;
+        const result = await postJson('/keys/reveal', { id: button.dataset.id, confirm: sealed ? '1' : '' });
+        button.disabled = false;
+
+        if (!result.ok) {
+            if (tab) tab.close();
+            alert(result.error || 'Error');
+            return;
+        }
+
+        const url = (button.dataset.redeem || '').replace('%7Bcode%7D', encodeURIComponent(result.key_code));
+
+        if (tab) {
+            tab.opener = null;
+            tab.location.href = url;
+        } else if (!window.open(url, '_blank', 'noopener')) {
+            alert(L.activate_blocked || '');
+            return;
+        }
+
+        const done = await confirmModal(
+            (L.activate_title || '').replace('%s', store),
+            (L.activate_ask || '').replace('%s', store),
+            true,
+            { yes: L.activate_yes, no: L.activate_no }
+        );
+
+        if (done) {
+            const saved = await postJson('/keys/status', { id: button.dataset.id, status: 'used', confirm: '1' });
+            if (!saved.ok) alert(saved.error || 'Error');
+        }
+
+        if (sealed || done) {
+            if (window.Turbo) window.Turbo.visit(location.href, { action: 'replace' });
+            else location.reload();
+        }
     });
 
     document.addEventListener('click', async function (event) {

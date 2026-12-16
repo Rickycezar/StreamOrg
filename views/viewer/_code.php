@@ -6,6 +6,7 @@
  *
  * @var ?string $code @var ?string $platform @var string $label shown above it (may be empty)
  * @var ?array $spent a StreamOrg look's redeemed state (Cosmetics::keyStates), shown instead of the button
+ * @var ?bool $vault the code went sealed to the winner's StreamOrg vault, so it is not here
  */
 $spent  = $spent ?? null;
 $redeem = $code ? Giveaways::redeemUrl($platform, $code) : null;
@@ -32,6 +33,6 @@ $redeem = $code ? Giveaways::redeemUrl($platform, $code) : null;
             </a>
         <?php endif; ?>
     <?php else: ?>
-        <p class="pub-note"><?= e(__('ui.message.claim_unreadable')) ?></p>
+        <p class="pub-note"><?= e(__(!empty($vault) ? 'ui.viewer.in_vault' : 'ui.message.claim_unreadable')) ?></p>
     <?php endif; ?>
 </div>

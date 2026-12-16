@@ -4,7 +4,7 @@
  * a small art of its game, its name (and "DLC") and platform above it
  * (see viewer/_code.php).
  *
- * @var list<array{title:string, platform_code:?string, code:?string, content_type?:string, art?:?string, spent?:?array}> $codes
+ * @var list<array{title:string, platform_code:?string, code:?string, content_type?:string, art?:?string, spent?:?array, vault?:bool}> $codes
  */
 $several = count($codes) > 1;
 ?>
@@ -14,6 +14,7 @@ $several = count($codes) > 1;
             'code'     => $c['code'],
             'platform' => $c['platform_code'],
             'spent'    => $c['spent'] ?? null,
+            'vault'    => !empty($c['vault']),
             'label'    => $several
                 ? (!array_key_exists('art', $c) ? '' : (!empty($c['art'])
                     ? '<img class="vk-code-art" src="' . e($c['art']) . '" alt="" loading="lazy">'

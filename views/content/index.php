@@ -84,7 +84,7 @@ $fcLocale = strtolower(Lang::locale()) === 'pt-br' ? 'pt-br' : 'en';
                     <div class="backlog-item undated-row" data-id="<?= (int) $row['id'] ?>"
                          data-event="<?= e(json_encode($item, JSON_UNESCAPED_UNICODE)) ?>"<?= $item['extendedProps']['art'] ? ' data-row-art style="--row-art: url(&quot;' . e($item['extendedProps']['art']) . '&quot;)"' : '' ?>>
                         <span class="undated-open">
-                            <small class="undated-game"><?= e($row['games'] ?: __('ui.dashboard.no_games')) ?></small>
+                            <small class="undated-game"><?= $row['games'] ? game_name($row['games']) : e(__('ui.dashboard.no_games')) ?></small>
                             <strong class="undated-title"><?= e($row['title']) ?></strong>
                         </span>
                         <?php if ($row['deadline']): ?>
@@ -386,7 +386,7 @@ $fcLocale = strtolower(Lang::locale()) === 'pt-br' ? 'pt-br' : 'en';
                             <small class="muted block"><?= e($row['notes']) ?></small>
                         <?php endif; ?>
                     </td>
-                    <td data-col="game" data-label="<?= e(__('ui.field.game')) ?>"><?= e($row['games'] ?: '—') ?></td>
+                    <td data-col="game" data-label="<?= e(__('ui.field.game')) ?>"><?= $row['games'] ? game_name($row['games']) : '—' ?></td>
                     <td data-col="platform" data-label="<?= e(__('ui.field.platform')) ?>"><?= e(code_label('streaming_platform', $row['platform_code'])) ?></td>
                     <td data-col="embargo" data-sort="<?= e(sort_key($row['embargo_until'] ?? null ?: ($row['expires_at'] ?? null))) ?>" data-label="<?= e(__('ui.field.embargo')) ?>">
                         <?php if (!empty($row['embargo_until'])): ?>
@@ -485,7 +485,7 @@ $fcLocale = strtolower(Lang::locale()) === 'pt-br' ? 'pt-br' : 'en';
                                                 data-placeholder="<?= e(__('ui.label.no_game')) ?>">
                                             <option value=""><?= e(__('ui.label.no_game')) ?></option>
                                             <?php if ($row['game_id']): ?>
-                                                <option value="<?= (int) $row['game_id'] ?>" selected><?= e((string) $row['game_title']) ?></option>
+                                                <option value="<?= (int) $row['game_id'] ?>" selected><?= e(game_name_text((string) $row['game_title'])) ?></option>
                                             <?php endif; ?>
                                         </select>
                                     </label>

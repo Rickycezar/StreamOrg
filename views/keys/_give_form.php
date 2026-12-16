@@ -27,7 +27,7 @@
                 if ($list === []) continue; ?>
                 <optgroup label="<?= e(__($marked ? 'ui.label.prize_group_marked' : 'ui.label.prize_group_available')) ?>">
                     <?php foreach ($list as $gameId => $game): ?>
-                        <option value="<?= (int) $gameId ?>"><?= e($game['title']) ?><?= $game['count'] > 1 ? ' (' . (int) $game['count'] . ')' : '' ?></option>
+                        <option value="<?= (int) $gameId ?>"><?= e(game_name_text($game['title'])) ?><?= $game['count'] > 1 ? ' (' . (int) $game['count'] . ')' : '' ?></option>
                     <?php endforeach; ?>
                 </optgroup>
             <?php endforeach; ?>

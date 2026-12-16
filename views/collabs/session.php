@@ -210,7 +210,7 @@ foreach ($session['plans'] as $plan) {
             </header>
             <?php if ($plan !== null && !$gone): ?>
                 <div class="plan-card-body">
-                    <small class="plan-card-game"><?= e($plan['games'] ?: __('ui.dashboard.no_games')) ?></small>
+                    <small class="plan-card-game"><?= $plan['games'] ? game_name($plan['games']) : e(__('ui.dashboard.no_games')) ?></small>
                     <p class="plan-card-title"><?= e($plan['title']) ?></p>
                 </div>
                 <?php if ($mine): ?>

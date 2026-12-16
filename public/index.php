@@ -288,6 +288,7 @@ $routes = [
         '/keys/transfers/cancel'  => [KeyTransfersController::class, 'cancel'],
         '/giveaways'         => [GiveawayController::class, 'store'],
         '/claim'             => [ViewerController::class, 'redeem'],
+        '/claim/vault'       => [ViewerController::class, 'toVault'],
         '/viewer/logout'     => [ViewerController::class, 'logout'],
         '/viewer/signin'     => [ViewerAccountController::class, 'signIn'],
         '/me/name'           => [ViewerAccountController::class, 'name'],

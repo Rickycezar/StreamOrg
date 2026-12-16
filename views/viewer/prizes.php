@@ -15,6 +15,7 @@ $items = [];
 
 foreach ($prizes as $p) {
     $codes = array_merge([['key_id' => (int) $p['key_id'], 'game_id' => (int) $p['game_id'], 'title' => $p['key_title'], 'platform_code' => $p['platform_code'], 'code' => $p['code']]], $p['extras'] ?? []);
+    $codes = array_map(static fn (array $c): array => $c + ['vault' => $p['sent_to_vault_at'] !== null], $codes);
     $items[] = [
         'state'    => 'claimed',
         'channel'  => (string) ($p['streamer_name'] ?: $p['streamer_username']),

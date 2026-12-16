@@ -105,7 +105,7 @@ $kindLabel = [
                         </span>
                         <span class="today-body">
                             <strong><?= e($item['title']) ?></strong>
-                            <small class="muted"><?= e($item['games'] ?: __('ui.dashboard.no_games')) ?></small>
+                            <small class="muted"><?= $item['games'] ? game_name($item['games']) : e(__('ui.dashboard.no_games')) ?></small>
                             <?php if ($item['breaks_embargo']): ?>
                                 <span class="today-flags">
                                     <?php if ($item['breaks_embargo']): ?><span class="badge danger"><?= e(__('ui.label.before_embargo')) ?></span><?php endif; ?>
@@ -181,7 +181,7 @@ $kindLabel = [
                 <?php foreach ($backlog as $item): ?>
                     <li class="undated-row"<?= $item['game_id'] ? row_art($item['art_path'], $item['art_version']) : '' ?>>
                         <button type="button" class="undated-open content-detail" data-id="<?= (int) $item['id'] ?>">
-                            <small class="undated-game"><?= e($item['games'] ?: __('ui.dashboard.no_games')) ?></small>
+                            <small class="undated-game"><?= $item['games'] ? game_name($item['games']) : e(__('ui.dashboard.no_games')) ?></small>
                             <strong class="undated-title"><?= e($item['title']) ?></strong>
                         </button>
                         <?php if ($item['deadline']): ?>
@@ -213,7 +213,7 @@ $kindLabel = [
                     <?php endif; ?>
                     <span class="pick-text">
                         <strong><?= e($item['title']) ?></strong>
-                        <small class="muted"><?= e($item['games'] ?: __('ui.dashboard.no_games')) ?></small>
+                        <small class="muted"><?= $item['games'] ? game_name($item['games']) : e(__('ui.dashboard.no_games')) ?></small>
                     </span>
                     <?php if ($item['deadline']): ?>
                         <span class="badge"><?= e(__('ui.field.deadline')) ?> <?= e(fmt_date($item['deadline'])) ?></span>

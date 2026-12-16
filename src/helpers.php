@@ -473,6 +473,15 @@ function game_name(?string $title, bool $inline = false): string
 }
 
 /**
+ * A game's name where it can only be plain text (a list option, a
+ * picker): cut to $max characters with "…", since a select cannot clip it.
+ */
+function game_name_text(?string $title, int $max = 60): string
+{
+    return mb_strimwidth((string) $title, 0, $max, '…');
+}
+
+/**
  * A key code shown partly hidden on viewers' pages: the first four and the
  * last two letters or digits stay, every other one becomes "*", and the
  * dashes stay where they are ("J3FT8-DFW7Z-HNEPM" -> "J3FT*-*****-***PM").

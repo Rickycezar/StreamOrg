@@ -1916,7 +1916,7 @@ td.release-cell small.refresh-note {
     object-fit: cover; background: var(--surface-2);
 }
 .picker-text { min-width: 0; }
-.picker-title { font-weight: 500; }
+.picker-title { font-weight: 500; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .picker-year { color: var(--muted); font-size: .82rem; }
 .picker-sub {
     display: block; color: var(--muted); font-size: .76rem;
@@ -1926,7 +1926,10 @@ td.release-cell small.refresh-note {
 .ts-wrapper.single.typing .ts-control > .item { display: none; }
 
 .modal-panel { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
-.picker-item { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.picker-item { display: flex; align-items: center; gap: .5rem; min-width: 0; max-width: 100%; }
+.picker-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ts-wrapper.single .ts-control > .item { min-width: 0; max-width: 100%; overflow: hidden; }
+.ts-wrapper.multi .ts-control > .item { max-width: 100%; }
 .picker-item .picker-cover { width: 40px; height: 19px; }
 .game-cell { display: inline-flex; align-items: center; gap: .6rem; }
 
@@ -2141,6 +2144,12 @@ html.is-loading .page-busy { display: grid; animation: busy-dim .25s ease both; 
 .form-error { white-space: pre-line; margin: 0 0 1rem; }
 .pick-cell { width: 2.2rem; text-align: center; }
 .pick-cell input { margin: 0; }
+.hashtag-used { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin-top: .35rem; }
+.hashtag-used .chip {
+    cursor: pointer; font: inherit; font-size: .78rem; padding: .15rem .6rem; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text-2);
+}
+.hashtag-used .chip:hover { border-color: var(--accent); color: var(--text); }
 
 .modal.is-sending .modal-panel > * { opacity: .3; filter: saturate(.6); transition: opacity .2s ease; }
 .modal.is-sending .modal-panel { cursor: progress; }

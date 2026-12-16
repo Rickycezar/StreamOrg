@@ -60,7 +60,12 @@ $state = static function (string $icon, string $title, string $text, string $ton
                         <small><?= e(code_label('game_platform', $prize['platform_code'])) ?><?= $prize['expires_at'] ? ' · ' . e(sprintf(__('ui.label.redeem_by_date'), fmt_date($prize['expires_at']))) : '' ?></small>
                     </div>
                 </div>
-                <?php if ($prize['code']): ?>
+                <?php if ($prize['sent_to_vault_at'] !== null): ?>
+                    <p><?= e(__('ui.viewer.sent_to_vault')) ?></p>
+                    <div class="pub-actions">
+                        <a class="lp-btn primary" href="<?= e(url('/keys')) ?>"><?= e(__('ui.viewer.open_vault')) ?></a>
+                    </div>
+                <?php elseif ($prize['code']): ?>
                     <?= View::partial('viewer/_codes', ['codes' => array_merge(
                         [['title' => $prize['key_title'], 'platform_code' => $prize['platform_code'], 'code' => $prize['code']]],
                         $prize['extras']
@@ -98,7 +103,7 @@ $state = static function (string $icon, string $title, string $text, string $ton
                     <?= View::partial('viewer/_art', ['art' => $src, 'class' => 'pub-reveal-art']) ?>
                     <div>
                         <span class="lp-eyebrow"><?= e(__($r['ready'] ? 'ui.viewer.reserved_ready_eyebrow' : 'ui.viewer.reserved_eyebrow')) ?></span>
-                        <h2><?= e($r['title']) ?></h2>
+                        <h2><?= game_name($r['title']) ?></h2>
                         <small><?= e(code_label('game_platform', $r['platform_code'])) ?></small>
                     </div>
                 </div>
@@ -108,6 +113,10 @@ $state = static function (string $icon, string $title, string $text, string $ton
                         <?= Csrf::field() ?>
                         <input type="hidden" name="t" value="<?= e($token) ?>">
                         <button type="submit" class="lp-btn primary pub-cta"><?= e(__('ui.viewer.reveal_key')) ?></button>
+                        <?php if ($claim['vault']): ?>
+                            <button type="submit" class="lp-btn ghost pub-cta" formaction="<?= e(url('/claim/vault')) ?>"><?= e(__('ui.viewer.to_vault')) ?></button>
+                            <p class="pub-note"><?= e(__('ui.viewer.to_vault_note')) ?></p>
+                        <?php endif; ?>
                     </form>
                 <?php else: ?>
                     <p><?= e(sprintf(__('ui.viewer.reserved_' . $claim['why']), $r['title'], $streamer)) ?></p>
@@ -133,13 +142,17 @@ $state = static function (string $icon, string $title, string $text, string $ton
                             <?php endif; ?>
                             <?= View::partial('viewer/_art', ['art' => $src, 'class' => 'pub-prize-art']) ?>
                             <span class="pub-prize-text">
-                                <strong><?= e($p['title']) ?></strong>
+                                <strong><?= game_name($p['title']) ?></strong>
                                 <small><?= e(code_label('game_platform', $p['platform_code'])) ?></small>
                             </span>
                         </label>
                     <?php endforeach; ?>
                 </div>
                 <button type="submit" class="lp-btn primary pub-cta"><?= e(__($pick ? 'ui.viewer.claim_chosen' : 'ui.viewer.reveal_key')) ?></button>
+                <?php if ($claim['vault']): ?>
+                    <button type="submit" class="lp-btn ghost pub-cta" formaction="<?= e(url('/claim/vault')) ?>"><?= e(__('ui.viewer.to_vault')) ?></button>
+                    <p class="pub-note"><?= e(__('ui.viewer.to_vault_note')) ?></p>
+                <?php endif; ?>
             </form>
         <?php endif; ?>
 

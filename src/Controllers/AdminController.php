@@ -326,12 +326,113 @@ final class AdminController
               ORDER BY lower(g.title)"
         )->fetchAll();
 
+        $used = self::hashtagsUsedFor($pdo, array_map(static fn (array $r): int => (int) $r['id'], $rows));
+
         return array_map(static fn (array $r): array => [
             'id'      => (int) $r['id'],
             'title'   => (string) $r['title'],
             'suggest' => GameHashtag::suggest((string) $r['title']),
             'sites'   => (string) $r['sites'],
+            'used'    => $used[(int) $r['id']] ?? [],
         ], $rows);
+    }
+
+    /**
+     * The hashtags creators already wrote for these games in content
+     * sponsored by a site that asks for the game's hashtag (a key from it,
+     * or its tag in the title), most used first: the title's hashtags
+     * that are not a sponsor's (any key site), not the game's developer
+     * or publisher, not a number (a stream count, #90) and not used with
+     * more than two games (#SteamDeck).
+     *
+     * @param list<int> $gameIds
+     * @return array<int, list<array{tag:string, uses:int}>> by game id
+     */
+    private static function hashtagsUsedFor(PDO $pdo, array $gameIds): array
+    {
+        if ($gameIds === []) {
+            return [];
+        }
+
+        $plain = static fn (string $text): string => strtolower((string) preg_replace('/[^A-Za-z0-9]+/', '', GameHashtag::ascii($text)));
+        $skip  = [];
+
+        foreach ($pdo->query('SELECT code FROM key_platforms')->fetchAll(PDO::FETCH_COLUMN) as $code) {
+            $skip[$plain((string) $code)] = true;
+            $skip[$plain(code_label('key_platform', (string) $code))] = true;
+        }
+
+        $studios = [];
+        $stmt    = $pdo->prepare(
+            'SELECT g.id, d.name AS developer, p.name AS publisher
+               FROM games g
+               LEFT JOIN developers d ON d.id = g.developer_id
+               LEFT JOIN publishers p ON p.id = g.publisher_id
+              WHERE g.id = ANY(CAST(? AS bigint[]))'
+        );
+        $stmt->execute(['{' . implode(',', $gameIds) . '}']);
+
+        foreach ($stmt->fetchAll() as $g) {
+            foreach (['developer', 'publisher'] as $col) {
+                if ((string) $g[$col] !== '') {
+                    $studios[(int) $g['id']][$plain((string) $g[$col])] = true;
+                }
+            }
+        }
+
+        $rows = $pdo->query(
+            "SELECT sg.game_id, s.title,
+                    coalesce(kp.uses_game_tag, false) OR EXISTS (
+                        SELECT 1 FROM key_platforms t
+                         WHERE t.uses_game_tag AND s.title ~* ('#' || t.code::text || '([^A-Za-z0-9_]|$)')
+                    ) AS asks
+               FROM streams s
+               JOIN stream_games sg ON sg.stream_id = s.id
+               LEFT JOIN game_keys k ON k.id = sg.game_key_id
+               LEFT JOIN key_platforms kp ON kp.id = k.key_platform_id
+              WHERE s.title LIKE '%#%'"
+        )->fetchAll();
+
+        $gamesOf = [];
+        $found   = [];
+        $wanted  = array_flip($gameIds);
+
+        foreach ($rows as $row) {
+            $gameId = (int) $row['game_id'];
+            preg_match_all('/#([A-Za-z0-9_]+)(?![A-Za-z0-9_-])/', (string) $row['title'], $m);
+
+            foreach (array_unique($m[1]) as $word) {
+                $key = $plain($word);
+                $gamesOf[$key][$gameId] = true;
+
+                if (!isset($wanted[$gameId]) || !$row['asks'] || ctype_digit($word) || isset($skip[$key]) || isset($studios[$gameId][$key])) {
+                    continue;
+                }
+
+                $found[$gameId][$key]['uses'] = ($found[$gameId][$key]['uses'] ?? 0) + 1;
+                $found[$gameId][$key]['spell'][$word] = ($found[$gameId][$key]['spell'][$word] ?? 0) + 1;
+            }
+        }
+
+        $out = [];
+
+        foreach ($found as $gameId => $tags) {
+            foreach ($tags as $key => $tag) {
+                if (count($gamesOf[$key]) > 2 || GameHashtag::fromInput('#' . $key) === null) {
+                    continue;
+                }
+
+                arsort($tag['spell']);
+                $out[$gameId][] = ['tag' => '#' . array_key_first($tag['spell']), 'uses' => $tag['uses']];
+            }
+
+            if (isset($out[$gameId])) {
+                usort($out[$gameId], static fn (array $a, array $b): int => $b['uses'] <=> $a['uses']);
+                $out[$gameId] = array_slice($out[$gameId], 0, 4);
+            }
+        }
+
+        return $out;
     }
 
     /**

@@ -21,7 +21,7 @@
         <tr>
             <td data-col="user" data-label="<?= e(__('ui.admin_data.user')) ?>"><a href="<?= e($userLink($r)) ?>"><?= e($r['user_name']) ?></a></td>
             <td data-card-title data-col="title" data-label="<?= e(__('ui.field.title')) ?>"><?= e($r['title']) ?></td>
-            <td data-col="games" data-label="<?= e(__('ui.nav.games')) ?>"><?= e((string) $r['games']) ?></td>
+            <td data-col="games" data-label="<?= e(__('ui.nav.games')) ?>"><?= game_name((string) $r['games']) ?></td>
             <td data-col="status" data-label="<?= e(__('ui.field.status')) ?>"><span class="badge"><?= e(code_label('stream_status', $r['status'])) ?></span></td>
             <td data-col="scheduled" data-sort="<?= e(sort_key($r['scheduled_start'])) ?>" data-label="<?= e(__('ui.admin_data.scheduled')) ?>"><?= e($r['scheduled_start'] ? fmt_datetime($r['scheduled_start']) : '—') ?></td>
             <td data-col="deadline" data-sort="<?= e(sort_key($r['deadline'])) ?>" data-label="<?= e(__('ui.admin_data.deadline')) ?>"><?= e($r['deadline'] ? fmt_date($r['deadline']) : '—') ?></td>

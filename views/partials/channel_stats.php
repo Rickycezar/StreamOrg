@@ -23,8 +23,8 @@ $who     = static fn (array $p): string => $links !== null && ($p['id'] ?? '') !
     ? '<a href="' . e($links->viewer($p['id'], $days)) . '">' . e($p['name']) . '</a>'
     : $twitch($p['login'], $p['name']);
 $catLink = static fn (array $cat): string => $links !== null && $cat['category_id'] !== ''
-    ? '<a href="' . e($links->category($cat['category_id'], $days, ['channel' => $c['user_id']])) . '">' . e($cat['category']) . '</a>'
-    : e($cat['category']);
+    ? '<a href="' . e($links->category($cat['category_id'], $days, ['channel' => $c['user_id']])) . '">' . game_name($cat['category']) . '</a>'
+    : game_name($cat['category']);
 $chrono  = array_reverse($broadcasts);
 $maxAvg  = max([1, ...array_column($broadcasts, 'avg_viewers')]);
 $maxCatH = max([1, ...array_column($categories, 'chat_hours')]);

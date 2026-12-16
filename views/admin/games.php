@@ -5,7 +5,7 @@
  *
  * @var array $games @var bool $twitchReady @var bool $steamReady @var int $missing
  * @var int $manual games added by hand @var bool $manualOnly whether only those are listed
- * @var list<array{id:int, title:string, suggest:string, sites:string}> $tagless games with keys from a site that asks for the hashtag, and none set
+ * @var list<array{id:int, title:string, suggest:string, sites:string, used:list<array{tag:string, uses:int}>}> $tagless games with keys from a site that asks for the hashtag, and none set
  */
 ?>
 <h1><?= e(__('ui.nav.games')) ?></h1>
@@ -252,10 +252,20 @@
                 <tr data-pick-row>
                     <td class="pick-cell"><input type="checkbox" name="pick[]" value="<?= (int) $row['id'] ?>" data-pick
                                                  aria-label="<?= e(sprintf(__('ui.game_hashtags.pick'), $row['title'])) ?>"></td>
-                    <td><?= e($row['title']) ?></td>
+                    <td><?= game_name($row['title']) ?></td>
                     <td><input type="text" name="hashtags[<?= (int) $row['id'] ?>]" value="<?= e($row['suggest']) ?>"
                                maxlength="81" data-pattern="#?[A-Za-z0-9_]{1,80}" spellcheck="false"
-                               aria-label="<?= e(sprintf(__('ui.game_hashtags.for'), $row['title'])) ?>"></td>
+                               aria-label="<?= e(sprintf(__('ui.game_hashtags.for'), $row['title'])) ?>">
+                        <?php if ($row['used'] !== []): ?>
+                            <div class="hashtag-used">
+                                <span class="muted small"><?= e(__('ui.game_hashtags.used')) ?></span>
+                                <?php foreach ($row['used'] as $used): ?>
+                                    <button type="button" class="chip" data-hashtag-use="<?= e($used['tag']) ?>"
+                                            title="<?= e(sprintf(__('ui.game_hashtags.used_times'), $used['uses'])) ?>"><?= e($used['tag']) ?></button>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+                    </td>
                     <td class="muted small"><?= e($row['sites']) ?></td>
                 </tr>
             <?php endforeach; ?>

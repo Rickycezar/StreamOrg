@@ -3,6 +3,9 @@
  *  @var array $platforms @var array $sources @var int $transfersWaiting
  *  @var bool $vaultLocked @var list<array> $giftable @var bool $twitchReady
  *  @var array<int, array> $cosmetic Cosmetics::keyStates() of the cosmetic keys listed */
+$activatable = static fn (array $key): bool => Giveaways::redeemStore($key['game_platform_code']) !== null && $key['game_platform_code'] !== 'streamorg'
+    && in_array($key['status'], ['available', 'reserved', 'for_giveaway'], true)
+    && !$key['prize_id'] && !$key['is_placeholder'] && !$key['transfer_item_id'] && $key['cosmetic_code_id'] === null;
 $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfers::SENDABLE, true) && !$key['prize_id'] && !$key['is_placeholder'] && !$key['transfer_item_id'];
 ?>
 <div class="page-head">
@@ -187,6 +190,10 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
                             <button type="button" class="btn small" data-modal-form="#give-key" data-give-key="<?= (int) $key['id'] ?>"
                                     data-modal-title="<?= e(__('ui.action.give_key')) ?>"><?= icon_label('gift', __('ui.action.give')) ?></button>
                         <?php endif; ?>
+                        <?php if ($activatable($key)): $store = (string) Giveaways::redeemStore($key['game_platform_code']); ?>
+                            <button type="button" class="btn small key-activate" data-id="<?= (int) $key['id'] ?>" data-store="<?= e($store) ?>"
+                                    data-redeem="<?= e((string) Giveaways::redeemUrl($key['game_platform_code'], '{code}')) ?>"<?= $key['code_seen'] ? '' : ' data-sealed' ?>><?= icon_label('key', sprintf(__('ui.viewer.activate_on'), $store)) ?></button>
+                        <?php endif; ?>
                         <?php if ($sendable($key)): ?>
                             <a class="btn small" href="<?= e(url('/keys/transfers?key[]=' . (int) $key['id'] . '#send')) ?>"><?= icon_label('send', __('ui.transfer.send_one')) ?></a>
                         <?php endif; ?>
@@ -274,6 +281,9 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
                         <?php if ($key['origin'] === 'transfer'): ?>
                             <strong>@<?= e((string) $key['received_from']) ?></strong>
                             <small class="muted block"><?= e(fmt_date($key['received_at'])) ?></small>
+                        <?php elseif ($key['origin'] === 'prize'): ?>
+                            <strong><?= $key['received_from'] !== null ? '@' . e((string) $key['received_from']) : e(__('ui.transfer.from_prize')) ?></strong>
+                            <small class="muted block"><?= e(__('ui.transfer.from_prize')) ?> · <?= e(fmt_date($key['received_at'])) ?></small>
                         <?php elseif ($key['origin'] === 'streamorg'): ?>
                             <strong>StreamOrg</strong>
                             <small class="muted block"><?= e(fmt_date($key['received_at'])) ?></small>

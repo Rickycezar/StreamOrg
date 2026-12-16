@@ -6,7 +6,7 @@
  * for Steam, GOG and StreamOrg looks, the activation button (a StreamOrg
  * look already redeemed says so instead).
  *
- * @var list<array{title:string, platform_code:?string, code:?string, content_type?:string, art?:?string}> $codes
+ * @var list<array{title:string, platform_code:?string, code:?string, content_type?:string, art?:?string, vault?:bool}> $codes (vault: sent sealed to the winner's StreamOrg vault)
  */
 ?>
 <div class="vk-tickets">
@@ -43,7 +43,7 @@
                         <?php endif; ?>
                     </div>
                 <?php else: ?>
-                    <p class="pub-note"><?= e(__('ui.message.claim_unreadable')) ?></p>
+                    <p class="pub-note"><?= e(__(!empty($c['vault']) ? 'ui.viewer.in_vault' : 'ui.message.claim_unreadable')) ?></p>
                 <?php endif; ?>
             </div>
         </div>

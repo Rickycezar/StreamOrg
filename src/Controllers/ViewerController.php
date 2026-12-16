@@ -24,6 +24,11 @@ final class ViewerController
 
         $viewer = self::viewer();
 
+        if ($claim !== null) {
+            $claim['vault'] = $viewer !== null && (string) $viewer['twitch_user_id'] === (string) $claim['winner']['twitch_user_id']
+                && Giveaways::vaultFor(Auth::user(), $claim['winner']);
+        }
+
         if ($claim !== null && $claim['winner']['claimed_at'] !== null && $viewer !== null
             && (string) $viewer['twitch_user_id'] === (string) $claim['winner']['twitch_user_id']) {
             $claim['claimed'] = Giveaways::claimedPrize($claim['winner']);
@@ -64,6 +69,48 @@ final class ViewerController
 
         $_SESSION['claim_celebrate'] = hash('sha256', $token);
 
+        redirect($back);
+    }
+
+    /**
+     * POST /claim/vault — claims the prize into the winner's own StreamOrg
+     * vault instead of showing its code: only for a creator signed in with
+     * the winner's Twitch account connected and keys in their vault, with
+     * the vault open. The codes arrive sealed, and no copy stays here.
+     */
+    public static function toVault(): void
+    {
+        Csrf::verify();
+
+        $token  = (string) ($_POST['t'] ?? '');
+        $back   = '/claim?t=' . rawurlencode($token);
+        $viewer = self::viewer();
+        $user   = Auth::user();
+
+        if ($viewer === null) {
+            redirect('/viewer/login?back=' . rawurlencode($back));
+        }
+
+        $claim = Giveaways::claimByToken($token);
+
+        if ($claim === null || $user === null || !Giveaways::vaultFor($user, $claim['winner'])) {
+            flash('error', __('ui.message.prize_vault_not_yours'));
+            redirect($back);
+        }
+
+        if (!Vault::isUnlocked((int) $user['id'])) {
+            flash('error', __('ui.message.prize_vault_locked'));
+            redirect($back);
+        }
+
+        try {
+            $code = Giveaways::claim($token, $viewer, filter_input(INPUT_POST, 'prize_id', FILTER_VALIDATE_INT) ?: null, (int) $user['id']);
+        } catch (UserError $e) {
+            flash('error', $e->getMessage());
+            redirect($back);
+        }
+
+        flash('success', __($code === null ? 'ui.viewer.reserved_flash' : 'ui.message.prize_vault_done'));
         redirect($back);
     }
 

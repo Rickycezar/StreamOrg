@@ -216,8 +216,10 @@ final class KeysController
                        k.is_placeholder, k.origin, k.code_seen, k.transfer_item_id, k.bundle_id, k.cosmetic_code_id, gift.prize_id,
                        (SELECT coalesce(b.title, '') || '|' || count(*) FROM key_bundles b JOIN game_keys bk ON bk.bundle_id = b.id
                          WHERE b.id = k.bundle_id GROUP BY b.title) AS bundle_info, gift.giveaway_title, gift.is_direct,
-                       (SELECT coalesce((SELECT " . KeyTransfers::handleSql('fu') . " FROM users fu WHERE fu.id = t.from_user_id), t.from_handle)
-                          FROM key_transfer_items i JOIN key_transfers t ON t.id = i.transfer_id WHERE i.id = k.received_item_id) AS received_from,
+                       coalesce((SELECT coalesce((SELECT " . KeyTransfers::handleSql('fu') . " FROM users fu WHERE fu.id = t.from_user_id), t.from_handle)
+                          FROM key_transfer_items i JOIN key_transfers t ON t.id = i.transfer_id WHERE i.id = k.received_item_id),
+                         (SELECT " . KeyTransfers::handleSql('pu') . " FROM giveaway_prizes pp JOIN giveaways pg ON pg.id = pp.giveaway_id JOIN users pu ON pu.id = pg.user_id
+                           WHERE pp.id = k.received_prize_id)) AS received_from,
                        (SELECT coalesce((SELECT " . KeyTransfers::handleSql('tu') . " FROM users tu WHERE tu.id = t.to_user_id), t.to_handle)
                           FROM key_transfer_items i JOIN key_transfers t ON t.id = i.transfer_id WHERE i.id = k.transfer_item_id) AS sending_to,
                        (SELECT coalesce((SELECT " . KeyTransfers::handleSql('tu') . " FROM users tu WHERE tu.id = t.to_user_id), t.to_handle)

@@ -67,7 +67,8 @@ final class GameHashtag
         return array_values(array_filter(preg_split('/[^A-Za-z0-9]+/', $text) ?: [], static fn (string $w): bool => $w !== ''));
     }
 
-    private static function ascii(string $text): string
+    /** The text with accents and trademark signs taken off, in plain ASCII letters. */
+    public static function ascii(string $text): string
     {
         $text = str_replace(['™', '®', '©'], '', $text);
 

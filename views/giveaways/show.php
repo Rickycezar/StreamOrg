@@ -320,7 +320,7 @@ $orderable = $open && count($prizes) > 1;
                     <span><?= e(__('ui.field.prize')) ?></span>
                     <select name="prize_id" required>
                         <?php foreach ($waiting as $p): ?>
-                            <option value="<?= (int) $p['id'] ?>"><?= e($p['game_title'] . ' · ' . code_label('game_platform', $p['platform_code'])) ?></option>
+                            <option value="<?= (int) $p['id'] ?>"><?= e(game_name_text($p['game_title']) . ' · ' . code_label('game_platform', $p['platform_code'])) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </label>

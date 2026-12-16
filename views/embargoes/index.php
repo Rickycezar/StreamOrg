@@ -174,7 +174,7 @@ $active = array_filter($embargoes, static fn (array $e): bool => (bool) $e['acti
         <tbody>
         <?php foreach ($uncovered as $row): ?>
             <tr<?= row_art($row['art_path'], $row['art_version']) ?>>
-                <td data-card-title data-label="<?= e(__('ui.field.game')) ?>"><?= e($row['title']) ?></td>
+                <td data-card-title data-label="<?= e(__('ui.field.game')) ?>"><?= game_name($row['title']) ?></td>
                 <td data-label="<?= e(__('ui.field.release_date')) ?>">
                     <?php if ($row['release_date'] && $row['release_precision'] === 'day'): ?>
                         <?= e(fmt_date($row['release_date'])) ?>

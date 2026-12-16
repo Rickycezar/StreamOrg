@@ -5,6 +5,31 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.18.0 — 2026-12-16
+
+### Added
+- Won a prize and you stream on StreamOrg too? "Send to my StreamOrg
+  vault" on the claim page puts the key in your vault sealed: nobody sees
+  the code on the way, not even you, until you reveal or activate it.
+- "Activate on Steam" (and GOG) in the vault opens the store's redeem
+  page with the key filled in, then asks whether it worked and marks the
+  key used. Sealed keys warn first, since activating reads the code.
+- Administration → Games → Missing hashtags offers the hashtags creators
+  already used for each game in Keymailer content, one click to use.
+
+### Changed
+- Very long game names are cut with "…" (whole name on hover) on the
+  dashboard, content, collabs, embargoes, statistics, claim pages, lists
+  and pickers.
+- Every "How it works" guide brought up to date with today's screens and
+  features.
+- Privacy policy updated: who sees channel statistics (moderators you
+  let in), what !clip keeps, what a viewer area holds, and how long each
+  thing is kept.
+
+### Database
+- Migration 085: prizes sent to a vault, and keys that came from a prize.
+
 ## 0.17.6 — 2026-12-16
 
 ### Fixed
