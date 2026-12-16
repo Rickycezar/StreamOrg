@@ -260,7 +260,23 @@ $table   = static function (array $counts, string $group) use ($I): string {
         (int) $vault['giveaways']['claimed'], (int) $vault['giveaways']['gifts']
     )) ?></p>
     <div class="stats-grid four">
+        <div>
+            <h3 class="small"><?= e($I('origins')) ?></h3>
+            <?php if ($vault['by_origin'] === []): ?>
+                <p class="empty"><?= e($I('nothing')) ?></p>
+            <?php else: ?>
+                <table class="stats-table compact"><tbody>
+                <?php foreach ($vault['by_origin'] as $from => $n): ?>
+                    <tr><td><?= e($I('from_' . $from)) ?></td><td class="cell-bar"><?= StatsView::bar((float) $n, (float) max($vault['by_origin']), StatsView::num((int) $n)) ?></td></tr>
+                <?php endforeach; ?>
+                </tbody></table>
+            <?php endif; ?>
+        </div>
         <div><h3 class="small"><?= e(__('ui.field.status')) ?></h3><?= $table($vault['by_status'], 'key_status') ?></div>
+        <div>
+            <h3 class="small" title="<?= e($I('looks_hint')) ?>"><?= e($I('looks')) ?></h3>
+            <?= $table($vault['looks'], 'key_status') ?>
+        </div>
         <div><h3 class="small"><?= e($I('sources')) ?></h3><?= $table($vault['by_source'], 'key_platform') ?></div>
         <div><h3 class="small"><?= e($I('platforms')) ?></h3><?= $table($vault['by_platform'], 'game_platform') ?></div>
         <div><h3 class="small"><?= e($I('types')) ?></h3><?= $table($vault['by_type'], 'key_type') ?></div>

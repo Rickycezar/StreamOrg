@@ -5,6 +5,15 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.18.3 — 2026-12-16
+
+### Changed
+- Administration → Users: the keys count only game keys (not look codes
+  or keys passed on), says how many were typed in, came from other
+  streamers or from StreamOrg, and opens into their statuses.
+- A user's details split their keys by where they came from (prizes
+  apart) and list look codes on their own.
+
 ## 0.18.2 — 2026-12-16
 
 ### Changed

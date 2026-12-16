@@ -202,7 +202,26 @@ $value = static fn (string $key, string $default = ''): string => (string) ($old
                     <td data-col="language" data-label="<?= e(__('ui.field.language')) ?>"><?= e($u['locale']) ?></td>
                     <td data-col="twitch" data-label="Twitch"><?= $u['twitch_login'] ? e($u['twitch_login']) : '<span class="muted">—</span>' ?></td>
                     <td data-col="content" class="num" data-label="<?= e(__('ui.user_insights.content')) ?>"><?= (int) $u['contents'] ?: '<span class="muted">—</span>' ?></td>
-                    <td data-col="keys" class="num" data-label="<?= e(__('ui.user_insights.keys')) ?>"><?= (int) $u['keys'] ?: '<span class="muted">—</span>' ?></td>
+                    <td data-col="keys" class="num" data-label="<?= e(__('ui.user_insights.keys')) ?>" data-sort="<?= (int) $u['keys'] ?>">
+                        <?php if ((int) $u['keys'] === 0 && (int) $u['looks'] === 0): ?>
+                            <span class="muted">—</span>
+                        <?php else: ?>
+                            <details class="keys-more">
+                                <summary><?= (int) $u['keys'] ?></summary>
+                                <ul class="keys-split">
+                                    <?php foreach ($u['statuses'] as $status => $n): ?>
+                                        <li><?= e(code_label('key_status', (string) $status)) ?> <b><?= (int) $n ?></b></li>
+                                    <?php endforeach; ?>
+                                    <?php if ($u['looks'] > 0): ?><li class="muted"><?= e(sprintf(__('ui.user_insights.looks_n'), (int) $u['looks'])) ?></li><?php endif; ?>
+                                </ul>
+                            </details>
+                            <small class="muted block keys-origin"><?= e(implode(' · ', array_filter([
+                                $u['key_from']['typed'] > 0 ? sprintf(__('ui.user_insights.typed_n'), $u['key_from']['typed']) : null,
+                                $u['key_from']['streamers'] > 0 ? sprintf(__('ui.user_insights.streamers_n'), $u['key_from']['streamers']) : null,
+                                $u['key_from']['streamorg'] > 0 ? sprintf(__('ui.user_insights.streamorg_n'), $u['key_from']['streamorg']) : null,
+                            ]))) ?></small>
+                        <?php endif; ?>
+                    </td>
                     <td data-col="giveaways" class="num" data-label="<?= e(__('ui.user_insights.giveaways')) ?>"><?= (int) $u['giveaways'] ?: '<span class="muted">—</span>' ?></td>
                     <td data-col="bot" data-label="<?= e(__('ui.user_insights.bot')) ?>"><?= $u['bot'] === null ? '<span class="muted">—</span>' : '<span class="badge ' . ['on' => 'ok', 'off' => 'off', 'blocked' => 'danger'][$u['bot']] . '">' . e(__('ui.user_insights.bot_' . $u['bot'])) . '</span>' ?></td>
                     <td data-col="networks" class="num" data-label="<?= e(__('ui.user_insights.networks')) ?>" data-sort="<?= (int) $u['near'] * 1000 + (int) $u['networks'] ?>">

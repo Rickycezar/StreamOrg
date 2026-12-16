@@ -66,6 +66,39 @@ final class UserInsightsTest extends DatabaseTestCase
         self::assertSame([], UserInsights::profile($admin)['access']['networks'][0]['others']);
     }
 
+    public function testKeysAreSplitByOriginAndLookCodesKeptApart(): void
+    {
+        $eva  = $this->createUser('phpunit_eva');
+        $game = (int) $this->pdo->query("INSERT INTO games (title, slug) VALUES ('PHPUnit Insight Game', 'phpunit-insight-game-" . bin2hex(random_bytes(3)) . "') RETURNING id")->fetchColumn();
+        $look = (int) $this->pdo->query("INSERT INTO cosmetic_codes (code_hash, code_hint, game, items) VALUES ('" . bin2hex(random_bytes(16)) . "', 'AB', 'battle', '[\"hat\"]') RETURNING id")->fetchColumn();
+        $add  = function (string $origin, string $status, ?int $cosmetic = null) use ($eva, $game): void {
+            $code = 'INSIGHT-' . bin2hex(random_bytes(4));
+            $this->pdo->prepare(
+                "INSERT INTO game_keys (user_id, game_id, key_platform_id, game_platform_id, key_code, key_hash, status, origin, cosmetic_code_id)
+                 VALUES (?, ?, (SELECT id FROM key_platforms ORDER BY id LIMIT 1), (SELECT id FROM game_platforms ORDER BY id LIMIT 1), ?, ?, ?, ?, ?)"
+            )->execute([$eva, $game, Vault::encryptCode($eva, $code), Vault::hashCode($eva, $code), $status, $origin, $cosmetic]);
+        };
+
+        $add('own', 'available');
+        $add('own', 'used');
+        $add('own', 'transferred');
+        $add('transfer', 'available');
+        $add('prize', 'available');
+        $add('streamorg', 'for_giveaway');
+        $add('streamorg', 'available', $look);
+
+        $row = UserInsights::totals()[$eva];
+        self::assertSame(5, $row['keys'], 'Transferred keys and look codes are not counted.');
+        self::assertSame(['typed' => 2, 'streamers' => 2, 'streamorg' => 1], $row['key_from']);
+        self::assertSame(1, $row['looks']);
+        self::assertEqualsCanonicalizing(['available' => 3, 'used' => 1, 'for_giveaway' => 1], $row['statuses']);
+
+        $vault = UserInsights::profile($eva)['vault'];
+        self::assertEqualsCanonicalizing(['typed' => 2, 'streamers' => 1, 'prizes' => 1, 'streamorg' => 1], array_map('intval', $vault['by_origin']));
+        self::assertSame(['available' => 1], array_map('intval', $vault['looks']));
+        self::assertSame(5, (int) $vault['totals']['keys']);
+    }
+
     public function testAddressesAndBrowsersInShort(): void
     {
         self::assertSame('2804:14c:aaaa:1::/64', UserInsights::network('2804:14c:aaaa:1:2:3:4:5'));

@@ -86,11 +86,21 @@ final class UserInsights
         $rows = Database::connection()->query(
             "SELECT u.id,
                     (SELECT count(*) FROM streams s WHERE s.user_id = u.id) AS contents,
-                    (SELECT count(*) FROM game_keys k WHERE k.user_id = u.id AND k.status <> 'transferred') AS keys,
+                    kk.keys, kk.typed, kk.streamers, kk.streamorg, kk.looks, kk.statuses,
                     (SELECT count(*) FROM giveaways g WHERE g.user_id = u.id AND NOT g.is_direct) AS giveaways,
                     CASE WHEN bc.user_id IS NULL THEN NULL WHEN bc.is_blocked THEN 'blocked' WHEN bc.is_enabled THEN 'on' ELSE 'off' END AS bot
                FROM users u
           LEFT JOIN bot_channels bc ON bc.user_id = u.id
+          LEFT JOIN LATERAL (
+                SELECT count(*) FILTER (WHERE k.cosmetic_code_id IS NULL) AS keys,
+                       count(*) FILTER (WHERE k.cosmetic_code_id IS NULL AND k.origin = 'own') AS typed,
+                       count(*) FILTER (WHERE k.cosmetic_code_id IS NULL AND k.origin IN ('transfer', 'prize')) AS streamers,
+                       count(*) FILTER (WHERE k.cosmetic_code_id IS NULL AND k.origin = 'streamorg') AS streamorg,
+                       count(*) FILTER (WHERE k.cosmetic_code_id IS NOT NULL) AS looks,
+                       (SELECT json_object_agg(x.status, x.n) FROM (SELECT status, count(*) AS n FROM game_keys
+                                 WHERE user_id = u.id AND cosmetic_code_id IS NULL AND status <> 'transferred' GROUP BY status ORDER BY 2 DESC) x) AS statuses
+                  FROM game_keys k WHERE k.user_id = u.id AND k.status <> 'transferred'
+          ) kk ON true
               WHERE u.signup_status IS NULL"
         )->fetchAll();
 
@@ -103,6 +113,9 @@ final class UserInsights
             $out[$id] = [
                 'contents'  => (int) $r['contents'],
                 'keys'      => (int) $r['keys'],
+                'key_from'  => ['typed' => (int) $r['typed'], 'streamers' => (int) $r['streamers'], 'streamorg' => (int) $r['streamorg']],
+                'looks'     => (int) $r['looks'],
+                'statuses'  => json_decode((string) ($r['statuses'] ?? '{}'), true) ?: [],
                 'giveaways' => (int) $r['giveaways'],
                 'bot'       => $r['bot'],
                 'networks'  => count($nets[$id] ?? []),
@@ -400,11 +413,11 @@ final class UserInsights
         };
 
         $stmt = $pdo->prepare(
-            "SELECT count(*) FILTER (WHERE status <> 'transferred') AS keys,
-                    count(DISTINCT game_id) FILTER (WHERE status <> 'transferred') AS games,
-                    count(*) FILTER (WHERE origin = 'transfer') AS received,
-                    count(*) FILTER (WHERE origin = 'prize') AS from_prizes,
-                    count(*) FILTER (WHERE NOT code_seen AND status <> 'transferred') AS sealed,
+            "SELECT count(*) FILTER (WHERE status <> 'transferred' AND cosmetic_code_id IS NULL) AS keys,
+                    count(DISTINCT game_id) FILTER (WHERE status <> 'transferred' AND cosmetic_code_id IS NULL) AS games,
+                    count(*) FILTER (WHERE origin = 'transfer' AND cosmetic_code_id IS NULL) AS received,
+                    count(*) FILTER (WHERE origin = 'prize' AND cosmetic_code_id IS NULL) AS from_prizes,
+                    count(*) FILTER (WHERE NOT code_seen AND status <> 'transferred' AND cosmetic_code_id IS NULL) AS sealed,
                     min(created_at) AS first, max(created_at) AS last
                FROM game_keys WHERE user_id = ?"
         );
@@ -432,10 +445,13 @@ final class UserInsights
             'totals'    => $totals,
             'transfers' => $transfers,
             'giveaways' => $stmt->fetch(),
-            'by_status' => $group("SELECT status AS k, count(*) AS n FROM game_keys WHERE user_id = ? GROUP BY status ORDER BY n DESC"),
-            'by_source' => $group("SELECT kp.code AS k, count(*) AS n FROM game_keys k JOIN key_platforms kp ON kp.id = k.key_platform_id WHERE k.user_id = ? AND k.status <> 'transferred' GROUP BY kp.code ORDER BY n DESC"),
-            'by_type'   => $group("SELECT key_type AS k, count(*) AS n FROM game_keys WHERE user_id = ? AND status <> 'transferred' GROUP BY key_type ORDER BY n DESC"),
-            'by_platform' => $group("SELECT gp.code AS k, count(*) AS n FROM game_keys k JOIN game_platforms gp ON gp.id = k.game_platform_id WHERE k.user_id = ? AND k.status <> 'transferred' GROUP BY gp.code ORDER BY n DESC"),
+            'by_origin' => $group("SELECT CASE origin WHEN 'own' THEN 'typed' WHEN 'transfer' THEN 'streamers' WHEN 'prize' THEN 'prizes' ELSE 'streamorg' END AS k, count(*) AS n
+                                     FROM game_keys WHERE user_id = ? AND status <> 'transferred' AND cosmetic_code_id IS NULL GROUP BY 1 ORDER BY n DESC"),
+            'by_status' => $group("SELECT status AS k, count(*) AS n FROM game_keys WHERE user_id = ? AND cosmetic_code_id IS NULL GROUP BY status ORDER BY n DESC"),
+            'looks'     => $group("SELECT status AS k, count(*) AS n FROM game_keys WHERE user_id = ? AND cosmetic_code_id IS NOT NULL GROUP BY status ORDER BY n DESC"),
+            'by_source' => $group("SELECT kp.code AS k, count(*) AS n FROM game_keys k JOIN key_platforms kp ON kp.id = k.key_platform_id WHERE k.user_id = ? AND k.status <> 'transferred' AND k.cosmetic_code_id IS NULL GROUP BY kp.code ORDER BY n DESC"),
+            'by_type'   => $group("SELECT key_type AS k, count(*) AS n FROM game_keys WHERE user_id = ? AND status <> 'transferred' AND cosmetic_code_id IS NULL GROUP BY key_type ORDER BY n DESC"),
+            'by_platform' => $group("SELECT gp.code AS k, count(*) AS n FROM game_keys k JOIN game_platforms gp ON gp.id = k.game_platform_id WHERE k.user_id = ? AND k.status <> 'transferred' AND k.cosmetic_code_id IS NULL GROUP BY gp.code ORDER BY n DESC"),
         ];
     }
 
