@@ -79,6 +79,10 @@ final class ChatBot
     public const TIMER_PLACEHOLDERS = ['channel'];
 
     public const CUSTOM_MAX = 50;
+
+    /** Most extra words (aliases) one command answers to. */
+    public const ALIASES_MAX = 5;
+
     public const TIMERS_MAX = 20;
     public const TIMER_MINUTES_MIN = 5;
     public const TIMER_MINUTES_MAX = 1440;
@@ -306,7 +310,7 @@ final class ChatBot
     public static function defaults(string $locale = self::FALLBACK_LOCALE): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT code, locale, trigger, response, messages, is_enabled, permission, cooldown_seconds
+            'SELECT code, locale, trigger, aliases, response, messages, is_enabled, permission, cooldown_seconds
                FROM bot_commands WHERE user_id IS NULL AND locale IN (?, ?)'
         );
         $stmt->execute([$locale, self::FALLBACK_LOCALE]);
@@ -330,9 +334,10 @@ final class ChatBot
         return $ordered;
     }
 
-    /** A command row with its messages decoded, every message of its built-in present. */
+    /** A command row with its messages and aliases decoded, every message of its built-in present. */
     private static function withMessages(array $row): array
     {
+        $row['aliases'] = self::aliasList($row['aliases'] ?? null);
         $stored = is_array($row['messages'] ?? null) ? $row['messages'] : (json_decode((string) ($row['messages'] ?? '{}'), true) ?: []);
         $row['messages'] = [];
 
@@ -361,7 +366,7 @@ final class ChatBot
     public static function commandsFor(int $userId): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT code, trigger, response, messages, is_enabled, permission, cooldown_seconds FROM bot_commands WHERE user_id = ?'
+            'SELECT code, trigger, aliases, response, messages, is_enabled, permission, cooldown_seconds FROM bot_commands WHERE user_id = ?'
         );
         $stmt->execute([$userId]);
         $personal = array_map(self::withMessages(...), array_column($stmt->fetchAll(), null, 'code'));
@@ -404,7 +409,7 @@ final class ChatBot
     }
 
     /**
-     * @return array{trigger:string, response:string, is_enabled:bool, permission:string, cooldown_seconds:int}
+     * @return array{trigger:string, aliases:list<string>, response:string, is_enabled:bool, permission:string, cooldown_seconds:int}
      * @throws UserError naming what is wrong
      */
     private static function parseCommand(array $input): array
@@ -418,6 +423,26 @@ final class ChatBot
             throw new UserError(__('ui.message.bot_trigger_invalid'));
         }
 
+        $aliases = [];
+
+        foreach (preg_split('/[\s,;]+/', strtolower((string) ($input['aliases'] ?? '')), -1, PREG_SPLIT_NO_EMPTY) as $word) {
+            $word = ltrim($word, '!?.#$%&*+~-');
+
+            if ($word === '' || $word === $trigger || in_array($word, $aliases, true)) {
+                continue;
+            }
+
+            if (!preg_match('/^[a-z0-9_]{1,25}$/', $word)) {
+                throw new UserError(sprintf(__('ui.message.bot_alias_invalid'), $word));
+            }
+
+            $aliases[] = $word;
+        }
+
+        if (count($aliases) > self::ALIASES_MAX) {
+            throw new UserError(sprintf(__('ui.message.bot_aliases_full'), self::ALIASES_MAX));
+        }
+
         if ($response === '' || mb_strlen($response) > self::RESPONSE_MAX) {
             throw new UserError(sprintf(__('ui.message.bot_response_invalid'), self::RESPONSE_MAX));
         }
@@ -428,6 +453,7 @@ final class ChatBot
 
         return [
             'trigger'          => $trigger,
+            'aliases'          => $aliases,
             'response'         => $response,
             'is_enabled'       => !empty($input['is_enabled']),
             'permission'       => $permission,
@@ -447,37 +473,38 @@ final class ChatBot
             throw new UserError(__('ui.message.invalid_input'));
         }
 
-        $others = $userId === null ? self::defaults($locale) : self::commandsFor($userId);
+        $words = self::wordsOf($command);
 
-        foreach ($others as $otherCode => $other) {
-            if ($otherCode !== $code && $other['trigger'] === $command['trigger']) {
-                throw new UserError(sprintf(__('ui.message.bot_trigger_taken'), $command['trigger']));
+        if ($userId === null) {
+            foreach (self::defaults($locale) as $otherCode => $other) {
+                if ($otherCode !== $code && ($taken = array_intersect($words, self::wordsOf($other))) !== []) {
+                    throw new UserError(sprintf(__('ui.message.bot_trigger_taken'), reset($taken)));
+                }
             }
-        }
-
-        if ($userId !== null) {
-            self::assertTriggerFree($userId, $command['trigger'], null, $code);
+        } else {
+            self::assertTriggerFree($userId, $words, null, $code);
         }
 
         $pdo = Database::connection();
 
         $pdo->prepare(
             $userId === null
-                ? 'INSERT INTO bot_commands (locale, code, trigger, response, messages, is_enabled, permission, cooldown_seconds)
-                   VALUES (:locale, :code, :trigger, :response, CAST(:messages AS jsonb), :enabled, :permission, :cooldown)
+                ? 'INSERT INTO bot_commands (locale, code, trigger, aliases, response, messages, is_enabled, permission, cooldown_seconds)
+                   VALUES (:locale, :code, :trigger, CAST(:aliases AS text[]), :response, CAST(:messages AS jsonb), :enabled, :permission, :cooldown)
                    ON CONFLICT (code, locale) WHERE user_id IS NULL DO UPDATE
-                      SET trigger = EXCLUDED.trigger, response = EXCLUDED.response, messages = EXCLUDED.messages,
+                      SET trigger = EXCLUDED.trigger, aliases = EXCLUDED.aliases, response = EXCLUDED.response, messages = EXCLUDED.messages,
                           is_enabled = EXCLUDED.is_enabled, permission = EXCLUDED.permission,
                           cooldown_seconds = EXCLUDED.cooldown_seconds, updated_at = now()'
-                : 'INSERT INTO bot_commands (user_id, code, trigger, response, messages, is_enabled, permission, cooldown_seconds)
-                   VALUES (:user, :code, :trigger, :response, CAST(:messages AS jsonb), :enabled, :permission, :cooldown)
+                : 'INSERT INTO bot_commands (user_id, code, trigger, aliases, response, messages, is_enabled, permission, cooldown_seconds)
+                   VALUES (:user, :code, :trigger, CAST(:aliases AS text[]), :response, CAST(:messages AS jsonb), :enabled, :permission, :cooldown)
                    ON CONFLICT (user_id, code) WHERE user_id IS NOT NULL DO UPDATE
-                      SET trigger = EXCLUDED.trigger, response = EXCLUDED.response, messages = EXCLUDED.messages,
+                      SET trigger = EXCLUDED.trigger, aliases = EXCLUDED.aliases, response = EXCLUDED.response, messages = EXCLUDED.messages,
                           is_enabled = EXCLUDED.is_enabled, permission = EXCLUDED.permission,
                           cooldown_seconds = EXCLUDED.cooldown_seconds, updated_at = now()'
         )->execute(($userId === null ? ['locale' => $locale] : ['user' => $userId]) + [
             'code'       => $code,
             'trigger'    => $command['trigger'],
+            'aliases'    => self::aliasArray($command['aliases'] ?? []),
             'response'   => $command['response'],
             'messages'   => json_encode((object) ($command['messages'] ?? []), JSON_UNESCAPED_UNICODE),
             'enabled'    => $command['is_enabled'] ? 'true' : 'false',
@@ -490,43 +517,101 @@ final class ChatBot
     }
 
     /**
-     * Refuses a trigger another command already answers to in this
-     * channel: a built-in one (as the channel uses it) or a custom one.
+     * Refuses words (a trigger and its aliases) another command already
+     * answers to in this channel, by its trigger or an alias: a built-in
+     * one (as the channel uses it) or a custom one.
      *
+     * @param list<string> $words
      * @throws UserError
      */
-    private static function assertTriggerFree(int $userId, string $trigger, ?int $customId, ?string $code = null): void
+    private static function assertTriggerFree(int $userId, array $words, ?int $customId, ?string $code = null): void
     {
         foreach (self::commandsFor($userId) as $otherCode => $other) {
-            if ($otherCode !== $code && $other['trigger'] === $trigger) {
-                throw new UserError(sprintf(__('ui.message.bot_trigger_taken'), $trigger));
+            if ($otherCode !== $code && ($taken = array_intersect($words, self::wordsOf($other))) !== []) {
+                throw new UserError(sprintf(__('ui.message.bot_trigger_taken'), reset($taken)));
             }
         }
 
-        $stmt = Database::connection()->prepare(
-            'SELECT 1 FROM bot_custom_commands WHERE user_id = ? AND trigger = ? AND id IS DISTINCT FROM CAST(? AS bigint)'
-        );
-        $stmt->execute([$userId, $trigger, $customId]);
-
-        if ($stmt->fetchColumn() !== false) {
-            throw new UserError(sprintf(__('ui.message.bot_trigger_taken'), $trigger));
+        foreach (self::customCommands($userId) as $other) {
+            if ((int) $other['id'] !== $customId && ($taken = array_intersect($words, self::wordsOf($other))) !== []) {
+                throw new UserError(sprintf(__('ui.message.bot_trigger_taken'), reset($taken)));
+            }
         }
+        $overlayWords = self::overlayWords($userId);
+
+        foreach (array_slice($words, 1) as $alias) {
+            if (in_array($alias, $overlayWords, true)) {
+                throw new UserError(sprintf(__('ui.message.bot_alias_overlay'), $alias));
+            }
+        }
+    }
+
+    /**
+     * The words a streamer's overlays answer to in chat (the shoutout
+     * overlay's commands, each alert's command): an alias must not take
+     * them, or the bot would answer it and the overlay would never run.
+     *
+     * @return list<string>
+     */
+    private static function overlayWords(int $userId): array
+    {
+        $words = [];
+
+        foreach (Overlays::forUser($userId) as $overlay) {
+            $settings = is_array($overlay['settings'] ?? null) ? $overlay['settings'] : [];
+
+            if ($overlay['type'] === 'shoutout') {
+                $words = [...$words, ...array_map('strval', (array) ($settings['commands'] ?? []))];
+            } elseif ($overlay['type'] === 'alert' && trim((string) ($settings['command'] ?? '')) !== '') {
+                $words[] = (string) $settings['command'];
+            }
+        }
+
+        return array_values(array_unique(array_map(static fn (string $w): string => strtolower(ltrim(trim($w), '!')), $words)));
+    }
+
+    /** @return list<string> a command's trigger and aliases */
+    private static function wordsOf(array $command): array
+    {
+        return [(string) $command['trigger'], ...self::aliasList($command['aliases'] ?? null)];
+    }
+
+    /**
+     * Aliases as a list, from the database's text[] ("{a,b}") or a list.
+     *
+     * @return list<string>
+     */
+    public static function aliasList(mixed $value): array
+    {
+        if (is_array($value)) {
+            return array_values(array_map('strval', $value));
+        }
+
+        $value = trim((string) $value, '{}');
+
+        return $value === '' ? [] : explode(',', $value);
+    }
+
+    /** @param list<string> $aliases checked words, written as a text[] literal */
+    private static function aliasArray(array $aliases): string
+    {
+        return '{' . implode(',', $aliases) . '}';
     }
 
     /** @return list<array<string,mixed>> a streamer's own commands, by trigger */
     public static function customCommands(int $userId): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT id, trigger, response, is_enabled, permission, cooldown_seconds
+            'SELECT id, trigger, aliases, response, is_enabled, permission, cooldown_seconds
                FROM bot_custom_commands WHERE user_id = ? ORDER BY trigger'
         );
         $stmt->execute([$userId]);
 
-        return $stmt->fetchAll();
+        return array_map(static fn (array $row): array => ['aliases' => self::aliasList($row['aliases'])] + $row, $stmt->fetchAll());
     }
 
     /**
-     * @return array{trigger:string, response:string, is_enabled:bool, permission:string, cooldown_seconds:int}
+     * @return array{trigger:string, aliases:list<string>, response:string, is_enabled:bool, permission:string, cooldown_seconds:int}
      * @throws UserError naming what is wrong
      */
     public static function customFromInput(array $input): array
@@ -541,12 +626,13 @@ final class ChatBot
      */
     public static function saveCustom(int $userId, ?int $id, array $command): void
     {
-        self::assertTriggerFree($userId, $command['trigger'], $id);
+        self::assertTriggerFree($userId, self::wordsOf($command), $id);
 
         $pdo  = Database::connection();
         $data = [
             'user'       => $userId,
             'trigger'    => $command['trigger'],
+            'aliases'    => self::aliasArray($command['aliases'] ?? []),
             'response'   => $command['response'],
             'enabled'    => $command['is_enabled'] ? 'true' : 'false',
             'permission' => $command['permission'],
@@ -559,13 +645,13 @@ final class ChatBot
             }
 
             $pdo->prepare(
-                'INSERT INTO bot_custom_commands (user_id, trigger, response, is_enabled, permission, cooldown_seconds)
-                 VALUES (:user, :trigger, :response, :enabled, :permission, :cooldown)'
+                'INSERT INTO bot_custom_commands (user_id, trigger, aliases, response, is_enabled, permission, cooldown_seconds)
+                 VALUES (:user, :trigger, CAST(:aliases AS text[]), :response, :enabled, :permission, :cooldown)'
             )->execute($data);
         } else {
             $stmt = $pdo->prepare(
                 'UPDATE bot_custom_commands
-                    SET trigger = :trigger, response = :response, is_enabled = :enabled, permission = :permission,
+                    SET trigger = :trigger, aliases = CAST(:aliases AS text[]), response = :response, is_enabled = :enabled, permission = :permission,
                         cooldown_seconds = :cooldown, updated_at = now()
                   WHERE id = :id AND user_id = :user'
             );
@@ -756,12 +842,14 @@ final class ChatBot
     /** Drops a streamer's own version of a command: their channel uses the default again. */
     public static function resetCommand(int $userId, string $code): void
     {
-        $default = self::defaults(self::localeOf($userId))[$code]['trigger'] ?? null;
-        $stmt    = Database::connection()->prepare('SELECT 1 FROM bot_custom_commands WHERE user_id = ? AND trigger = ?');
-        $stmt->execute([$userId, $default]);
+        $default = self::defaults(self::localeOf($userId))[$code] ?? null;
 
-        if ($stmt->fetchColumn() !== false) {
-            throw new UserError(sprintf(__('ui.message.bot_trigger_taken'), $default));
+        if ($default !== null) {
+            foreach (self::customCommands($userId) as $other) {
+                if (($taken = array_intersect(self::wordsOf($default), self::wordsOf($other))) !== []) {
+                    throw new UserError(sprintf(__('ui.message.bot_trigger_taken'), reset($taken)));
+                }
+            }
         }
 
         Database::connection()->prepare('DELETE FROM bot_commands WHERE user_id = ? AND code = ?')->execute([$userId, $code]);

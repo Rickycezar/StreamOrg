@@ -16,7 +16,7 @@ $placeholders = implode(' ', array_map(static fn (string $p): string => '{' . $p
     <?php if (!empty($locale)): ?><input type="hidden" name="locale" value="<?= e($locale) ?>"><?php endif; ?>
 
     <div class="card-head">
-        <h3><code><?= e($prefix . $command['trigger']) ?></code></h3>
+        <h3><code><?= e($prefix . $command['trigger']) ?></code><?php foreach ($command['aliases'] ?? [] as $alias): ?> <code class="muted"><?= e($prefix . $alias) ?></code><?php endforeach; ?></h3>
         <span class="badge <?= $command['is_enabled'] ? 'ok' : 'off' ?>"><?= e(__($command['is_enabled'] ? 'ui.label.on' : 'ui.label.off')) ?></span>
         <?php if ($streamer): ?>
             <span class="badge"><?= e(__($personal ? 'ui.label.bot_personal' : 'ui.label.bot_default')) ?></span>
@@ -47,6 +47,11 @@ $placeholders = implode(' ', array_map(static fn (string $p): string => '{' . $p
             </span>
         </label>
     </div>
+    <label>
+        <span><?= e(__('ui.field.bot_aliases')) ?></span>
+        <input type="text" name="aliases" value="<?= e(implode(' ', $command['aliases'] ?? [])) ?>" maxlength="160" pattern="[!a-z0-9_ ,]*" autocomplete="off" placeholder="<?= e(__('ui.label.bot_aliases_example')) ?>">
+        <small class="muted"><?= e(sprintf(__('ui.label.bot_aliases_help'), ChatBot::ALIASES_MAX)) ?></small>
+    </label>
     <label>
         <span><?= e(__('ui.field.bot_response')) ?></span>
         <textarea name="response" rows="2" required maxlength="<?= ChatBot::RESPONSE_MAX ?>"><?= e($command['response']) ?></textarea>

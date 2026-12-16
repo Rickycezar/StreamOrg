@@ -78,3 +78,17 @@ test('hidden built-ins are never answered, even switched on', () => {
     assert.equal(book.match(7, '!', '!entrar natal'), null);
     assert.equal(book.builtinsFor(7).has('join'), false);
 });
+
+test('aliases answer like the trigger, and never take another command\'s trigger', () => {
+    const book = new CommandBook();
+    book.load(
+        [heartbeat, { ...heartbeat, userId: 7, aliases: ['ping', 'discord'] }],
+        [{ userId: 7, code: 'custom', trigger: 'discord', aliases: ['dc'], response: 'x', enabled: true, permission: 'everyone', cooldown: 0 }],
+    );
+
+    assert.equal(book.match(7, '!', '!PING now')?.code, 'heartbeat');
+    assert.equal(book.match(7, '!', '!ping')?.trigger, 'heartbeat');
+    assert.equal(book.match(7, '!', '!discord')?.code, 'custom');
+    assert.equal(book.match(7, '!', '!dc')?.code, 'custom');
+    assert.equal(book.match(1, '!', '!ping'), null);
+});

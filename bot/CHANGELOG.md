@@ -10,6 +10,19 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
+## 0.7.4 — 2026-12-16
+
+Needs migration 086 (StreamOrg 0.18.4 is released first).
+
+### Added
+- Commands answer to their aliases (the other words set on the site).
+  A command's main word always wins over another command's alias.
+
+### Changed
+- `!prizes` (`!premios`) with several giveaways running lists each one
+  as the command to type: `!premios natal (Natal de Chaves) · !premios
+  niver (Aniversário)`.
+
 ## 0.7.3 — 2026-12-15
 
 Needs migration 083 (StreamOrg 0.17.4 is released first).

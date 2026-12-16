@@ -35,6 +35,11 @@ $value = static fn (string $key, mixed $default) => $command[$key] ?? $default;
         </label>
     </div>
     <label>
+        <span><?= e(__('ui.field.bot_aliases')) ?></span>
+        <input type="text" name="aliases" value="<?= e(implode(' ', (array) $value('aliases', []))) ?>" maxlength="160" pattern="[!a-z0-9_ ,]*" autocomplete="off" placeholder="<?= e(__('ui.label.bot_aliases_example')) ?>">
+        <small class="muted"><?= e(sprintf(__('ui.label.bot_aliases_help'), ChatBot::ALIASES_MAX)) ?></small>
+    </label>
+    <label>
         <span><?= e(__('ui.field.bot_response')) ?></span>
         <textarea name="response" rows="2" required maxlength="<?= ChatBot::RESPONSE_MAX ?>"><?= e((string) $value('response', '')) ?></textarea>
         <small class="muted"><?= e(sprintf(__('ui.label.bot_placeholders'), '{user} {channel} {target}')) ?> · <?= e(__('ui.message.bot_target_hint')) ?></small>

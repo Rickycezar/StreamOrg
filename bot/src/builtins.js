@@ -98,6 +98,15 @@ async function join(ctx) {
     return say(entered ? ctx.command.response : message(ctx.command, 'already'), { user, giveaway: chosen.title });
 }
 
+/**
+ * One giveaway in the !prizes list, ready to copy: the command with its
+ * keyword and, in brackets, its name (shortened): "!premios natal (Natal de Chaves)".
+ */
+function prizesChoice(ctx, g) {
+    const title = g.title.length > 40 ? `${g.title.slice(0, 39).trimEnd()}…` : g.title;
+    return g.keyword ? `${ctx.prefix}${ctx.command.trigger} ${g.keyword} (${title})` : title;
+}
+
 async function prizes(ctx) {
     const list = (await ctx.store.giveaways(ctx.channel.userId)).filter((g) => g.status === 'open' || g.status === 'planned');
     const user = ctx.user.displayName;
@@ -105,7 +114,7 @@ async function prizes(ctx) {
     if (list.length === 0) return say(message(ctx.command, 'none'), { user });
 
     const name = argument(ctx.text);
-    const names = list.map((g) => g.title).join(' · ');
+    const names = list.map((g) => prizesChoice(ctx, g)).join(' · ');
     let chosen = null;
 
     if (name === '') {

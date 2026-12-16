@@ -5,6 +5,30 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.18.4 — 2026-12-16
+
+### Added
+- Chat bot commands can answer to other words too ("Also answers to",
+  up to five per command, built-in or custom). None are added by
+  default; a word another command or an overlay answers to is refused.
+- Giveaways: finished and canceled giveaways move to an Archived tab.
+- The giveaway keyword fills in from the name (change it if you like),
+  and the field explains what viewers type in chat.
+
+### Changed
+- An archived giveaway frees its keyword for a new one.
+- "!prizes" (!premios) with several giveaways running lists each as the
+  command to type with its keyword and name.
+- Battle: "Apply to the game" sits at the top of the options and stays
+  in view while scrolling them.
+
+### Database
+- 086_bot_command_aliases: extra words for bot commands.
+- 087_giveaway_keyword_active_only: keywords unique among active
+  giveaways only.
+- 088_prizes_list_keywords: the default !prizes question fits the new
+  list.
+
 ## 0.18.3 — 2026-12-16
 
 ### Changed

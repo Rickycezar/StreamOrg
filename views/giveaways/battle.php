@@ -99,8 +99,9 @@ $current = (array) $config['options'];
     </div>
 
         <form class="card game-draw-options" data-game-draw-options autocomplete="off">
-            <div class="card-head">
+            <div class="card-head game-draw-options-bar">
                 <h2><?= e(__('ui.game_draw.options')) ?></h2>
+                <button type="submit" class="btn primary"><?= e(__('ui.game_draw.apply')) ?></button>
             </div>
             <p class="muted small"><?= e(__('ui.game_draw.options_hint')) ?></p>
             <fieldset class="inset">
@@ -172,9 +173,6 @@ $current = (array) $config['options'];
                     </div>
                 </fieldset>
             <?php endforeach; ?>
-            <div class="card-actions">
-                <button type="submit" class="btn primary"><?= e(__('ui.game_draw.apply')) ?></button>
-            </div>
         </form>
 </div>
 <?php endif; ?>

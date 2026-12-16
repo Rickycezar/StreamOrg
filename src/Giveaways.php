@@ -54,6 +54,33 @@ final class Giveaways
     }
 
     /**
+     * Whether another active giveaway of this streamer (planned, open or
+     * closed) already uses the keyword. Archived ones (finished, canceled)
+     * free theirs.
+     */
+    public static function keywordTaken(int $userId, string $keyword, ?int $exceptId = null): bool
+    {
+        $stmt = Database::connection()->prepare(
+            "SELECT 1 FROM giveaways WHERE user_id = ? AND keyword = ? AND id IS DISTINCT FROM CAST(? AS bigint) AND status NOT IN ('finished', 'cancelled')"
+        );
+        $stmt->execute([$userId, $keyword, $exceptId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /** @return list<string> the keywords the streamer's active giveaways use, but $exceptId's */
+    public static function activeKeywords(int $userId, ?int $exceptId = null): array
+    {
+        $stmt = Database::connection()->prepare(
+            "SELECT keyword FROM giveaways WHERE user_id = ? AND keyword IS NOT NULL AND NOT is_direct
+                AND id IS DISTINCT FROM CAST(? AS bigint) AND status NOT IN ('finished', 'cancelled')"
+        );
+        $stmt->execute([$userId, $exceptId]);
+
+        return array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /**
      * The ways to take part a giveaway form offers.
      *
      * @return list<string>

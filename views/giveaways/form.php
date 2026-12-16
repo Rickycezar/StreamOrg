@@ -9,6 +9,11 @@
 $g = $g ?? null;
 $v = static fn (string $key, string $default = ''): string => (string) ($g[$key] ?? $default);
 $local = static fn (?string $at): string => $at ? substr(str_replace(' ', 'T', $at), 0, 16) : '';
+$botCommands = ChatBot::commandsFor((int) Auth::id());
+$botPrefix   = ChatBot::account()['command_prefix'];
+$prizesWord  = $botPrefix . ($botCommands['prizes']['trigger'] ?? 'prizes');
+$joinWord    = isset($botCommands['join']) && in_array('chat', Giveaways::entryMethods(), true) ? $botPrefix . $botCommands['join']['trigger'] : null;
+$example     = $v('keyword') !== '' ? $v('keyword') : __('ui.label.keyword_example');
 ?>
 <form id="<?= e($formId) ?>" method="post" action="<?= e(url($g ? '/giveaways/update' : '/giveaways')) ?>" class="subform hidden" autocomplete="off">
     <?= Csrf::field() ?>
@@ -16,13 +21,19 @@ $local = static fn (?string $at): string => $at ? substr(str_replace(' ', 'T', $
     <div class="grid">
         <label class="grow">
             <span><?= e(__('ui.field.giveaway_name')) ?></span>
-            <input type="text" name="title" value="<?= e($v('title')) ?>" maxlength="120" required placeholder="<?= e(__('ui.label.giveaway_name_hint')) ?>">
+            <input type="text" name="title" value="<?= e($v('title')) ?>" maxlength="120" required placeholder="<?= e(__('ui.label.giveaway_name_hint')) ?>" data-keyword-source>
         </label>
         <label>
             <span><?= e(__('ui.field.keyword')) ?></span>
-            <input type="text" name="keyword" value="<?= e($v('keyword')) ?>" required pattern="[a-z0-9_]{2,20}" maxlength="20" placeholder="mega">
-            <small class="muted"><?= e(__('ui.label.keyword_hint')) ?></small>
+            <input type="text" name="keyword" value="<?= e($v('keyword')) ?>" required pattern="[a-z0-9_]{2,20}" maxlength="20" placeholder="<?= e(__('ui.label.keyword_example')) ?>"
+                   data-keyword data-keyword-taken="<?= e(json_encode(Giveaways::activeKeywords((int) Auth::id(), $g === null ? null : (int) $g['id']))) ?>"
+                   data-keyword-words="<?= e(__('ui.label.keyword_skip_words')) ?>"<?= $v('keyword') === '' ? ' data-keyword-auto' : '' ?>>
         </label>
+    </div>
+    <div class="field-help keyword-help">
+        <p class="small"><?= sprintf(e(__('ui.label.keyword_what')), '<code>' . e($prizesWord) . ' <span data-keyword-example>' . e($example) . '</span></code>') ?>
+            <?php if ($joinWord !== null): ?><?= sprintf(e(__('ui.label.keyword_join')), '<code>' . e($joinWord) . ' <span data-keyword-example>' . e($example) . '</span></code>') ?><?php endif; ?></p>
+        <p class="small muted"><?= e(__('ui.label.keyword_rules')) ?></p>
     </div>
     <label>
         <span><?= e(__('ui.field.rules')) ?></span>

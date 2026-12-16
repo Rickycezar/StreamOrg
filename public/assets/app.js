@@ -3902,6 +3902,56 @@
     }
 
     /**
+     * A giveaway's keyword, filled from its name while the person has not
+     * typed one: the first word that says something (not "giveaway", "the",
+     * "de"...), without accents, cut to 20 characters, with _2, _3... when
+     * an active giveaway already uses it. Typing in the field stops it;
+     * emptying it starts it again.
+     * The examples in the field's help follow what it holds.
+     */
+    function keywordFrom(title, skip, taken) {
+        const words = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+            .replace(/[^a-z0-9]+/g, ' ').trim().split(' ')
+            .filter(function (w) { return w !== '' && skip.indexOf(w) === -1 && !/^(19|20)\d\d$/.test(w); });
+        if (!words.length) return '';
+        let word = words[0].length < 3 && words[1] ? words[0] + '_' + words[1] : words[0];
+        word = word.slice(0, 20);
+        if (word.length < 2) return '';
+        let candidate = word;
+        for (let n = 2; taken.indexOf(candidate) !== -1 && n < 100; n++) candidate = word.slice(0, 20 - String(n).length - 1) + '_' + n;
+        return candidate;
+    }
+
+    onPage(function () {
+        document.querySelectorAll('input[data-keyword]').forEach(function (field) {
+            const form = field.form;
+            const source = form && form.querySelector('[data-keyword-source]');
+            const skip = (field.dataset.keywordWords || '').split(',').map(function (w) { return w.trim(); });
+            let taken = [];
+            try { taken = JSON.parse(field.dataset.keywordTaken || '[]'); } catch (e) { taken = []; }
+
+            const showExample = function () {
+                const value = field.value.trim();
+                if (!value) return;
+                form.querySelectorAll('[data-keyword-example]').forEach(function (span) { span.textContent = value; });
+            };
+
+            if (source) {
+                source.addEventListener('input', function () {
+                    if (!field.hasAttribute('data-keyword-auto')) return;
+                    field.value = keywordFrom(source.value, skip, taken);
+                    showExample();
+                });
+            }
+            field.addEventListener('input', function () {
+                field.value = field.value.toLowerCase().replace(/[^a-z0-9_]/g, '');
+                if (field.value === '') field.setAttribute('data-keyword-auto', ''); else field.removeAttribute('data-keyword-auto');
+                showExample();
+            });
+        });
+    });
+
+    /**
      * Column chooser: tick the columns to show, and put them in any order,
      * by dragging or with the arrows. Saved per user and table.
      */

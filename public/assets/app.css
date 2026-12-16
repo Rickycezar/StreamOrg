@@ -3871,6 +3871,7 @@ tr.page-hidden { display: none !important; }
 .game-draw-message.error { background: var(--danger-bg); color: var(--danger); }
 .game-draw-stage { margin: 0 0 1.1rem; border-radius: var(--radius); overflow: hidden; background: #000; aspect-ratio: 16 / 9; width: 100%; }
 .game-draw-stage iframe { display: block; width: 100%; height: 100%; border: 0; }
+.game-draw-options-bar { position: sticky; top: 62px; z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: -.5rem -.5rem .5rem; padding: .5rem; background: var(--surface); border-radius: 8px; }
 .game-draw-options .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); align-items: start; }
 .game-texts-head > p { margin: 0 0 .8rem; }
 .game-texts-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; }

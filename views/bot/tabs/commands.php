@@ -43,7 +43,7 @@
                                 <button type="submit" class="btn small danger-btn" data-confirm="<?= e(sprintf(__('ui.message.bot_delete_command'), $prefix . $command['trigger'])) ?>"><?= icon_label('trash', __('ui.action.delete')) ?></button>
                             </form>
                         </td>
-                        <td data-card-title data-label="<?= e(__('ui.field.bot_trigger')) ?>"><code><?= e($prefix . $command['trigger']) ?></code><?php if (!$command['is_enabled']): ?> <span class="badge off"><?= e(__('ui.label.off')) ?></span><?php endif; ?></td>
+                        <td data-card-title data-label="<?= e(__('ui.field.bot_trigger')) ?>"><code><?= e($prefix . $command['trigger']) ?></code><?php foreach ($command['aliases'] as $alias): ?> <code class="muted"><?= e($prefix . $alias) ?></code><?php endforeach; ?><?php if (!$command['is_enabled']): ?> <span class="badge off"><?= e(__('ui.label.off')) ?></span><?php endif; ?></td>
                         <td class="bot-reply" data-label="<?= e(__('ui.field.bot_response')) ?>"><?= e(mb_strimwidth($command['response'], 0, 90, '…')) ?></td>
                         <td data-label="<?= e(__('ui.field.bot_permission')) ?>"><?= e(__('ui.bot_permission.' . $command['permission'])) ?></td>
                         <td data-label="<?= e(__('ui.field.bot_cooldown')) ?>"><?= (int) $command['cooldown_seconds'] ?> s</td>

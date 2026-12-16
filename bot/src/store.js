@@ -449,7 +449,7 @@ export class Store {
     /** Every command row: the defaults (userId null) and the streamers' own versions. */
     async commands() {
         const { rows } = await this.pool.query(
-            'SELECT user_id, locale, code, trigger, response, messages, is_enabled, permission, cooldown_seconds FROM bot_commands'
+            'SELECT user_id, locale, code, trigger, aliases, response, messages, is_enabled, permission, cooldown_seconds FROM bot_commands'
         );
 
         return rows.map((row) => ({
@@ -458,6 +458,7 @@ export class Store {
             messages: row.messages || {},
             code: row.code,
             trigger: row.trigger,
+            aliases: row.aliases || [],
             response: row.response,
             enabled: row.is_enabled,
             permission: row.permission,
@@ -468,13 +469,14 @@ export class Store {
     /** Every streamer's own commands. */
     async customCommands() {
         const { rows } = await this.pool.query(
-            'SELECT user_id, trigger, response, is_enabled, permission, cooldown_seconds FROM bot_custom_commands WHERE is_enabled'
+            'SELECT user_id, trigger, aliases, response, is_enabled, permission, cooldown_seconds FROM bot_custom_commands WHERE is_enabled'
         );
 
         return rows.map((row) => ({
             userId: Number(row.user_id),
             code: 'custom',
             trigger: row.trigger,
+            aliases: row.aliases || [],
             response: row.response,
             enabled: row.is_enabled,
             permission: row.permission,

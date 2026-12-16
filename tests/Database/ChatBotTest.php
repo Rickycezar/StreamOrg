@@ -52,7 +52,7 @@ final class ChatBotTest extends DatabaseTestCase
     public function testCommandInputIsCleanedUp(): void
     {
         self::assertSame(
-            ['trigger' => 'ping', 'response' => 'pong {user}', 'is_enabled' => true, 'permission' => 'moderator', 'cooldown_seconds' => 5, 'messages' => []],
+            ['trigger' => 'ping', 'aliases' => [], 'response' => 'pong {user}', 'is_enabled' => true, 'permission' => 'moderator', 'cooldown_seconds' => 5, 'messages' => []],
             ChatBot::commandFromInput('heartbeat', self::INPUT)
         );
         self::assertSame(
@@ -109,6 +109,41 @@ final class ChatBotTest extends DatabaseTestCase
 
         self::assertSame('heartbeat', ChatBot::commandsFor($mine)['heartbeat']['trigger']);
         self::assertFalse(ChatBot::commandsFor($mine)['heartbeat']['personal']);
+    }
+
+    public function testAliasesAreCleanedSavedAndNeverClash(): void
+    {
+        $mine = $this->createUser('phpunit_bot_alias');
+
+        $input = ChatBot::commandFromInput('heartbeat', ['aliases' => '!Ping, ping beat heartbeat'] + self::INPUT);
+        self::assertSame(['beat', 'heartbeat'], $input['aliases'], 'The trigger itself and repeats are dropped.');
+
+        ChatBot::saveCommand($mine, 'heartbeat', ChatBot::commandFromInput('heartbeat', ['aliases' => 'beat alive'] + self::INPUT));
+        self::assertSame(['beat', 'alive'], ChatBot::commandsFor($mine)['heartbeat']['aliases']);
+
+        ChatBot::saveCustom($mine, null, ChatBot::customFromInput(['trigger' => 'discord', 'aliases' => 'dc', 'response' => 'x', 'permission' => 'everyone', 'cooldown_seconds' => 0, 'is_enabled' => 1]));
+        self::assertSame(['dc'], ChatBot::customCommands($mine)[0]['aliases']);
+
+        foreach (['beat' => 'an alias of a built-in', 'ping' => 'a built-in trigger'] as $word => $why) {
+            try {
+                ChatBot::saveCustom($mine, null, ChatBot::customFromInput(['trigger' => 'other', 'aliases' => $word, 'response' => 'x', 'permission' => 'everyone', 'cooldown_seconds' => 0]));
+                self::fail('An alias must not take ' . $why . '.');
+            } catch (UserError) {
+                self::assertCount(1, ChatBot::customCommands($mine));
+            }
+        }
+
+        Overlays::create($mine, 'shoutout');
+
+        try {
+            ChatBot::saveCustom($mine, null, ChatBot::customFromInput(['trigger' => 'other', 'aliases' => 'so', 'response' => 'x', 'permission' => 'everyone', 'cooldown_seconds' => 0]));
+            self::fail('An alias must not take the shoutout overlay\'s command.');
+        } catch (UserError $e) {
+            self::assertStringContainsString('!so', $e->getMessage());
+        }
+
+        $this->expectException(UserError::class);
+        ChatBot::commandFromInput('heartbeat', ['aliases' => 'a b c d e f'] + self::INPUT);
     }
 
     public function testChannelsAreAddedByTheStreamerAndBlockedByAnAdmin(): void

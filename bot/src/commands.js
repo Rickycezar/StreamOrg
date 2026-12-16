@@ -137,7 +137,7 @@ export class CommandBook {
     }
 
     /**
-     * @param {Array<{userId: ?number, code: string, trigger: string, response: string, enabled: boolean, permission: string, cooldown: number}>} rows
+     * @param {Array<{userId: ?number, code: string, trigger: string, aliases?: string[], response: string, enabled: boolean, permission: string, cooldown: number}>} rows
      * @param {Array<object>} custom the streamers' own commands, same shape with code "custom"
      */
     load(rows, custom = []) {
@@ -185,19 +185,26 @@ export class CommandBook {
         return builtins;
     }
 
-    /** The commands in force in one streamer's channel, by trigger. */
+    /**
+     * The commands in force in one streamer's channel, by trigger and by
+     * alias. A main trigger always wins over another command's alias.
+     */
     forUser(userId, locale = FALLBACK_LOCALE) {
         const cacheKey = `${userId}:${locale}`;
 
         if (!this.byUser.has(cacheKey)) {
             const triggers = new Map();
+            const enabled = [
+                ...[...this.builtinsFor(userId, locale).values()].filter((command) => command.enabled),
+                ...(this.custom?.get(userId) || []).filter((command) => command.enabled),
+            ];
 
-            for (const command of this.builtinsFor(userId, locale).values()) {
-                if (command.enabled) triggers.set(command.trigger, command);
-            }
+            for (const command of enabled) triggers.set(command.trigger, command);
 
-            for (const command of this.custom?.get(userId) || []) {
-                if (command.enabled) triggers.set(command.trigger, command);
+            for (const command of enabled) {
+                for (const alias of command.aliases || []) {
+                    if (!triggers.has(alias)) triggers.set(alias, command);
+                }
             }
 
             this.byUser.set(cacheKey, triggers);

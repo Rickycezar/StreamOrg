@@ -25,12 +25,15 @@ final class GiveawayController
                     coalesce(g.ends_at, g.starts_at, g.created_at) DESC"
         );
         $stmt->execute([Auth::id()]);
+        $all = $stmt->fetchAll();
 
         View::render('giveaways/index', [
             'join'      => isset(ChatBot::commandsFor((int) Auth::id())['join'])
                 ? ChatBot::account()['command_prefix'] . ChatBot::commandsFor((int) Auth::id())['join']['trigger'] . ' '
                 : '',
-            'giveaways' => $stmt->fetchAll(),
+            'tab'       => ($_GET['tab'] ?? '') === 'archived' ? 'archived' : 'active',
+            'giveaways' => array_values(array_filter($all, static fn (array $g): bool => !in_array($g['status'], Giveaways::ENDED, true))),
+            'archived'  => array_values(array_filter($all, static fn (array $g): bool => in_array($g['status'], Giveaways::ENDED, true))),
             'content'   => self::contentOptions(),
         ], __('ui.nav.giveaways'));
     }
@@ -148,7 +151,7 @@ final class GiveawayController
 
         $giveaway = self::posted();
         $back     = '/giveaways/show?id=' . (int) $giveaway['id'];
-        $input    = self::input($back, (int) $giveaway['id']);
+        $input    = self::input($back, (int) $giveaway['id'], in_array($giveaway['status'], Giveaways::ENDED, true));
 
         if ($input['mode'] !== $giveaway['winner_mode'] && Giveaways::hasWinners((int) $giveaway['id'])) {
             flash('error', __('ui.message.giveaway_mode_locked'));
@@ -191,6 +194,11 @@ final class GiveawayController
 
         if (!in_array($status, self::NEXT[$giveaway['status']] ?? [], true)) {
             flash('error', __('ui.message.invalid_input'));
+            redirect($back);
+        }
+
+        if (!in_array($status, Giveaways::ENDED, true) && Giveaways::keywordTaken((int) Auth::id(), (string) $giveaway['keyword'], (int) $giveaway['id'])) {
+            flash('error', sprintf(__('ui.message.giveaway_keyword_back'), (string) $giveaway['keyword']));
             redirect($back);
         }
 
@@ -535,7 +543,7 @@ final class GiveawayController
      *
      * @return array<string, mixed> parameters for the INSERT / UPDATE
      */
-    private static function input(string $back, ?int $giveawayId = null): array
+    private static function input(string $back, ?int $giveawayId = null, bool $archived = false): array
     {
         $title   = trim((string) ($_POST['title'] ?? ''));
         $keyword = strtolower(trim((string) ($_POST['keyword'] ?? '')));
@@ -556,13 +564,8 @@ final class GiveawayController
 
         $pdo = Database::connection();
 
-        if ($error === null) {
-            $stmt = $pdo->prepare('SELECT 1 FROM giveaways WHERE user_id = ? AND keyword = ? AND id IS DISTINCT FROM ?');
-            $stmt->execute([Auth::id(), $keyword, $giveawayId]);
-
-            if ($stmt->fetchColumn()) {
-                $error = 'ui.message.giveaway_keyword_taken';
-            }
+        if ($error === null && !$archived && Giveaways::keywordTaken((int) Auth::id(), $keyword, $giveawayId)) {
+            $error = 'ui.message.giveaway_keyword_taken';
         }
 
         if ($error === null && $stream !== null) {

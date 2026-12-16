@@ -1,21 +1,12 @@
 <?php
-/** @var array $giveaways @var array $content @var string $join what viewers type before a giveaway's keyword ('' while the join command is hidden) */
-?>
-<div class="page-head">
-    <h1><?= e(__('ui.nav.giveaways')) ?></h1>
-    <?php $helpPage = 'giveaways'; require dirname(__DIR__) . '/partials/help_link.php'; ?>
-    <button type="button" class="btn primary" data-new data-modal-form="#new-giveaway"
-            data-modal-title="<?= e(__('ui.action.new_giveaway')) ?>"><?= e(__('ui.action.new_giveaway')) ?></button>
-</div>
-<p class="muted"><?= e(__('ui.message.giveaways_intro')) ?></p>
-
-<?php $g = null; $formId = 'new-giveaway'; require __DIR__ . '/form.php'; ?>
-
-<?php if ($giveaways === []): ?>
-    <section class="card"><p class="empty"><?= e(__('ui.message.giveaways_empty')) ?></p></section>
-<?php else: ?>
-    <div class="giveaway-list">
-        <?php foreach ($giveaways as $g): ?>
+/**
+ * Sponsorships → Giveaways: the active ones (planned, open, closed) and,
+ * on their own tab, the archived ones (finished, canceled).
+ *
+ * @var array $giveaways active @var array $archived finished and canceled @var string $tab active|archived
+ * @var array $content @var string $join what viewers type before a giveaway's keyword ('' while the join command is hidden)
+ */
+$card = static function (array $g) use ($join): void { ?>
             <a class="card link giveaway-card status-<?= e($g['status']) ?>" href="<?= e(url('/giveaways/show?id=' . (int) $g['id'])) ?>">
                 <span class="giveaway-card-head">
                     <strong><?= e($g['title']) ?></strong>
@@ -35,6 +26,36 @@
                     <small class="muted"><?= e(__('ui.field.during_content')) ?>: <?= e(mb_strimwidth($g['content_title'], 0, 70, '…')) ?></small>
                 <?php endif; ?>
             </a>
-        <?php endforeach; ?>
-    </div>
-<?php endif; ?>
+<?php };
+?>
+<div class="page-head">
+    <h1><?= e(__('ui.nav.giveaways')) ?></h1>
+    <?php $helpPage = 'giveaways'; require dirname(__DIR__) . '/partials/help_link.php'; ?>
+    <button type="button" class="btn primary" data-new data-modal-form="#new-giveaway"
+            data-modal-title="<?= e(__('ui.action.new_giveaway')) ?>"><?= e(__('ui.action.new_giveaway')) ?></button>
+</div>
+<p class="muted"><?= e(__('ui.message.giveaways_intro')) ?></p>
+
+<?php $g = null; $formId = 'new-giveaway'; require __DIR__ . '/form.php'; ?>
+
+<?= View::partial('partials/tabs', ['name' => 'giveaways', 'active' => $tab, 'tabs' => [
+    'active'   => sprintf(__('ui.label.giveaways_active'), count($giveaways)),
+    'archived' => sprintf(__('ui.label.giveaways_archived'), count($archived)),
+]]) ?>
+
+<div data-tab-panel="active"<?= $tab === 'active' ? '' : ' hidden' ?>>
+    <?php if ($giveaways === []): ?>
+        <section class="card"><p class="empty"><?= e(__($archived === [] ? 'ui.message.giveaways_empty' : 'ui.message.giveaways_none_active')) ?></p></section>
+    <?php else: ?>
+        <div class="giveaway-list"><?php foreach ($giveaways as $g) { $card($g); } ?></div>
+    <?php endif; ?>
+</div>
+
+<div data-tab-panel="archived"<?= $tab === 'archived' ? '' : ' hidden' ?>>
+    <p class="muted small"><?= e(__('ui.message.giveaways_archived_help')) ?></p>
+    <?php if ($archived === []): ?>
+        <section class="card"><p class="empty"><?= e(__('ui.message.giveaways_archived_empty')) ?></p></section>
+    <?php else: ?>
+        <div class="giveaway-list"><?php foreach ($archived as $g) { $card($g); } ?></div>
+    <?php endif; ?>
+</div>

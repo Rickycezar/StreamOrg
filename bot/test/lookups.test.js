@@ -77,10 +77,10 @@ test('joining: by keyword or the only open one, once; unknown keywords list the 
 test('prizes: the link of the named giveaway; without a name it asks which, and names the ones not closed', async () => {
     const prizes = command('prizes', '🎁 Prêmios de {giveaway}: {link}', { ask: 'Qual sorteio? {command} <nome>: {list}', unknown: 'Não achei "{name}". Tente: {list}', none: 'Nenhum.' }, 'premios');
 
-    assert.deepEqual(await runLookup('prizes', ctx('prizes', '!premios', prizes)), ['Qual sorteio? !premios <nome>: Natal de Chaves · Aniversário']);
+    assert.deepEqual(await runLookup('prizes', ctx('prizes', '!premios', prizes)), ['Qual sorteio? !premios <nome>: !premios natal (Natal de Chaves) · !premios niver (Aniversário)']);
     assert.deepEqual(await runLookup('prizes', ctx('prizes', '!premios aniversario', prizes)), ['🎁 Prêmios de Aniversário: https://streamorg.com.br/giveaway?g=def456def456']);
     assert.deepEqual(await runLookup('prizes', ctx('prizes', '!premios natal', prizes)), ['🎁 Prêmios de Natal de Chaves: https://streamorg.com.br/giveaway?g=abc123abc123']);
-    assert.deepEqual(await runLookup('prizes', ctx('prizes', '!premios pascoa', prizes)), ['Não achei "pascoa". Tente: Natal de Chaves · Aniversário']);
+    assert.deepEqual(await runLookup('prizes', ctx('prizes', '!premios pascoa', prizes)), ['Não achei "pascoa". Tente: !premios natal (Natal de Chaves) · !premios niver (Aniversário)']);
 
     const one = store({ giveaways: async () => [{ id: 1, title: 'Só um', status: 'open', keyword: 'um', entryMethod: 'manual', publicCode: 'aaa' }] });
     assert.deepEqual(await runLookup('prizes', ctx('prizes', '!premios', prizes, { store: one })), ['🎁 Prêmios de Só um: https://streamorg.com.br/giveaway?g=aaa']);
