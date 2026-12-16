@@ -113,6 +113,44 @@ final class StatsView
             . '<polyline points="' . $line . '" class="spark-line" vector-effect="non-scaling-stroke"/></svg>';
     }
 
+    /**
+     * A total per stream, with its change against the period before, for
+     * the line under a total's tile: fewer streams lower every total, but
+     * not what each stream brought. Empty when there was no stream.
+     */
+    public static function perStream(float $total, int $streams, ?float $beforeTotal, ?float $beforeStreams, string $format = 'dec'): string
+    {
+        if ($streams === 0) {
+            return '';
+        }
+
+        $now  = $total / $streams;
+        $text = sprintf(__('ui.channel_stats.per_stream'), self::num($now, $format));
+
+        if ($beforeTotal !== null && $beforeStreams !== null && $beforeStreams > 0) {
+            $change = ChannelStats::change($now, $beforeTotal / $beforeStreams);
+
+            if ($change !== null) {
+                $text .= ' (' . ($change >= 0 ? '▲' : '▼') . ' ' . self::num(abs($change), 'pct') . ')';
+            }
+        }
+
+        return $text;
+    }
+
+    /**
+     * Only the days that had a stream, for averages drawn as a line: a day
+     * without a stream has no viewers to average, and drawing it as 0
+     * would look like a drop.
+     *
+     * @param list<int|float> $values
+     * @return list<int|float>
+     */
+    public static function streamDays(array $values): array
+    {
+        return array_values(array_filter($values, static fn ($v): bool => $v > 0));
+    }
+
     /** A bar inside a table cell or list: its length against $max, with the text beside it. */
     public static function bar(float $value, float $max, string $text, string $tone = ''): string
     {

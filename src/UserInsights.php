@@ -95,7 +95,7 @@ final class UserInsights
         )->fetchAll();
 
         $nets = self::networksByUser();
-        $near = self::nearByUser($nets);
+        $near = self::nearByUser(self::networksByUser(false));
         $out  = [];
 
         foreach ($rows as $r) {
@@ -117,14 +117,15 @@ final class UserInsights
      * Groups of accounts that used the same networks, each the accounts
      * (and viewer profiles that confirmed an e-mail from there) linked by
      * any shared network, with the networks and when they were used.
-     * Biggest groups first.
+     * Administrators (and their viewer profiles) are left out. Biggest
+     * groups first.
      *
      * @return list<array{users:list<array{id:int, username:string, handle:string}>, viewers:list<array{id:int, login:string}>, networks:list<array{network:string, users:int, viewers:int, last:string}>}>
      */
     public static function groups(): array
     {
         $pdo      = Database::connection();
-        $sessions = self::sessionRows($pdo, null);
+        $sessions = array_filter(self::sessionRows($pdo, null), static fn (array $s): bool => !$s['is_admin']);
         $viewers  = self::viewerTokenRows($pdo);
         $byNet    = [];
 
@@ -226,14 +227,16 @@ final class UserInsights
 
     /**
      * Sign-ins and networks: each network with its addresses, sessions,
-     * browsers and the other accounts and viewer profiles seen there; and
-     * every session.
+     * browsers and the other accounts and viewer profiles seen there
+     * (never administrators; an administrator is compared with nobody);
+     * and every session.
      */
     private static function access(PDO $pdo, int $userId): array
     {
         $mine     = self::sessionRows($pdo, $userId, true);
-        $everyone = self::sessionRows($pdo, null);
-        $viewers  = self::viewerTokenRows($pdo);
+        $compare  = $mine === [] || !$mine[0]['is_admin'];
+        $everyone = $compare ? array_filter(self::sessionRows($pdo, null), static fn (array $s): bool => !$s['is_admin']) : [];
+        $viewers  = $compare ? self::viewerTokenRows($pdo) : [];
         $names    = self::userNames($pdo);
         $networks = [];
 
@@ -475,12 +478,12 @@ final class UserInsights
      * reserved addresses are left out, unless $keepPrivate, where each is
      * its own network marked private (listed, never compared).
      *
-     * @return list<array{user_id:int, ip:string, network:string, private:bool, user_agent:?string, created_at:string, last:string, revoked_at:?string}>
+     * @return list<array{user_id:int, is_admin:bool, ip:string, network:string, private:bool, user_agent:?string, created_at:string, last:string, revoked_at:?string}>
      */
     private static function sessionRows(PDO $pdo, ?int $userId, bool $keepPrivate = false): array
     {
         $stmt = $pdo->prepare(
-            "SELECT s.user_id, s.ip, s.user_agent, s.created_at, coalesce(s.last_seen_at, s.created_at) AS last, s.revoked_at
+            "SELECT s.user_id, u.role = 'admin' AS is_admin, s.ip, s.user_agent, s.created_at, coalesce(s.last_seen_at, s.created_at) AS last, s.revoked_at
                FROM user_sessions s JOIN users u ON u.id = s.user_id
               WHERE coalesce(s.ip, '') <> '' AND (CAST(? AS bigint) IS NULL OR s.user_id = CAST(? AS bigint))"
         );
@@ -505,7 +508,11 @@ final class UserInsights
     {
         $rows = [];
 
-        foreach ($pdo->query('SELECT t.viewer_id, v.user_id, host(t.ip) AS ip, t.created_at FROM viewer_email_tokens t JOIN viewers v ON v.id = t.viewer_id WHERE t.ip IS NOT NULL')->fetchAll() as $r) {
+        foreach ($pdo->query("SELECT t.viewer_id, v.user_id, host(t.ip) AS ip, t.created_at
+               FROM viewer_email_tokens t JOIN viewers v ON v.id = t.viewer_id
+              WHERE t.ip IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM users a LEFT JOIN twitch_connections tc ON tc.user_id = a.id
+                                 WHERE a.role = 'admin' AND (a.id = v.user_id OR tc.twitch_user_id = v.twitch_user_id))")->fetchAll() as $r) {
             $net = self::network((string) $r['ip']);
 
             if ($net !== null) {
@@ -516,12 +523,16 @@ final class UserInsights
         return $rows;
     }
 
-    /** @return array<int, list<string>> networks per user id */
-    private static function networksByUser(): array
+    /** @return array<int, list<string>> networks per user id, administrators left out unless $admins */
+    private static function networksByUser(bool $admins = true): array
     {
         $out = [];
 
         foreach (self::sessionRows(Database::connection(), null) as $s) {
+            if (!$admins && $s['is_admin']) {
+                continue;
+            }
+
             $out[(int) $s['user_id']][$s['network']] = $s['network'];
         }
 

@@ -157,9 +157,17 @@
         series.filter(function (s) { return s.type !== 'bar'; }).forEach(function (s) {
             const color = COLORS[s.color] || COLORS.ink;
             let d = '';
-            s.values.forEach(function (v, i) { d += (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v || 0, s.axis).toFixed(1); });
+            let first = 0;
+            let last = n - 1;
+            s.values.forEach(function (v, i) {
+                if (s.skip_empty && !v) return;
+                if (d === '') first = i;
+                last = i;
+                d += (d ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v || 0, s.axis).toFixed(1);
+            });
+            if (d === '') return;
             if (s.area) {
-                node('path', { d: d + 'L' + x(n - 1).toFixed(1) + ' ' + y(0) + 'L' + x(0).toFixed(1) + ' ' + y(0) + 'Z', fill: color, class: 'chart-area' }, svg);
+                node('path', { d: d + 'L' + x(last).toFixed(1) + ' ' + y(0) + 'L' + x(first).toFixed(1) + ' ' + y(0) + 'Z', fill: color, class: 'chart-area' }, svg);
             }
             node('path', { d: d, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', class: 'chart-line' + (s.dashed ? ' dashed' : '') }, svg);
             if (n <= 45) {
@@ -196,7 +204,7 @@
                 const name = document.createElement('em');
                 name.textContent = s.name;
                 const value = document.createElement('b');
-                value.textContent = number(s.values[i], s.format);
+                value.textContent = s.skip_empty && !s.values[i] ? '—' : number(s.values[i], s.format);
                 row.append(dot, name, value);
                 tip.appendChild(row);
             });

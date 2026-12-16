@@ -43,6 +43,29 @@ final class UserInsightsTest extends DatabaseTestCase
         self::assertCount(2, $access['sessions'], 'Every sign-in is listed, private ones too.');
     }
 
+    public function testAdministratorsAreNeverCompared(): void
+    {
+        $dani  = $this->createUser('phpunit_dani');
+        $admin = $this->createUser('phpunit_boss');
+        $this->pdo->prepare("UPDATE users SET role = 'admin' WHERE id = ?")->execute([$admin]);
+
+        $this->session($dani, '189.4.2.88');
+        $this->session($admin, '189.4.2.88');
+
+        $totals = UserInsights::totals();
+        self::assertSame(0, $totals[$dani]['near']);
+        self::assertSame(0, $totals[$admin]['near']);
+        self::assertSame(1, $totals[$admin]['networks'], 'The administrator\'s own networks still count.');
+
+        foreach (UserInsights::groups() as $group) {
+            self::assertNotContains($admin, array_column($group['users'], 'id'));
+        }
+
+        self::assertSame([], UserInsights::profile($dani)['access']['near']);
+        self::assertSame([], UserInsights::profile($admin)['access']['near']);
+        self::assertSame([], UserInsights::profile($admin)['access']['networks'][0]['others']);
+    }
+
     public function testAddressesAndBrowsersInShort(): void
     {
         self::assertSame('2804:14c:aaaa:1::/64', UserInsights::network('2804:14c:aaaa:1:2:3:4:5'));

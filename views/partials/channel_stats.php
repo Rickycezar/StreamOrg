@@ -33,6 +33,8 @@ $types   = $events['types'];
 $t       = static fn (string $type): int => $types[$type]['count'] ?? 0;
 $a       = static fn (string $type): int => $types[$type]['amount'] ?? 0;
 $eventsCut = $days > ChannelStats::EVENTS_DAYS;
+$per       = static fn (float $now, ?float $before, string $format = 'dec'): string => StatsView::perStream($now, $c['broadcasts'], $before, $p('broadcasts'), $format);
+$join      = static fn (string ...$parts): string => implode(' · ', array_filter($parts, static fn (string $x): bool => $x !== ''));
 ?>
 <?php if ($insights !== []): ?>
 <section class="insights" aria-label="<?= e($L('insights')) ?>">
@@ -45,9 +47,9 @@ $eventsCut = $days > ChannelStats::EVENTS_DAYS;
 <h2 class="section-title"><?= e($L('section_stream')) ?></h2>
 <section class="kpis">
     <?= StatsView::kpi($L('hours_live'), $c['hours'], $p('hours'), 'hours', $s['hours'], $L('hours_live_hint'), sprintf($L('lives_count'), StatsView::num($c['broadcasts']))) ?>
-    <?= StatsView::kpi($L('avg_viewers'), $c['avg_viewers'], $p('avg_viewers'), 'dec', $s['avg_viewers'], $L('avg_viewers_hint')) ?>
-    <?= StatsView::kpi($L('peak'), $c['peak'], $p('peak'), 'int', $s['peak'], $L('peak_hint')) ?>
-    <?= StatsView::kpi($L('viewer_hours'), $c['viewer_hours'], $p('viewer_hours'), 'hours', $s['viewer_hours'], $L('viewer_hours_hint')) ?>
+    <?= StatsView::kpi($L('avg_viewers'), $c['avg_viewers'], $p('avg_viewers'), 'dec', StatsView::streamDays($s['avg_viewers']), $L('avg_viewers_hint')) ?>
+    <?= StatsView::kpi($L('peak'), $c['peak'], $p('peak'), 'int', StatsView::streamDays($s['peak']), $L('peak_hint')) ?>
+    <?= StatsView::kpi($L('viewer_hours'), $c['viewer_hours'], $p('viewer_hours'), 'hours', $s['viewer_hours'], $L('viewer_hours_hint'), $per($c['viewer_hours'], $p('viewer_hours'), 'hours')) ?>
     <?= StatsView::kpi($L('lives'), $c['broadcasts'], $p('broadcasts'), 'int', $s['lives'], '', $c['broadcasts'] > 0 ? sprintf($L('avg_length'), StatsView::duration(intdiv($c['seconds_live'], max(1, $c['broadcasts'])))) : '') ?>
 </section>
 
@@ -55,10 +57,10 @@ $eventsCut = $days > ChannelStats::EVENTS_DAYS;
 <section class="kpis">
     <?= StatsView::kpi($L('chatters'), $c['chatters'], $p('chatters'), 'int', $s['chatters'], $L('chatters_hint'), sprintf($L('new_people'), StatsView::num($audience['new']))) ?>
     <?= StatsView::kpi($L('talkers'), StatsView::share($c['talkers'], $c['chatters']), $p('talkers') === null ? null : StatsView::share($prev['talkers'], $prev['chatters']), 'pct', [], $L('talkers_hint'), sprintf($L('of_people'), StatsView::num($c['talkers']))) ?>
-    <?= StatsView::kpi($L('messages'), $c['messages'], $p('messages'), 'int', $s['messages'], '', sprintf($L('per_hour'), StatsView::num($c['per_hour'], 'dec'))) ?>
-    <?= StatsView::kpi($L('follows'), $c['follows'], $p('follows'), 'int', $s['follows'], $L('follows_hint'), $c['followers'] !== null ? sprintf($L('followers_total'), StatsView::num($c['followers'])) : '') ?>
-    <?= StatsView::kpi($L('subs'), $c['subs'] + $c['gifted'], $p('subs') === null ? null : (float) ($prev['subs'] + $prev['gifted']), 'int', array_map(static fn ($x, $y) => $x + $y, $s['subs'], $s['gifted']), $L('subs_hint'), sprintf($L('subs_split'), StatsView::num($c['subs']), StatsView::num($c['gifted']))) ?>
-    <?= StatsView::kpi($L('bits'), $c['bits'], $p('bits'), 'int', $s['bits']) ?>
+    <?= StatsView::kpi($L('messages'), $c['messages'], $p('messages'), 'int', $s['messages'], '', $join(sprintf($L('per_hour'), StatsView::num($c['per_hour'], 'dec')), $per($c['messages'], $p('messages')))) ?>
+    <?= StatsView::kpi($L('follows'), $c['follows'], $p('follows'), 'int', $s['follows'], $L('follows_hint'), $join($per($c['follows'], $p('follows')), $c['followers'] !== null ? sprintf($L('followers_total'), StatsView::num($c['followers'])) : '')) ?>
+    <?= StatsView::kpi($L('subs'), $c['subs'] + $c['gifted'], $p('subs') === null ? null : (float) ($prev['subs'] + $prev['gifted']), 'int', array_map(static fn ($x, $y) => $x + $y, $s['subs'], $s['gifted']), $L('subs_hint'), $join(sprintf($L('subs_split'), StatsView::num($c['subs']), StatsView::num($c['gifted'])), $per($c['subs'] + $c['gifted'], $p('subs') === null ? null : (float) ($prev['subs'] + $prev['gifted'])))) ?>
+    <?= StatsView::kpi($L('bits'), $c['bits'], $p('bits'), 'int', $s['bits'], '', $per($c['bits'], $p('bits'))) ?>
     <?= StatsView::kpi($L('raids'), $c['raids'], $p('raids'), 'int', $s['raids'], '', sprintf($L('raiders'), StatsView::num($c['raiders']))) ?>
 </section>
 <?php if ($eventsCut): ?>
@@ -72,8 +74,8 @@ $eventsCut = $days > ChannelStats::EVENTS_DAYS;
         'views' => [
             ['name' => $L('view_viewers'), 'series' => [
                 StatsView::series($L('hours_live'), $s['hours'], ['type' => 'bar', 'axis' => 'right', 'color' => 'soft', 'format' => 'hours', 'faint' => true]),
-                StatsView::series($L('avg_viewers'), $s['avg_viewers'], ['color' => 'ink', 'format' => 'dec', 'total' => 'avg', 'area' => true]),
-                StatsView::series($L('peak'), $s['peak'], ['color' => 'purple', 'total' => 'max', 'dashed' => true]),
+                StatsView::series($L('avg_viewers'), $s['avg_viewers'], ['color' => 'ink', 'format' => 'dec', 'total' => 'avg', 'area' => true, 'skip_empty' => true]),
+                StatsView::series($L('peak'), $s['peak'], ['color' => 'purple', 'total' => 'max', 'dashed' => true, 'skip_empty' => true]),
             ]],
             ['name' => $L('view_watched'), 'series' => [
                 StatsView::series($L('viewer_hours'), $s['viewer_hours'], ['type' => 'bar', 'color' => 'ink', 'format' => 'hours']),

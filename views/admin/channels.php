@@ -163,7 +163,7 @@ $maxAvg = max([1, ...array_column($channels, 'avg_viewers')]);
                             <?php if ($c['is_live']): ?><span class="badge danger live-dot"><?= e($L('live_now')) ?></span><?php endif; ?>
                             <small class="muted block"><?= e($c['twitch_login']) ?></small>
                         </td>
-                        <td data-col="trend" class="trend-cell"><?= StatsView::spark($daily['by_channel'][$c['user_id']]['avg_viewers'] ?? [], 'spark small') ?></td>
+                        <td data-col="trend" class="trend-cell"><?= StatsView::spark(StatsView::streamDays($daily['by_channel'][$c['user_id']]['avg_viewers'] ?? []), 'spark small') ?></td>
                         <td data-col="avg" data-sort="<?= e((string) $c['avg_viewers']) ?>">
                             <?php if ($idle): ?>—<?php else: ?>
                                 <?= StatsView::bar($c['avg_viewers'], $maxAvg, StatsView::num($c['avg_viewers'], 'dec')) ?>

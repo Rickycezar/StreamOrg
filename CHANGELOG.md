@@ -5,6 +5,19 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.18.2 — 2026-12-16
+
+### Changed
+- Statistics: average viewers and peak are drawn through the days that
+  had a stream, not dropping to zero on days off, in the day-by-day chart
+  and the small trend lines.
+- Statistics: viewer hours, messages, follows, subs and bits also show
+  how much each stream brought, with its own change against the period
+  before, so fewer streams no longer reads as a worse channel.
+- English texts say "streams" instead of "lives".
+- Administration → Users: administrators are left out of the accounts
+  on the same networks.
+
 ## 0.18.1 — 2026-12-16
 
 ### Added
