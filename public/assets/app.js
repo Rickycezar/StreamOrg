@@ -317,9 +317,14 @@
         }
     }
 
+    /**
+     * Sets up the pickers that can be seen: one in a hidden form (a pop-up
+     * form not opened yet, a panel still closed) waits until it shows, so
+     * a long table does not build a widget for every row up front.
+     */
     function initPickers(root) {
         root.querySelectorAll('select[data-picker]').forEach(function (select) {
-            if (!select.closest('tr.editrow')) initPicker(select);
+            if (!select.closest('tr.editrow, .hidden')) initPicker(select);
         });
     }
 
@@ -348,6 +353,18 @@
 
     const FILTER_STATE = 'streamorg.filters';
 
+    /** How long typing must pause before a list follows the words (ms): slow typists get one reload, not one per letter. */
+    const SEARCH_PAUSE = 700;
+
+    /** The page a filter bar is reloading, while it does: that load keeps the page usable (no loading cover). */
+    let filterPath = null;
+
+    /** Set from a filter bar's reload until the next page is drawn, so the content is not hidden for it. */
+    let filterVisit = false;
+
+    /** Words typed in a filter's search box while its list was loading, put back once it shows. */
+    let typedMeanwhile = null;
+
     /**
      * Applies a list's filter bar: empty choices stay out of the address,
      * and the box being typed in (with the caret) and the scroll position
@@ -355,6 +372,8 @@
      */
     function applyFilters(form) {
         clearTimeout(form._filterTimer);
+
+        if (filterQuery(form) === form.dataset.applied) return;
 
         const active = document.activeElement;
         const typing = active && active.form === form && active.matches('[data-filter-search]') ? active : null;
@@ -369,9 +388,29 @@
         const blanks = Array.prototype.filter.call(form.elements, function (field) {
             return field.name && !field.disabled && field.type !== 'submit' && (field.multiple ? field.selectedOptions.length === 0 : field.value === '');
         });
+
         blanks.forEach(function (field) { field.disabled = true; });
+        filterVisit = true;
+        filterPath = new URL(form.action, location.href).pathname;
         form.requestSubmit();
         setTimeout(function () { blanks.forEach(function (field) { field.disabled = false; }); }, 0);
+    }
+
+    /** A filter bar's choices and words as they would go in the address, to tell whether anything changed. */
+    function filterQuery(form) {
+        const params = new URLSearchParams();
+
+        Array.prototype.forEach.call(form.elements, function (field) {
+            if (!field.name || field.disabled || field.type === 'submit') return;
+
+            if (field.multiple) {
+                Array.prototype.forEach.call(field.selectedOptions, function (o) { params.append(field.name, o.value); });
+            } else if ((field.type !== 'checkbox' && field.type !== 'radio') || field.checked) {
+                if (field.value.trim() !== '') params.append(field.name, field.value.trim());
+            }
+        });
+
+        return params.toString();
     }
 
     /** Keeps a value for this tab's next page; false when the browser keeps nothing. */
@@ -427,7 +466,11 @@
             form.classList.add('auto');
             form.dataset.turboAction = 'replace';
             form.querySelectorAll('select[data-filter-select]').forEach(initFilterSelect);
+            form.dataset.applied = filterQuery(form);
         });
+
+        const typed = typedMeanwhile;
+        typedMeanwhile = null;
 
         let state = null;
         try {
@@ -444,6 +487,13 @@
 
             if (field) {
                 field.focus({ preventScroll: true });
+
+                if (typed && typed.name === field.name && typed.value !== field.value) {
+                    field.value = typed.value;
+                    state.caret = typed.caret;
+                    filterLater(field.form, SEARCH_PAUSE);
+                }
+
                 const at = state.caret === null ? field.value.length : Math.min(state.caret, field.value.length);
                 if (typeof field.setSelectionRange === 'function' && field.type !== 'email') field.setSelectionRange(at, at);
             }
@@ -452,7 +502,7 @@
 
     document.addEventListener('input', function (event) {
         const field = event.target.closest('form[data-filters] [data-filter-search]');
-        if (field) filterLater(field.form, 450);
+        if (field) filterLater(field.form, SEARCH_PAUSE);
     });
 
     document.addEventListener('keydown', function (event) {
@@ -479,12 +529,67 @@
         if (field && field.form) field.form.requestSubmit();
     });
 
+    /**
+     * Forms where each row is ticked to be included (data-pick-form): typing
+     * in a row ticks it, a box in the head ticks or clears them all (half
+     * ticked when some are), the send button counts the ticked rows and
+     * stays off with none, and only ticked rows are checked by the browser
+     * (a field's data-pattern applies while its row is ticked).
+     */
+    function syncPicks(form) {
+        const boxes = Array.prototype.slice.call(form.querySelectorAll('input[data-pick]'));
+        const ticked = boxes.filter(function (b) { return b.checked; }).length;
+        const all = form.querySelector('input[data-pick-all]');
+        const submit = form.querySelector('[data-pick-submit]');
+        const count = form.querySelector('[data-pick-count]');
+
+        boxes.forEach(function (box) {
+            const row = box.closest('[data-pick-row]');
+            if (!row) return;
+
+            row.querySelectorAll('[data-pattern]').forEach(function (field) {
+                if (box.checked) field.setAttribute('pattern', field.dataset.pattern);
+                else field.removeAttribute('pattern');
+            });
+        });
+
+        if (all) {
+            all.checked = ticked > 0 && ticked === boxes.length;
+            all.indeterminate = ticked > 0 && ticked < boxes.length;
+        }
+        if (submit) submit.disabled = ticked === 0;
+        if (count) count.textContent = ticked > 0 ? '(' + ticked + ')' : '';
+    }
+
+    document.addEventListener('input', function (event) {
+        const form = event.target.closest('form[data-pick-form]');
+        if (!form || event.target.matches('input[type="checkbox"]')) return;
+
+        const row = event.target.closest('[data-pick-row]');
+        const box = row && row.querySelector('input[data-pick]');
+        if (box) box.checked = true;
+        syncPicks(form);
+    });
+
+    document.addEventListener('change', function (event) {
+        const form = event.target.closest('form[data-pick-form]');
+        if (!form || !event.target.matches('input[type="checkbox"]')) return;
+
+        if (event.target.matches('[data-pick-all]')) {
+            form.querySelectorAll('input[data-pick]').forEach(function (b) { b.checked = event.target.checked; });
+        }
+        syncPicks(form);
+    });
+
     document.addEventListener('click', function (event) {
         const toggle = event.target.closest('[data-toggle]');
         if (!toggle) return;
 
         const target = document.querySelector(toggle.dataset.toggle);
-        if (target) target.classList.toggle('hidden');
+        if (target) {
+            target.classList.toggle('hidden');
+            if (!target.classList.contains('hidden')) initPickers(target);
+        }
     });
 
     const GIVEAWAY_STATUSES = ['for_giveaway', 'given_away'];
@@ -1870,7 +1975,10 @@
             return;
         }
 
+        if (immediate !== true && modal.classList.contains('is-sending')) return;
+
         if (immediate === true || reducedMotion.matches) {
+            setModalSending(false);
             finishCloseModal();
             return;
         }
@@ -1939,6 +2047,14 @@
             node = node.querySelector('.inline-edit') || node;
         }
 
+        if (trigger.dataset.fill) {
+            try {
+                fillForm(node, JSON.parse(trigger.dataset.fill));
+            } catch (e) {
+                return;
+            }
+        }
+
         const body = openModal(trigger.dataset.modalTitle || trigger.textContent.trim(), true);
         if (!body) return;
 
@@ -1953,6 +2069,48 @@
         const first = node.querySelector('input:not([type=hidden]), select, textarea');
         if (first) first.focus();
     });
+
+    /**
+     * Fills a form shared by many rows (one form, opened from each row's
+     * button) with that row's values, given on the button as data-fill:
+     * "fields" (name → value), "options" (a select's name → its choices,
+     * the first one chosen), "attrs" (selector → attribute → value) and
+     * "text" (selector → text). A picker is rebuilt for its new choices,
+     * and an error left from another row goes.
+     */
+    function fillForm(form, fill) {
+        form.querySelectorAll('.form-error').forEach(function (box) { box.remove(); });
+
+        Object.keys(fill.attrs || {}).forEach(function (selector) {
+            form.querySelectorAll(selector).forEach(function (el) {
+                Object.keys(fill.attrs[selector]).forEach(function (name) { el.setAttribute(name, fill.attrs[selector][name]); });
+            });
+        });
+
+        Object.keys(fill.options || {}).forEach(function (name) {
+            const select = form.querySelector('select[name="' + name + '"]');
+            if (!select) return;
+
+            if (select.tomselect) select.tomselect.destroy();
+            select.replaceChildren(new Option('', ''));
+            fill.options[name].forEach(function (choice, i) { select.append(new Option(choice.text, choice.value, i === 0, i === 0)); });
+        });
+
+        form.querySelectorAll('select[data-picker]').forEach(function (select) {
+            if (select.tomselect && !(fill.options && select.name in fill.options)) {
+                select.tomselect.destroy();
+                select.replaceChildren(new Option('', ''));
+            }
+        });
+
+        Object.keys(fill.fields || {}).forEach(function (name) {
+            form.querySelectorAll('[name="' + name + '"]').forEach(function (field) { field.value = fill.fields[name]; });
+        });
+
+        Object.keys(fill.text || {}).forEach(function (selector) {
+            form.querySelectorAll(selector).forEach(function (el) { el.textContent = fill.text[selector]; });
+        });
+    }
 
     document.addEventListener('click', function (event) {
         if (event.target.closest('.row-cancel') && hostedNode) {
@@ -7620,10 +7778,234 @@
         search.select();
     });
 
+    /**
+     * The loading cover: whenever Turbo's progress bar (under the menu bar)
+     * shows, the page is dimmed, a loader shows and nothing under it can be
+     * clicked or typed into; when the bar goes, so does the cover. Turbo
+     * decides both, for every page load and form it sends (failed and
+     * cancelled ones too), and the forms sent in the background show the
+     * bar themselves. A filter bar's reload keeps the page usable. The
+     * cover sits on <html>, so it survives Turbo swapping the body.
+     */
+    let busyCover = null;
+
+    let loaderCount = 0;
+
+    /**
+     * The loader: three drops in the theme's colours circling one another,
+     * melting together and pulling apart like liquid (a blur and an alpha
+     * threshold), over the word "Loading…".
+     */
+    function loaderHtml() {
+        const goo = 'busy-goo-' + (++loaderCount);
+
+        return '<div class="page-busy-loader">'
+            + '<svg class="busy-goo" viewBox="0 0 120 80" aria-hidden="true" focusable="false">'
+            + '<defs><filter id="' + goo + '" x="-20%" y="-20%" width="140%" height="140%">'
+            + '<feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur"/>'
+            + '<feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/>'
+            + '</filter></defs>'
+            + '<g filter="url(#' + goo + ')">'
+            + '<circle class="busy-drop busy-drop-core" cx="60" cy="40" r="13"/>'
+            + '<g class="busy-orbit busy-orbit-a"><circle class="busy-drop busy-drop-a" cx="86" cy="40" r="10"/></g>'
+            + '<g class="busy-orbit busy-orbit-b"><circle class="busy-drop busy-drop-b" cx="60" cy="18" r="8"/></g>'
+            + '</g></svg>'
+            + '<span class="page-busy-text"></span></div>';
+    }
+
+    /** A loader's markup with its line filled in. */
+    function loaderElement(className) {
+        const node = document.createElement('div');
+        node.className = className;
+        node.innerHTML = loaderHtml();
+        node.querySelector('.page-busy-text').textContent = (window.STREAMORG_L || {}).loading_page || '…';
+        return node;
+    }
+
+    function setBusy(on) {
+        const root = document.documentElement;
+
+        if (on && !busyCover) {
+            busyCover = loaderElement('page-busy');
+        }
+
+        if (on && !busyCover.isConnected) root.append(busyCover);
+
+        root.classList.toggle('is-loading', on);
+        if (document.body) document.body.inert = on;
+    }
+
+    /** Turbo's progress bar, or null without Turbo. */
+    function progressBar() {
+        const adapter = window.Turbo && window.Turbo.session && window.Turbo.session.adapter;
+        return adapter && adapter.progressBar ? adapter.progressBar : null;
+    }
+
+    /** Makes the cover follow the progress bar (once). */
+    function tieCoverToProgressBar() {
+        const bar = progressBar();
+        if (!bar || bar.coverTied) return;
+
+        const show = bar.show.bind(bar);
+        const hide = bar.hide.bind(bar);
+        bar.coverTied = true;
+
+        bar.show = function () {
+            show();
+            const adapter = window.Turbo.session.adapter;
+            const going = adapter.location ? adapter.location.pathname : null;
+            if (!modalSending && !(filterPath && going === filterPath)) setBusy(true);
+        };
+
+        bar.hide = function () {
+            hide();
+            setBusy(false);
+        };
+    }
+
+    /** The page is set up: its content fades in. */
+    function pageReady() {
+        requestAnimationFrame(function () {
+            document.documentElement.classList.remove('is-preparing');
+        });
+    }
+
+    /** Set while a pop-up form is sent and its next page loads: the window shows the loading, not the whole page. */
+    let modalSending = false;
+
+    /**
+     * Puts the pop-up window in its loading state: its content dims, the
+     * loader shows over it, and it can be neither used nor closed until the
+     * form is answered (and, when taken, until the next page shows).
+     */
+    function setModalSending(on) {
+        modalSending = on;
+        if (!modal) return;
+
+        const panel = modal.querySelector('.modal-panel');
+        let loader = modal.querySelector(':scope > .modal-busy');
+
+        if (on && !loader) {
+            loader = loaderElement('modal-busy');
+            modal.append(loader);
+        }
+
+        modal.classList.toggle('is-sending', on);
+        if (panel) panel.inert = on;
+        if (!on && loader) loader.remove();
+    }
+
+    /** Shows why a form sent in the background was refused, at the top of the form. */
+    function showFormError(form, message) {
+        let box = form.querySelector(':scope > .form-error');
+
+        if (!box) {
+            box = document.createElement('div');
+            box.className = 'flash flash-error form-error';
+            box.setAttribute('role', 'alert');
+            form.prepend(box);
+        }
+
+        box.textContent = message;
+        box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
+    /** Goes where a form sent in the background said, reloading even when that is this page (or this page with an anchor). */
+    function followForm(location) {
+        const to = new URL(location, window.location.href);
+
+        if (to.origin !== window.location.origin || !window.Turbo) {
+            window.location.assign(to.href);
+            return;
+        }
+
+        const same = to.pathname === window.location.pathname && to.search === window.location.search;
+        const anchor = to.hash.slice(1);
+        to.hash = '';
+
+        if (anchor) {
+            document.addEventListener('turbo:load', function () {
+                const target = document.getElementById(anchor);
+                history.replaceState(history.state, '', '#' + anchor);
+                if (target) target.scrollIntoView({ block: 'start' });
+            }, { once: true });
+        }
+
+        window.Turbo.visit(to.href, { action: same ? 'replace' : 'advance' });
+    }
+
+    /**
+     * Forms in pop-up windows are sent in the background: when the server
+     * refuses them, the window stays open with everything typed and says
+     * why; when it takes them, the page goes where it would have gone, its
+     * success message waiting there. Forms with a handler of their own
+     * (which stops the event first) are left to it; data-native-submit
+     * opts a form out.
+     */
+    document.addEventListener('submit', async function (event) {
+        const form = event.target;
+
+        if (event.defaultPrevented || !(form instanceof HTMLFormElement) || !modal || !modal.contains(form)) return;
+        if ((form.getAttribute('method') || '').toLowerCase() !== 'post' || form.hasAttribute('data-native-submit') || form.dataset.turbo === 'false') return;
+
+        event.preventDefault();
+        if (form.dataset.sending) return;
+
+        const L = window.STREAMORG_L || {};
+        const submitter = event.submitter && event.submitter.form === form ? event.submitter : null;
+        const body = new FormData(form, submitter || undefined);
+        const buttons = form.querySelectorAll('button[type="submit"], input[type="submit"]');
+        let result = null;
+
+        const bar = progressBar();
+
+        form.dataset.sending = '1';
+        buttons.forEach(function (b) { b.disabled = true; });
+        form.querySelectorAll(':scope > .form-error').forEach(function (box) { box.remove(); });
+        setModalSending(true);
+
+        if (bar) {
+            bar.setValue(0);
+            bar.show();
+        } else {
+            setBusy(true);
+        }
+
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: { 'X-StreamOrg-Form': '1', 'X-CSRF-Token': csrf(), 'Accept': 'application/json' },
+                body: body,
+            });
+            result = await response.json();
+        } catch (e) {
+            result = null;
+        }
+
+        if (result && result.ok) {
+            if (window.Turbo && window.Turbo.cache) window.Turbo.cache.clear();
+            followForm(result.location || window.location.href);
+            return;
+        }
+
+        delete form.dataset.sending;
+        buttons.forEach(function (b) { b.disabled = false; });
+        setModalSending(false);
+        if (bar) bar.hide(); else setBusy(false);
+        showFormError(form, (result && result.error) || L.form_failed || 'Error');
+    });
+
     function runPageInits() {
         loadGlobals();
         applyDocumentMeta();
-        pageInits.forEach(function (fn) { fn(); });
+        pageInits.forEach(function (fn) {
+            try {
+                fn();
+            } catch (e) {
+                if (window.console) console.error(e);
+            }
+        });
+        pageReady();
     }
 
     if (window.Turbo) {
@@ -7631,9 +8013,62 @@
             window.Turbo.config.drive.progressBarDelay = 150;
         }
 
-        document.addEventListener('turbo:load', runPageInits);
+        let firstPageDone = false;
+
+        const firstPage = function () {
+            firstPageDone = true;
+            runPageInits();
+        };
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', firstPage, { once: true });
+        } else {
+            firstPage();
+        }
+
+        document.addEventListener('turbo:load', function (event) {
+            const timing = event.detail && event.detail.timing;
+            const pageLoad = !timing || Object.keys(timing).length === 0;
+
+            if (pageLoad && firstPageDone) return;
+            runPageInits();
+        });
+
+        tieCoverToProgressBar();
+
+        document.addEventListener('turbo:load', function () {
+            filterPath = null;
+            modalSending = false;
+        });
+
+        document.addEventListener('turbo:before-visit', function (event) {
+            if (filterPath && new URL(event.detail.url, location.href).pathname !== filterPath) {
+                filterPath = null;
+                filterVisit = false;
+            }
+        });
+
+        document.addEventListener('turbo:render', function () {
+            setTimeout(pageReady, 150);
+        });
+
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                setBusy(false);
+                pageReady();
+            }
+        });
 
         document.addEventListener('turbo:before-render', function () {
+            const active = document.activeElement;
+
+            if (filterVisit && active && active.matches && active.matches('form[data-filters] [data-filter-search]')) {
+                typedMeanwhile = { name: active.name, value: active.value, caret: active.selectionStart };
+            }
+
+            if (!filterVisit) document.documentElement.classList.add('is-preparing');
+            filterVisit = false;
+
             closeModal(true);
             destroyPlanner();
         });

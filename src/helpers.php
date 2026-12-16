@@ -85,9 +85,31 @@ function json_response(array $payload, int $status = 200): never
     exit;
 }
 
-/** Redirects and stops. */
+/**
+ * Redirects and stops. A form sent in the background (app.js, the forms
+ * in pop-up windows, marked by the X-StreamOrg-Form header) gets JSON
+ * instead: the error messages this request queued, taken back so they do
+ * not show on the next page, and the window stays open with what was
+ * typed; or ok with where to go, the success message waiting there. A
+ * request that did its work but had a part fail (a winner added whose
+ * link the bot could not post) queued a success too: that is ok, with
+ * both messages waiting on the next page, so it is not sent again.
+ */
 function redirect(string $path): never
 {
+    if (($_SERVER['HTTP_X_STREAMORG_FORM'] ?? '') === '1' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        $queued = is_array($_SESSION['flash'] ?? null) ? $_SESSION['flash'] : [];
+        $errors = array_values(array_filter($queued, static fn (array $f): bool => ($f['type'] ?? '') === 'error'));
+        $done   = array_filter($queued, static fn (array $f): bool => ($f['type'] ?? '') === 'success') !== [];
+
+        if ($errors !== [] && !$done) {
+            $_SESSION['flash'] = array_values(array_filter($queued, static fn (array $f): bool => ($f['type'] ?? '') !== 'error'));
+            json_response(['ok' => false, 'error' => implode("\n", array_map(static fn (array $f): string => (string) $f['message'], $errors))], 422);
+        }
+
+        json_response(['ok' => true, 'location' => url($path)]);
+    }
+
     $status = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' ? 302 : 303;
 
     header('Location: ' . url($path), true, $status);
@@ -368,12 +390,17 @@ function sort_key(?string $date): string
  * Ends the request with an error page: 403 (not allowed), 404 (no such
  * page), 419 (the page expired) or 500 (something broke), with a way back
  * and, for signed-in users, a link to report it (see views/error.php).
- * Falls back to plain text if even the page cannot be drawn.
+ * Falls back to plain text if even the page cannot be drawn. A form sent
+ * in the background (see redirect) gets the reason as JSON instead.
  *
  * @param int|null $reference the problem's id in the error log, for a 500
  */
 function error_page(int $code, ?int $reference = null): never
 {
+    if (($_SERVER['HTTP_X_STREAMORG_FORM'] ?? '') === '1' && !headers_sent()) {
+        json_response(['ok' => false, 'error' => __($code === 419 ? 'ui.message.csrf_failed' : 'ui.message.server_error')], $code);
+    }
+
     if (!headers_sent()) {
         http_response_code($code);
     }

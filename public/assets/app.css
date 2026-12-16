@@ -2092,6 +2092,64 @@ html:has(body.has-topbar) .turbo-progress-bar { top: 57px; }
 
 main { animation: page-in .26s var(--ease-out); }
 html[aria-busy="true"] main { opacity: .55; transition: opacity .2s ease .2s; }
+
+html.is-preparing main { opacity: 0; animation: page-fallback 0s linear 3s forwards; }
+.filters[data-filters]:not(.auto) { visibility: hidden; animation: filters-fallback 0s linear 3s forwards; }
+@keyframes filters-fallback { to { visibility: visible; } }
+@keyframes page-fallback { to { opacity: 1; } }
+
+.page-busy {
+    position: fixed; inset: 0; z-index: 10000;
+    display: none; place-items: center;
+    cursor: progress;
+    font: 14px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+html.is-loading .page-busy { display: grid; animation: busy-dim .25s ease both; }
+.page-busy-loader {
+    display: flex; flex-direction: column; align-items: center; gap: .55rem;
+    animation: busy-pop .35s var(--ease-out) .05s both;
+}
+.busy-goo { width: 120px; height: 80px; overflow: visible; }
+.busy-goo * { transform-box: view-box; }
+.busy-drop-core { fill: var(--accent); transform-origin: 60px 40px; animation: busy-breathe 1.8s ease-in-out infinite; }
+.busy-drop-a { fill: var(--accent-2); transform-origin: 86px 40px; animation: busy-stretch 1.8s ease-in-out infinite; }
+.busy-drop-b { fill: var(--accent-3); }
+.busy-orbit { transform-origin: 60px 40px; }
+.busy-orbit-a { animation: busy-orbit 1.8s cubic-bezier(.55, .1, .45, .9) infinite; }
+.busy-orbit-b { animation: busy-orbit-back 2.7s cubic-bezier(.5, .15, .5, .85) infinite; }
+@keyframes busy-orbit { to { transform: rotate(360deg); } }
+@keyframes busy-orbit-back {
+    0%   { transform: rotate(0deg) translateY(0); }
+    50%  { transform: rotate(-180deg) translateY(9px); }
+    100% { transform: rotate(-360deg) translateY(0); }
+}
+@keyframes busy-breathe {
+    0%, 100% { transform: scale(1); }
+    25%      { transform: scale(.82, 1.08); }
+    50%      { transform: scale(1.12, .9); }
+    75%      { transform: scale(.9); }
+}
+@keyframes busy-stretch {
+    0%, 100% { transform: scale(1); }
+    30%      { transform: scale(1.35, .75); }
+    60%      { transform: scale(.7); }
+}
+.page-busy-text { min-width: 11em; text-align: center; font-size: .85rem; font-weight: 600; letter-spacing: .02em; color: var(--text-2); }
+@keyframes busy-dim { from { background: transparent; } to { background: color-mix(in srgb, var(--bg) 72%, transparent); } }
+@keyframes busy-pop { from { opacity: 0; transform: translateY(10px) scale(.92); } to { opacity: 1; transform: none; } }
+
+.form-error { white-space: pre-line; margin: 0 0 1rem; }
+.pick-cell { width: 2.2rem; text-align: center; }
+.pick-cell input { margin: 0; }
+
+.modal.is-sending .modal-panel > * { opacity: .3; filter: saturate(.6); transition: opacity .2s ease; }
+.modal.is-sending .modal-panel { cursor: progress; }
+.modal-busy {
+    position: absolute; inset: 0; z-index: 2;
+    display: grid; place-items: center;
+    pointer-events: none;
+    font: 14px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
 .flash { animation: slide-in .3s var(--ease-out); }
 
 .btn { transition: background .15s, border-color .15s, color .15s, box-shadow .15s, transform .12s; }

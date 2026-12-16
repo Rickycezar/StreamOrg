@@ -5,6 +5,7 @@
  *
  * @var array $games @var bool $twitchReady @var bool $steamReady @var int $missing
  * @var int $manual games added by hand @var bool $manualOnly whether only those are listed
+ * @var list<array{id:int, title:string, suggest:string, sites:string}> $tagless games with keys from a site that asks for the hashtag, and none set
  */
 ?>
 <h1><?= e(__('ui.nav.games')) ?></h1>
@@ -36,6 +37,10 @@
                         <?= e(sprintf(__('ui.action.find_twitch_categories'), $missing)) ?>
                     </button>
                 </form>
+            <?php endif; ?>
+            <?php if ($tagless !== []): ?>
+                <button type="button" class="btn" data-modal-form="#add-hashtags"
+                        data-modal-title="<?= e(__('ui.game_hashtags.title')) ?>"><?= icon_label('hash', sprintf(__('ui.game_hashtags.button'), count($tagless))) ?></button>
             <?php endif; ?>
             <button type="button" class="btn primary" data-modal-form="#add-game"
                     data-modal-title="<?= e(__('ui.action.create')) ?>"><?= e(__('ui.action.create')) ?></button>
@@ -139,16 +144,29 @@
                         <?php endif; ?>
                     </td>
                     <td class="rowactions">
+                        <?php $gameId = (string) (int) $game['id']; ?>
                         <?php if ($steamReady && !$game['source_provider']): ?>
-                            <button type="button" class="btn small primary" data-modal-form="#steam-<?= (int) $game['id'] ?>"
-                                    data-modal-title="<?= e($game['title']) ?>"><?= icon_label('search', __('ui.action.find_on_steam')) ?></button>
+                            <button type="button" class="btn small primary" data-modal-form="#steam-game" data-modal-title="<?= e($game['title']) ?>"
+                                    data-fill="<?= e(json_encode([
+                                        'fields' => ['game_id' => $gameId],
+                                        'attrs'  => ['[name=ref]' => ['data-query' => trim((string) preg_replace('/\s*\((?:19|20)\d{2}\)\s*$/', '', (string) $game['title']))]],
+                                    ], JSON_UNESCAPED_UNICODE)) ?>"><?= icon_label('search', __('ui.action.find_on_steam')) ?></button>
                         <?php endif; ?>
                         <?php if ($twitchReady): ?>
-                            <button type="button" class="btn small" data-modal-form="#cat-<?= (int) $game['id'] ?>"
-                                    data-modal-title="<?= e($game['title']) ?>"><?= icon_label('twitch', __('ui.field.twitch_category')) ?></button>
+                            <button type="button" class="btn small" data-modal-form="#category-game" data-modal-title="<?= e($game['title']) ?>"
+                                    data-fill="<?= e(json_encode([
+                                        'fields'  => ['game_id' => $gameId],
+                                        'options' => ['category_id' => $game['twitch_category_source'] !== TwitchCategories::DEFAULT_SOURCE && $game['twitch_category_id']
+                                            ? [['value' => (string) $game['twitch_category_id'], 'text' => (string) $game['twitch_category_name']]] : []],
+                                    ], JSON_UNESCAPED_UNICODE)) ?>"><?= icon_label('twitch', __('ui.field.twitch_category')) ?></button>
                         <?php endif; ?>
-                        <button type="button" class="btn small" data-modal-form="#tag-<?= (int) $game['id'] ?>"
-                                data-modal-title="<?= e($game['title']) ?>"><?= icon_label('hash', __('ui.field.game_hashtag')) ?></button>
+                        <?php $guess = GameHashtag::suggest((string) $game['title']); ?>
+                        <button type="button" class="btn small" data-modal-form="#hashtag-game" data-modal-title="<?= e($game['title']) ?>"
+                                data-fill="<?= e(json_encode([
+                                    'fields' => ['game_id' => $gameId, 'hashtag' => (string) ($game['hashtag'] ?? '')],
+                                    'attrs'  => ['[name=hashtag]' => ['placeholder' => $guess]],
+                                    'text'   => ['[data-hashtag-guess]' => sprintf(__('ui.label.hashtag_guess'), $guess)],
+                                ], JSON_UNESCAPED_UNICODE)) ?>"><?= icon_label('hash', __('ui.field.game_hashtag')) ?></button>
                         <button type="button" class="btn small danger-btn row-delete"
                                 data-endpoint="/admin/catalogue/delete" data-kind="game"
                                 data-id="<?= (int) $game['id'] ?>" data-label="<?= e($game['title']) ?>">
@@ -163,15 +181,14 @@
     <?php endif; ?>
 </section>
 
-<?php if ($steamReady): foreach ($games as $game): if ($game['source_provider']) { continue; } ?>
-    <form id="steam-<?= (int) $game['id'] ?>" method="post" action="<?= e(url('/admin/games/steam')) ?>" class="subform hidden">
+<?php if ($steamReady): ?>
+    <form id="steam-game" method="post" action="<?= e(url('/admin/games/steam')) ?>" class="subform hidden">
         <?= Csrf::field() ?>
-        <input type="hidden" name="game_id" value="<?= (int) $game['id'] ?>">
+        <input type="hidden" name="game_id" value="">
         <p class="muted small"><?= e(__('ui.message.find_on_steam_explain')) ?></p>
         <label>
             <span><?= e(__('ui.label.steam_game')) ?></span>
-            <select name="ref" required data-picker="steam" data-placeholder="<?= e(__('ui.label.picker_search')) ?>"
-                    data-query="<?= e(trim((string) preg_replace('/\s*\((?:19|20)\d{2}\)\s*$/', '', (string) $game['title']))) ?>">
+            <select name="ref" required data-picker="steam" data-placeholder="<?= e(__('ui.label.picker_search')) ?>" data-query="">
                 <option value=""></option>
             </select>
         </label>
@@ -180,20 +197,17 @@
             <button type="button" class="btn row-cancel"><?= e(__('ui.action.cancel')) ?></button>
         </div>
     </form>
-<?php endforeach; endif; ?>
+<?php endif; ?>
 
-<?php if ($twitchReady): foreach ($games as $game): ?>
-    <form id="cat-<?= (int) $game['id'] ?>" method="post" action="<?= e(url('/admin/games/category')) ?>" class="subform hidden">
+<?php if ($twitchReady): ?>
+    <form id="category-game" method="post" action="<?= e(url('/admin/games/category')) ?>" class="subform hidden">
         <?= Csrf::field() ?>
-        <input type="hidden" name="game_id" value="<?= (int) $game['id'] ?>">
+        <input type="hidden" name="game_id" value="">
         <p class="muted small"><?= e(__('ui.message.twitch_category_explain')) ?></p>
         <label>
             <span><?= e(__('ui.field.twitch_category')) ?></span>
             <select name="category_id" data-picker="categories" data-placeholder="<?= e(__('ui.label.picker_search')) ?>">
                 <option value=""></option>
-                <?php if ($game['twitch_category_source'] !== TwitchCategories::DEFAULT_SOURCE): ?>
-                    <option value="<?= e($game['twitch_category_id']) ?>" selected><?= e($game['twitch_category_name']) ?></option>
-                <?php endif; ?>
             </select>
         </label>
         <div class="card-actions">
@@ -202,23 +216,55 @@
             <button type="button" class="btn row-cancel"><?= e(__('ui.action.cancel')) ?></button>
         </div>
     </form>
-<?php endforeach; endif; ?>
+<?php endif; ?>
 
-<?php foreach ($games as $game): $guess = GameHashtag::suggest((string) $game['title']); ?>
-    <form id="tag-<?= (int) $game['id'] ?>" method="post" action="<?= e(url('/admin/games/hashtag')) ?>" class="subform hidden">
-        <?= Csrf::field() ?>
-        <input type="hidden" name="game_id" value="<?= (int) $game['id'] ?>">
-        <p class="muted small"><?= e(__('ui.message.game_hashtag_explain')) ?></p>
-        <label>
-            <span><?= e(__('ui.field.game_hashtag')) ?></span>
-            <input type="text" name="hashtag" value="<?= e($game['hashtag'] ?? '') ?>" placeholder="<?= e($guess) ?>"
-                   maxlength="81" pattern="#?[A-Za-z0-9_]{1,80}" autocomplete="off" spellcheck="false">
-            <small class="muted"><?= e(sprintf(__('ui.label.hashtag_guess'), $guess)) ?></small>
-        </label>
-        <div class="card-actions">
-            <button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button>
-            <button type="button" class="btn" data-fill-from-placeholder><?= e(__('ui.action.use_guess')) ?></button>
-            <button type="button" class="btn row-cancel"><?= e(__('ui.action.cancel')) ?></button>
-        </div>
-    </form>
-<?php endforeach; ?>
+<form id="hashtag-game" method="post" action="<?= e(url('/admin/games/hashtag')) ?>" class="subform hidden">
+    <?= Csrf::field() ?>
+    <input type="hidden" name="game_id" value="">
+    <p class="muted small"><?= e(__('ui.message.game_hashtag_explain')) ?></p>
+    <label>
+        <span><?= e(__('ui.field.game_hashtag')) ?></span>
+        <input type="text" name="hashtag" value="" placeholder=""
+               maxlength="81" pattern="#?[A-Za-z0-9_]{1,80}" autocomplete="off" spellcheck="false">
+        <small class="muted" data-hashtag-guess></small>
+    </label>
+    <div class="card-actions">
+        <button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button>
+        <button type="button" class="btn" data-fill-from-placeholder><?= e(__('ui.action.use_guess')) ?></button>
+        <button type="button" class="btn row-cancel"><?= e(__('ui.action.cancel')) ?></button>
+    </div>
+</form>
+
+<?php if ($tagless !== []): ?>
+<form id="add-hashtags" method="post" action="<?= e(url('/admin/games/hashtags')) ?>" class="subform hidden" autocomplete="off" data-pick-form>
+    <?= Csrf::field() ?>
+    <p class="muted small"><?= e(__('ui.game_hashtags.help')) ?></p>
+    <div class="table-wrap">
+        <table class="table hashtag-batch">
+            <thead><tr>
+                <th class="pick-cell"><input type="checkbox" data-pick-all aria-label="<?= e(__('ui.game_hashtags.pick_all')) ?>" title="<?= e(__('ui.game_hashtags.pick_all')) ?>"></th>
+                <th><?= e(__('ui.field.title')) ?></th>
+                <th><?= e(__('ui.field.game_hashtag')) ?></th>
+                <th><?= e(__('ui.game_hashtags.sites')) ?></th>
+            </tr></thead>
+            <tbody>
+            <?php foreach ($tagless as $row): ?>
+                <tr data-pick-row>
+                    <td class="pick-cell"><input type="checkbox" name="pick[]" value="<?= (int) $row['id'] ?>" data-pick
+                                                 aria-label="<?= e(sprintf(__('ui.game_hashtags.pick'), $row['title'])) ?>"></td>
+                    <td><?= e($row['title']) ?></td>
+                    <td><input type="text" name="hashtags[<?= (int) $row['id'] ?>]" value="<?= e($row['suggest']) ?>"
+                               maxlength="81" data-pattern="#?[A-Za-z0-9_]{1,80}" spellcheck="false"
+                               aria-label="<?= e(sprintf(__('ui.game_hashtags.for'), $row['title'])) ?>"></td>
+                    <td class="muted small"><?= e($row['sites']) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+    <div class="card-actions">
+        <button type="submit" class="btn primary" data-pick-submit disabled><?= e(__('ui.game_hashtags.save')) ?> <span data-pick-count></span></button>
+        <button type="button" class="btn row-cancel"><?= e(__('ui.action.cancel')) ?></button>
+    </div>
+</form>
+<?php endif; ?>

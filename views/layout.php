@@ -20,7 +20,7 @@ $brandSplit = str_contains($brand, 'Org')
 $asset = static fn (string $path): string => url($path) . '?v=' . (@filemtime(dirname(__DIR__) . '/public' . $path) ?: 0);
 ?>
 <!DOCTYPE html>
-<html lang="<?= e(Lang::locale()) ?>" <?= Themes::htmlAttributes($user) ?> data-view="<?= e($viewMode) ?>">
+<html lang="<?= e(Lang::locale()) ?>" class="is-preparing" <?= Themes::htmlAttributes($user) ?> data-view="<?= e($viewMode) ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -372,6 +372,7 @@ $globals = [
         'cancel'     => __('ui.action.cancel'),
     ],
     'STREAMORG_L'       => [
+        'form_failed' => __('ui.message.server_error'), 'loading_page' => __('ui.label.loading_page'),
         'status' => __('ui.field.status'),   'platform'  => __('ui.field.platform'),
         'scheduled' => __('ui.field.scheduled'), 'deadline' => __('ui.field.deadline'),
         'started' => __('ui.field.started'), 'ended'     => __('ui.field.ended'),

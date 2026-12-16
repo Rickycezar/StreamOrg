@@ -434,6 +434,7 @@ $routes = [
         '/admin/games'       => [AdminController::class, 'storeGame'],
         '/admin/games/category' => [AdminController::class, 'gameCategory'],
         '/admin/games/hashtag' => [AdminController::class, 'gameHashtag'],
+        '/admin/games/hashtags' => [AdminController::class, 'gameHashtags'],
         '/admin/games/categories' => [AdminController::class, 'findCategories'],
         '/admin/games/steam' => [AdminController::class, 'attachSteam'],
         '/admin/games/convert' => [AdminController::class, 'convertGames'],

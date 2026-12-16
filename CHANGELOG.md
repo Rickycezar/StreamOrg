@@ -5,6 +5,28 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.17.6 — 2026-12-16
+
+### Fixed
+- Forms in pop-up windows (new content, giveaways, keys to give, winners,
+  embargoes, streamers, collabs, bot commands…) no longer lose what was
+  typed when they are refused: they are sent in the background, the
+  window stays open with everything in it and says why, and a form that
+  was taken goes on as before.
+- While a page or a form loads, the page is dimmed with a loader and
+  can't be clicked or typed into, so nothing is clicked twice or by
+  accident. Pages show once their fields are set up (no more bare search
+  boxes), and no longer wait for every picture before that.
+- Searching a list while typing waits for a pause, never reloads for
+  the same words, and keeps the letters typed while the list reloads.
+- Administration → Games opens much faster: one form of each kind
+  instead of three per game, and search boxes made only when used.
+
+### Added
+- Administration → Games: "Missing hashtags" fills in the hashtags of
+  the games with keys from a site that asks for them (Keymailer), several
+  at once; only the ticked ones are saved.
+
 ## 0.17.5 — 2026-12-15
 
 ### Fixed

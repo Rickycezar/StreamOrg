@@ -220,6 +220,7 @@ final class AdminController
             'missing'     => TwitchCategories::defaults($pdo),
             'manual'      => (int) $pdo->query('SELECT count(*) FROM games WHERE source_provider IS NULL')->fetchColumn(),
             'manualOnly'  => $manualOnly,
+            'tagless'     => self::gamesWithoutHashtag($pdo),
             'games' => $pdo->query(
                 'SELECT g.*, p.name AS publisher_name, d.name AS developer_name,
                         art.path AS art_path, art.updated_at AS art_version
@@ -303,6 +304,83 @@ final class AdminController
             $gameId !== false ? __('ui.message.saved') : __('ui.message.duplicate')
         );
 
+        redirect('/admin/games');
+    }
+
+    /**
+     * The games that need a hashtag and have none: those with keys from a
+     * key site that asks for the game's hashtag in titles (Keymailer),
+     * each with its suggested hashtag.
+     *
+     * @return list<array{id:int, title:string, suggest:string, sites:string}>
+     */
+    private static function gamesWithoutHashtag(PDO $pdo): array
+    {
+        $rows = $pdo->query(
+            "SELECT g.id, g.title, string_agg(DISTINCT kp.code::text, ', ' ORDER BY kp.code::text) AS sites
+               FROM games g
+               JOIN game_keys k ON k.game_id = g.id
+               JOIN key_platforms kp ON kp.id = k.key_platform_id AND kp.uses_game_tag
+              WHERE g.hashtag IS NULL
+              GROUP BY g.id, g.title
+              ORDER BY lower(g.title)"
+        )->fetchAll();
+
+        return array_map(static fn (array $r): array => [
+            'id'      => (int) $r['id'],
+            'title'   => (string) $r['title'],
+            'suggest' => GameHashtag::suggest((string) $r['title']),
+            'sites'   => (string) $r['sites'],
+        ], $rows);
+    }
+
+    /**
+     * POST /admin/games/hashtags — saves many games' hashtags at once:
+     * only the ticked games (pick[]), each with its box (hashtags[game id]),
+     * so a suggestion left untouched is never saved by accident. Nothing
+     * is saved while a ticked one is empty or not a valid hashtag.
+     */
+    public static function gameHashtags(): void
+    {
+        Auth::requireAdmin();
+        Csrf::verify();
+
+        $given  = is_array($_POST['hashtags'] ?? null) ? $_POST['hashtags'] : [];
+        $picked = array_values(array_unique(array_filter(array_map('intval', is_array($_POST['pick'] ?? null) ? $_POST['pick'] : []))));
+        $save   = [];
+        $bad    = [];
+
+        if ($picked === []) {
+            flash('error', __('ui.message.hashtags_none_picked'));
+            redirect('/admin/games');
+        }
+
+        foreach ($picked as $id) {
+            $raw = trim((string) ($given[$id] ?? ''));
+            $tag = GameHashtag::fromInput($raw);
+
+            if ($tag === null) {
+                $bad[] = $raw === '' ? '—' : $raw;
+                continue;
+            }
+
+            $save[(int) $id] = $tag;
+        }
+
+        if ($bad !== []) {
+            flash('error', sprintf(__('ui.message.hashtags_invalid'), implode(', ', $bad)));
+            redirect('/admin/games');
+        }
+
+        Database::transaction(static function (PDO $pdo) use ($save): void {
+            $stmt = $pdo->prepare('UPDATE games SET hashtag = ? WHERE id = ? AND hashtag IS NULL');
+
+            foreach ($save as $id => $tag) {
+                $stmt->execute([$tag, $id]);
+            }
+        });
+
+        flash('success', sprintf(__('ui.message.hashtags_saved'), count($save)));
         redirect('/admin/games');
     }
 

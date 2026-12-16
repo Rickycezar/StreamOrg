@@ -91,7 +91,7 @@
         <h2><?= e($group) ?> · <?= e($locale) ?> (<?= count($entries) ?>)</h2>
         <span class="page-head-actions">
             <?php if ($editTotal > 0): ?>
-                <a class="btn small" href="<?= e(url('/admin/lang/edits')) ?>" title="<?= e(__('ui.label.lang_export_hint')) ?>"><?= e(__('ui.action.lang_export')) ?></a>
+                <a class="btn small" href="<?= e(url('/admin/lang/edits')) ?>" data-turbo="false" title="<?= e(__('ui.label.lang_export_hint')) ?>"><?= e(__('ui.action.lang_export')) ?></a>
             <?php endif; ?>
             <button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button>
         </span>
