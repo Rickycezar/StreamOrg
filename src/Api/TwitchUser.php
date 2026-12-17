@@ -366,6 +366,47 @@ final class TwitchUser
     }
 
     /**
+     * One page of the channel's followers (Get Channel Followers, 100 at a
+     * time), or null when the channel is not connected with the followers
+     * scope or Twitch refuses.
+     *
+     * @return ?array{total:int, cursor:?string, rows:list<array{id:string, login:string, followed_at:?string}>}
+     */
+    public static function followersPage(int $userId, ?string $after): ?array
+    {
+        $conn = self::connection($userId);
+
+        if ($conn === null || !self::hasScope($userId, self::FOLLOWERS_SCOPE)) {
+            return null;
+        }
+
+        $query = ['broadcaster_id' => $conn['twitch_user_id'], 'first' => 100] + ($after !== null ? ['after' => $after] : []);
+        $data  = self::helix($userId, 'GET', 'channels/followers', $query);
+
+        if (!isset($data['data']) || !is_array($data['data'])) {
+            return null;
+        }
+
+        $rows = [];
+
+        foreach ($data['data'] as $row) {
+            $id = (string) ($row['user_id'] ?? '');
+
+            if ($id !== '') {
+                $rows[] = ['id' => $id, 'login' => (string) ($row['user_login'] ?? ''), 'followed_at' => isset($row['followed_at']) ? (string) $row['followed_at'] : null];
+            }
+        }
+
+        $cursor = $data['pagination']['cursor'] ?? null;
+
+        return [
+            'total'  => (int) ($data['total'] ?? count($rows)),
+            'cursor' => is_string($cursor) && $cursor !== '' && $rows !== [] ? $cursor : null,
+            'rows'   => $rows,
+        ];
+    }
+
+    /**
      * Modify Channel Information. Only the fields given are changed; a
      * null category leaves the channel's current one alone.
      *

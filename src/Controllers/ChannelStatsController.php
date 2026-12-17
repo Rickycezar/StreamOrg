@@ -55,6 +55,59 @@ final class ChannelStatsController
     }
 
     /**
+     * GET /admin/channels/followers?id=&show= — the channel's followers
+     * crossed with its viewers of the last StatsFollowers::PERIOD_DAYS, the
+     * raiders of that time, and the follower lists to load.
+     */
+    public static function followers(): void
+    {
+        Auth::requireAdmin();
+        ChannelStats::useTimezone(self::timezone());
+
+        $id      = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?: 0;
+        $days    = StatsFollowers::PERIOD_DAYS;
+        $scope   = StatsScope::admin();
+        $channel = ChannelStats::channel($scope, $id, $days);
+
+        if ($channel === null) {
+            flash('error', __('ui.channel_stats.not_found'));
+            redirect('/admin/channels');
+        }
+
+        $show = in_array($_GET['show'] ?? '', FollowersReport::SHOWS, true) ? (string) $_GET['show'] : 'not';
+
+        View::render('admin/channel_followers', [
+            'channel'  => $channel,
+            'switcher' => ChannelStats::switcher($scope),
+            'lists'    => StatsFollowers::channels($id),
+            'report'   => FollowersReport::build($id, self::timezone()),
+            'show'     => $show,
+        ], sprintf(__('ui.followers.title'), $channel['name']));
+    }
+
+    /**
+     * POST /admin/channels/followers/load (JSON) — reads the next pages of
+     * one channel's follower list; start=1 starts it over first.
+     */
+    public static function followersLoad(): void
+    {
+        Auth::requireAdmin();
+        Csrf::verify(true);
+
+        $id = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT) ?: 0;
+
+        if ($id <= 0 || !TwitchUser::hasScope($id, TwitchUser::FOLLOWERS_SCOPE)) {
+            json_response(['ok' => false, 'error' => __('ui.followers.not_readable')], 422);
+        }
+
+        if (($_POST['start'] ?? '') === '1') {
+            StatsFollowers::start($id, (int) Auth::id());
+        }
+
+        json_response(['ok' => true] + (StatsFollowers::step($id) ?? []));
+    }
+
+    /**
      * Everything partials/channel_stats shows for one channel, within
      * $scope; the account part only in Administration. ChannelStats::useTimezone()
      * must have been called.

@@ -2671,6 +2671,59 @@
         }
     });
 
+    /**
+     * Administration → a channel's followers and viewers: "Load followers"
+     * reads each listed channel's follower list from Twitch, a few pages
+     * per request, with a bar showing how far it got, then shows the page
+     * again with the lists crossed with the viewers. A failed list is
+     * reported and the others still load.
+     */
+    document.addEventListener('click', async function (event) {
+        const button = event.target.closest('[data-followers-load]');
+        if (!button) return;
+
+        const card = button.closest('.card');
+        const box = card.querySelector('[data-followers-progress]');
+        const fill = card.querySelector('[data-followers-fill]');
+        const text = card.querySelector('[data-followers-text]');
+        const L = window.STREAMORG_L || {};
+        const channels = JSON.parse(button.dataset.followersLoad || '[]');
+        const failed = [];
+
+        setBusy(button, true);
+        box.hidden = false;
+
+        for (let n = 0; n < channels.length; n++) {
+            const channel = channels[n];
+            let first = true;
+
+            for (;;) {
+                const data = await postJson('/admin/channels/followers/load', { id: channel.id, start: first ? '1' : '0' }).catch(function () { return { ok: false }; });
+                first = false;
+
+                if (!data.ok || data.error) {
+                    failed.push(channel.name);
+                    break;
+                }
+
+                const share = data.total ? Math.min(1, data.loaded / data.total) : (data.done ? 1 : 0);
+                fill.style.width = (((n + share) / channels.length) * 100).toFixed(1) + '%';
+                text.textContent = (L.followers_reading || '%1$s: %2$s / %3$s')
+                    .replace('%1$s', channel.name)
+                    .replace('%2$s', Number(data.loaded).toLocaleString())
+                    .replace('%3$s', data.total === null ? '…' : Number(data.total).toLocaleString())
+                    + ' · ' + (n + 1) + '/' + channels.length;
+
+                if (data.done) break;
+            }
+        }
+
+        fill.style.width = '100%';
+        text.textContent = failed.length ? (L.followers_failed || '%s').replace('%s', failed.join(', ')) : (L.followers_done || '…');
+        setBusy(button, false);
+        if (window.Turbo) window.Turbo.visit(location.href, { action: 'replace' }); else location.reload();
+    });
+
     /** Dashboard: puts an undated item in today's first free spot. */
     document.addEventListener('click', async function (event) {
         const button = event.target.closest('[data-today-id]');

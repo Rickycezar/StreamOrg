@@ -5,6 +5,18 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.18.6 — 2026-12-17
+
+### Added
+- Administration → Channels → a channel → Followers and viewers: loads,
+  on demand and with a progress bar, the channel's follower list and
+  those of the StreamOrg channels that raided it in the last 30 days,
+  then crosses them with the viewers of that time: who follows and who
+  does not, who chatted or only watched, time watched, days and streams,
+  who followed after coming, and the raids people came with (confirmed
+  in the raider's chat, following the raider). A new load keeps the last
+  complete list until it finishes.
+
 ## 0.18.5 — 2026-12-17
 
 ### Fixed

@@ -373,6 +373,7 @@ $globals = [
     ],
     'STREAMORG_L'       => [
         'form_failed' => __('ui.message.server_error'), 'loading_page' => __('ui.label.loading_page'),
+        'followers_reading' => __('ui.followers.reading'), 'followers_done' => __('ui.followers.done'), 'followers_failed' => __('ui.followers.failed_some'),
         'status' => __('ui.field.status'),   'platform'  => __('ui.field.platform'),
         'scheduled' => __('ui.field.scheduled'), 'deadline' => __('ui.field.deadline'),
         'started' => __('ui.field.started'), 'ended'     => __('ui.field.ended'),

@@ -32,6 +32,7 @@ $nextC = $pos !== false && $pos < count($switcher) - 1 ? $switcher[$pos + 1] : n
         <p class="stats-links">
             <a class="btn small" href="<?= e(url('/admin/channels/audience?id=' . $channel['user_id'] . '&days=' . $days)) ?>"><?= e(__('ui.audience.whole_audience')) ?></a>
             <a class="btn small" href="<?= e(url('/admin/categories?channel=' . $channel['user_id'] . '&days=' . $days)) ?>"><?= e(__('ui.categories.growth_link')) ?></a>
+            <a class="btn small" href="<?= e(url('/admin/channels/followers?id=' . $channel['user_id'])) ?>"><?= e(__('ui.followers.link')) ?></a>
         </p>
     </div>
 

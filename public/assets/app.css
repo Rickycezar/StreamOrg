@@ -4345,6 +4345,11 @@ td .delta { margin-left: .35rem; }
 .page-tabs > a.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 .stats-links { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0 0; }
 .stats-segments { margin: 0 0 .9rem; flex-wrap: wrap; }
+.followers-progress { margin: .4rem 0 .9rem; }
+.followers-progress-track { height: .55rem; border-radius: 999px; background: var(--border); overflow: hidden; }
+.followers-progress-fill { width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width .3s ease; }
+.followers-progress p { margin: .35rem 0 0; }
+.followers-raid .block + .block { margin-top: .2rem; }
 .stats-table th .sort-link { color: inherit; text-decoration: none; white-space: nowrap; }
 .stats-table th.sorted .sort-link { color: var(--accent); }
 .stats-events li { padding: .35rem 0; border-bottom: 1px solid var(--border-soft); }
