@@ -82,6 +82,7 @@ final class ChannelStatsController
             'lists'    => StatsFollowers::channels($id),
             'report'   => FollowersReport::build($id, self::timezone()),
             'show'     => $show,
+            'timezone' => self::timezone(),
         ], sprintf(__('ui.followers.title'), $channel['name']));
     }
 

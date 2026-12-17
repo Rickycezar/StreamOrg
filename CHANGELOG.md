@@ -5,6 +5,13 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.18.7 — 2026-12-17
+
+### Changed
+- Followers and viewers: lists loaded today are marked "today", and a
+  second button loads only the raiders' lists that are missing or were
+  not loaded today.
+
 ## 0.18.6 — 2026-12-17
 
 ### Added

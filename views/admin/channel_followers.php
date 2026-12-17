@@ -7,7 +7,7 @@
  * not, whether they chatted or only watched, for how long, and the raids
  * they came with.
  *
- * @var array $channel @var list<array> $switcher @var list<array> $lists @var array $report @var string $show
+ * @var array $channel @var list<array> $switcher @var list<array> $lists @var array $report @var string $show @var string $timezone
  */
 $F       = static fn (string $key): string => __('ui.followers.' . $key);
 $L       = static fn (string $key): string => __('ui.channel_stats.' . $key);
@@ -19,11 +19,22 @@ $t       = $report['totals'];
 $own     = $lists[0] ?? null;
 $ready   = $own !== null && ($own['list']['ready_at'] ?? null) !== null;
 $load    = array_values(array_filter($lists, static fn (array $c): bool => $c['readable']));
+$today   = static function (?array $list) use ($timezone): bool {
+    if (($list['ready_at'] ?? null) === null) {
+        return false;
+    }
+
+    $zone = new DateTimeZone($timezone);
+
+    return (new DateTimeImmutable((string) $list['ready_at']))->setTimezone($zone)->format('Y-m-d') === (new DateTimeImmutable('now', $zone))->format('Y-m-d');
+};
+$stale   = array_values(array_filter($load, static fn (array $c): bool => !$c['own'] && !$today($c['list'])));
+$asJson  = static fn (array $channels): string => (string) json_encode(array_map(static fn (array $c): array => ['id' => $c['user_id'], 'name' => $c['name']], $channels));
 $raidBy  = array_column(array_filter($lists, static fn (array $c): bool => !$c['own']), null, 'twitch_id');
 $rows    = FollowersReport::only($report['viewers'], $show);
 $maxH    = max([1, ...array_column($rows, 'hours')]);
 $counts  = ['not' => $t['not'], 'following' => $t['following'], 'all' => $t['viewers']];
-$listState = static function (array $c) use ($F): string {
+$listState = static function (array $c) use ($F, $today): string {
     if ($c['user_id'] === null) {
         return '<span class="muted">' . e($F('not_on_streamorg')) . '</span>';
     }
@@ -39,7 +50,9 @@ $listState = static function (array $c) use ($F): string {
     }
 
     $kept = $s['ready_at'] === null ? ''
-        : '<span class="badge ok">' . e(sprintf($F('followers_n'), StatsView::num($s['ready_count']))) . '</span> <small class="muted">' . e(sprintf($F('loaded_at'), fmt_datetime($s['ready_at']))) . '</small>';
+        : '<span class="badge ok">' . e(sprintf($F('followers_n'), StatsView::num($s['ready_count']))) . '</span>'
+          . ($today($s) ? ' <span class="badge info" title="' . e($F('today_hint')) . '">' . e($F('today')) . '</span>' : '')
+          . ' <small class="muted">' . e(sprintf($F('loaded_at'), fmt_datetime($s['ready_at']))) . '</small>';
 
     if ($s['error'] !== null) {
         return ($kept !== '' ? $kept . '<br>' : '') . '<span class="badge danger">' . e($F($kept !== '' ? 'failed_kept' : 'failed')) . '</span> <small class="muted">' . e(mb_strimwidth($s['error'], 0, 120, '…')) . '</small>';
@@ -76,9 +89,16 @@ $listState = static function (array $c) use ($F): string {
     <div class="card-head">
         <h2><?= e($F('lists')) ?></h2>
         <?php if ($load !== []): ?>
-            <button type="button" class="btn primary" data-followers-load="<?= e((string) json_encode(array_map(static fn (array $c): array => ['id' => $c['user_id'], 'name' => $c['name']], $load))) ?>">
-                <?= e($ready ? $F('reload') : $F('load')) ?>
-            </button>
+            <div class="card-actions">
+                <?php if ($stale !== []): ?>
+                    <button type="button" class="btn" data-followers-load="<?= e($asJson($stale)) ?>" title="<?= e($F('load_raiders_hint')) ?>">
+                        <?= e(sprintf($F('load_raiders'), count($stale))) ?>
+                    </button>
+                <?php endif; ?>
+                <button type="button" class="btn primary" data-followers-load="<?= e($asJson($load)) ?>">
+                    <?= e($ready ? $F('reload') : $F('load')) ?>
+                </button>
+            </div>
         <?php endif; ?>
     </div>
     <p class="muted small"><?= e(sprintf($F('lists_hint'), $days)) ?></p>

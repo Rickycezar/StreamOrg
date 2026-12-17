@@ -2689,8 +2689,10 @@
         const L = window.STREAMORG_L || {};
         const channels = JSON.parse(button.dataset.followersLoad || '[]');
         const failed = [];
+        const others = [...card.querySelectorAll('[data-followers-load]')].filter(function (b) { return b !== button; });
 
         setBusy(button, true);
+        others.forEach(function (b) { b.disabled = true; });
         box.hidden = false;
 
         for (let n = 0; n < channels.length; n++) {
@@ -2721,6 +2723,7 @@
         fill.style.width = '100%';
         text.textContent = failed.length ? (L.followers_failed || '%s').replace('%s', failed.join(', ')) : (L.followers_done || '…');
         setBusy(button, false);
+        others.forEach(function (b) { b.disabled = false; });
         if (window.Turbo) window.Turbo.visit(location.href, { action: 'replace' }); else location.reload();
     });
 
