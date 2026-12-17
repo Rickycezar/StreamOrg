@@ -5,6 +5,14 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.18.5 — 2026-12-17
+
+### Fixed
+- The page no longer stays dimmed and locked after a button that works
+  in the background: "Today" in the content form and on the dashboard,
+  sending a plan-together chat message, and refreshing a game or a
+  streamer.
+
 ## 0.18.4 — 2026-12-16
 
 ### Added

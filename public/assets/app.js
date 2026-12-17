@@ -7941,7 +7941,8 @@
         return node;
     }
 
-    function setBusy(on) {
+    /** Puts the loading cover over the whole page, or takes it away. */
+    function setPageBusy(on) {
         const root = document.documentElement;
 
         if (on && !busyCover) {
@@ -7973,12 +7974,12 @@
             show();
             const adapter = window.Turbo.session.adapter;
             const going = adapter.location ? adapter.location.pathname : null;
-            if (!modalSending && !(filterPath && going === filterPath)) setBusy(true);
+            if (!modalSending && !(filterPath && going === filterPath)) setPageBusy(true);
         };
 
         bar.hide = function () {
             hide();
-            setBusy(false);
+            setPageBusy(false);
         };
     }
 
@@ -8087,7 +8088,7 @@
             bar.setValue(0);
             bar.show();
         } else {
-            setBusy(true);
+            setPageBusy(true);
         }
 
         try {
@@ -8110,7 +8111,7 @@
         delete form.dataset.sending;
         buttons.forEach(function (b) { b.disabled = false; });
         setModalSending(false);
-        if (bar) bar.hide(); else setBusy(false);
+        if (bar) bar.hide(); else setPageBusy(false);
         showFormError(form, (result && result.error) || L.form_failed || 'Error');
     });
 
@@ -8173,7 +8174,7 @@
 
         window.addEventListener('pageshow', function (event) {
             if (event.persisted) {
-                setBusy(false);
+                setPageBusy(false);
                 pageReady();
             }
         });
