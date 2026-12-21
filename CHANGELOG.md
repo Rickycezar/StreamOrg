@@ -5,6 +5,18 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.19.3 — 2026-12-21
+
+### Changed
+- !clip's settings (clip length, clipping with the bot's account, who
+  can't use it) now sit inside the !clip command's own card, saved with
+  it. Changing only these settings keeps the command's default texts.
+
+### Added
+- "Also send them the link to allow clips under their own name": when
+  the bot's account clips for a viewer, the bot posts the clip and then
+  the link to allow clips (on by default).
+
 ## 0.19.2 — 2026-12-21
 
 ### Added

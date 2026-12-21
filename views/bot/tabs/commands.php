@@ -1,10 +1,10 @@
 <?php
 /**
  * Chat bot → Commands: the built-in ones (made the streamer's own, or the
- * defaults), the streamer's custom commands, and the viewers kept from
- * using !clip in the channel.
+ * defaults, !clip with its own settings and block list), and the
+ * streamer's custom commands.
  *
- * @var string $prefix @var array<string, array> $commands @var list<array> $custom @var list<string> $clipBlocked @var array{seconds: int, bot_fallback: bool} $clipSettings
+ * @var string $prefix @var array<string, array> $commands @var list<array> $custom @var list<string> $clipBlocked @var array{seconds: int, bot_fallback: bool, send_link: bool} $clipSettings
  */
 ?>
 <section class="card">
@@ -71,35 +71,7 @@
             'prefix'   => $prefix,
             'personal' => (bool) $command['personal'],
             'streamer' => true,
+            'clip'     => $code === 'clip' ? ['settings' => $clipSettings, 'blocked' => $clipBlocked] : null,
         ]) ?>
     <?php endforeach; ?>
 </section>
-
-<form class="card" id="clip-blocked" method="post" action="<?= e(url('/bot/clip-blocked')) ?>">
-    <?= Csrf::field() ?>
-    <h2><?= e(__('ui.viewer_clips.settings_title')) ?></h2>
-    <?php $clipSettings ??= ['seconds' => ViewerClips::SECONDS_DEFAULT, 'bot_fallback' => false]; ?>
-    <label>
-        <span><?= e(__('ui.viewer_clips.seconds')) ?></span>
-        <input type="number" name="seconds" min="<?= ViewerClips::SECONDS_MIN ?>" max="<?= ViewerClips::SECONDS_MAX ?>" step="1" value="<?= (int) $clipSettings['seconds'] ?>" required>
-        <small class="muted"><?= e(sprintf(__('ui.viewer_clips.seconds_help'), ViewerClips::SECONDS_MIN, ViewerClips::SECONDS_MAX)) ?></small>
-    </label>
-    <label class="inline">
-        <input type="checkbox" name="bot_fallback" value="1" <?= $clipSettings['bot_fallback'] ? 'checked' : '' ?>>
-        <span><?= e(__('ui.viewer_clips.bot_fallback')) ?></span>
-    </label>
-    <p class="muted small"><?= e(__('ui.viewer_clips.bot_fallback_help')) ?></p>
-    <?php if ($clipSettings['bot_fallback'] && !ChatBot::canClip()): ?>
-        <p class="notice small"><?= e(__('ui.viewer_clips.bot_fallback_scope')) ?></p>
-    <?php endif; ?>
-    <h3><?= e(__('ui.viewer_clips.blocked_title')) ?></h3>
-    <p class="muted small"><?= e(sprintf(__('ui.viewer_clips.blocked_help'), $prefix)) ?></p>
-    <?php if (TwitchUser::connection((int) Auth::id()) !== null && !TwitchUser::hasScope((int) Auth::id(), TwitchUser::CLIPS_SCOPE)): ?>
-        <p class="notice small"><?= e(__('ui.message.twitch_reconnect_clips')) ?> <a href="<?= e(url('/profile/twitch/connect')) ?>" data-turbo="false"><?= e(__('ui.action.twitch_reconnect')) ?></a></p>
-    <?php endif; ?>
-    <label>
-        <span><?= e(__('ui.viewer_clips.blocked_label')) ?></span>
-        <textarea name="logins" rows="3" spellcheck="false"><?= e(implode("\n", $clipBlocked)) ?></textarea>
-    </label>
-    <div class="card-actions"><button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button></div>
-</form>

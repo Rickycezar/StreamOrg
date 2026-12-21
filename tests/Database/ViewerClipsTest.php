@@ -37,13 +37,13 @@ final class ViewerClipsTest extends DatabaseTestCase
     {
         $streamer = $this->createUser('phpunit_clip_settings');
 
-        self::assertSame(['seconds' => 30, 'bot_fallback' => false], ViewerClips::settings($streamer));
+        self::assertSame(['seconds' => 30, 'bot_fallback' => false, 'send_link' => true], ViewerClips::settings($streamer));
 
-        ViewerClips::saveSettings($streamer, ['seconds' => '45', 'bot_fallback' => '1']);
-        self::assertSame(['seconds' => 45, 'bot_fallback' => true], ViewerClips::settings($streamer));
+        ViewerClips::saveSettings($streamer, ['seconds' => '45', 'bot_fallback' => '1', 'send_link' => '1']);
+        self::assertSame(['seconds' => 45, 'bot_fallback' => true, 'send_link' => true], ViewerClips::settings($streamer));
 
         ViewerClips::saveSettings($streamer, ['seconds' => '60']);
-        self::assertSame(['seconds' => 60, 'bot_fallback' => false], ViewerClips::settings($streamer), 'An unticked box turns it off.');
+        self::assertSame(['seconds' => 60, 'bot_fallback' => false, 'send_link' => false], ViewerClips::settings($streamer), 'Unticked boxes turn them off.');
 
         foreach (['4', '61', 'x'] as $wrong) {
             try {
@@ -53,6 +53,24 @@ final class ViewerClipsTest extends DatabaseTestCase
                 self::assertSame(60, ViewerClips::settings($streamer)['seconds']);
             }
         }
+    }
+
+    public function testSavingTheClipCardWithItsTextsUntouchedKeepsTheDefaultCommand(): void
+    {
+        $streamer = $this->createUser('phpunit_clip_card');
+        $clip = ChatBot::commandsFor($streamer)['clip'];
+        $form = [
+            'trigger'          => $clip['trigger'],
+            'aliases'          => implode(' ', $clip['aliases'] ?? []),
+            'response'         => $clip['response'],
+            'permission'       => $clip['permission'],
+            'cooldown_seconds' => (string) $clip['cooldown_seconds'],
+            'messages'         => $clip['messages'],
+        ] + ($clip['is_enabled'] ? ['is_enabled' => '1'] : []);
+
+        self::assertFalse(ChatBot::commandChanged($streamer, 'clip', ChatBot::commandFromInput('clip', $form)));
+        self::assertTrue(ChatBot::commandChanged($streamer, 'clip', ChatBot::commandFromInput('clip', ['response' => 'Outro {link}'] + $form)));
+        self::assertTrue(ChatBot::commandChanged($streamer, 'clip', ChatBot::commandFromInput('clip', ['permission' => 'moderator'] + $form)));
     }
 
     public function testThePermissionAsTheClipsPageSeesIt(): void

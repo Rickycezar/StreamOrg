@@ -226,25 +226,6 @@ final class BotController
         redirect('/bot/shoutouts');
     }
 
-    /** POST /bot/clip-blocked — the !clip settings and the viewers kept from using it in the streamer's channel. */
-    public static function saveClipBlocked(): void
-    {
-        Auth::requireLogin();
-        Csrf::verify();
-
-        try {
-            Database::transaction(static function (): void {
-                ViewerClips::saveSettings((int) Auth::id(), $_POST);
-                ViewerClips::saveBlocked((int) Auth::id(), (string) ($_POST['logins'] ?? ''));
-            });
-            flash('success', __('ui.message.saved'));
-        } catch (UserError $e) {
-            flash('error', $e->getMessage());
-        }
-
-        redirect('/bot/commands#clip-blocked');
-    }
-
     /** GET /bot/logs */
     public static function logs(): void
     {
@@ -367,7 +348,7 @@ final class BotController
         redirect('/bot');
     }
 
-    /** POST /bot/command — the streamer's own version of a command, or back to the default. */
+    /** POST /bot/command — the streamer's own version of a command (with !clip's settings and block list), or back to the default. */
     public static function personalCommand(): void
     {
         Auth::requireLogin();
@@ -380,7 +361,18 @@ final class BotController
             if (($_POST['reset'] ?? '') === '1') {
                 ChatBot::resetCommand($userId, $code);
             } else {
-                ChatBot::saveCommand($userId, $code, ChatBot::commandFromInput($code, $_POST));
+                Database::transaction(static function () use ($userId, $code): void {
+                    $command = ChatBot::commandFromInput($code, $_POST);
+
+                    if ($code !== 'clip' || ChatBot::commandChanged($userId, $code, $command)) {
+                        ChatBot::saveCommand($userId, $code, $command);
+                    }
+
+                    if ($code === 'clip') {
+                        ViewerClips::saveSettings($userId, $_POST);
+                        ViewerClips::saveBlocked($userId, (string) ($_POST['logins'] ?? ''));
+                    }
+                });
             }
 
             flash('success', __('ui.message.saved'));
@@ -388,6 +380,6 @@ final class BotController
             flash('error', $e->getMessage());
         }
 
-        redirect('/bot/commands');
+        redirect('/bot/commands' . ($code === 'clip' ? '#command-clip' : ''));
     }
 }

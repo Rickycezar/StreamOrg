@@ -231,26 +231,27 @@ final class ViewerClips
     }
 
     /**
-     * A streamer's !clip settings: the clip's length in seconds, and
-     * whether the bot's own account clips for viewers who have not allowed
-     * clips.
+     * A streamer's !clip settings: the clip's length in seconds, whether
+     * the bot's own account clips for viewers who have not allowed clips,
+     * and whether those viewers also get the link to allow them.
      *
-     * @return array{seconds: int, bot_fallback: bool}
+     * @return array{seconds: int, bot_fallback: bool, send_link: bool}
      */
     public static function settings(int $userId): array
     {
-        $stmt = Database::connection()->prepare('SELECT seconds, bot_fallback FROM bot_clip_settings WHERE user_id = ?');
+        $stmt = Database::connection()->prepare('SELECT seconds, bot_fallback, send_link FROM bot_clip_settings WHERE user_id = ?');
         $stmt->execute([$userId]);
         $row = $stmt->fetch();
 
         return [
             'seconds'      => $row === false ? self::SECONDS_DEFAULT : (int) $row['seconds'],
             'bot_fallback' => $row !== false && (bool) $row['bot_fallback'],
+            'send_link'    => $row === false || (bool) $row['send_link'],
         ];
     }
 
     /**
-     * Stores the !clip settings as posted (seconds, bot_fallback) and tells
+     * Stores the !clip settings as posted (seconds, bot_fallback, send_link) and tells
      * the bot.
      *
      * @param array<string,mixed> $posted
@@ -265,9 +266,10 @@ final class ViewerClips
         }
 
         Database::connection()->prepare(
-            'INSERT INTO bot_clip_settings (user_id, seconds, bot_fallback) VALUES (?, ?, ?)
-             ON CONFLICT (user_id) DO UPDATE SET seconds = EXCLUDED.seconds, bot_fallback = EXCLUDED.bot_fallback, updated_at = now()'
-        )->execute([$userId, $seconds, !empty($posted['bot_fallback']) ? 'true' : 'false']);
+            'INSERT INTO bot_clip_settings (user_id, seconds, bot_fallback, send_link) VALUES (?, ?, ?, ?)
+             ON CONFLICT (user_id) DO UPDATE
+                SET seconds = EXCLUDED.seconds, bot_fallback = EXCLUDED.bot_fallback, send_link = EXCLUDED.send_link, updated_at = now()'
+        )->execute([$userId, $seconds, !empty($posted['bot_fallback']) ? 'true' : 'false', !empty($posted['send_link']) ? 'true' : 'false']);
 
         ChatBot::notify();
     }
