@@ -503,7 +503,7 @@ test('a raid is always shouted out, after the raid alert leaves the screen, and 
     assert.ok(waited[0] >= 30, 'It waits the alert plus the gap.');
     assert.deepEqual(said(), ['Raid de Gaules!', 'Raid de Gaules!'], 'Every raid, even a second one in the same live.');
     assert.equal(given.get('9:77:gaules'), 'raid');
-    assert.ok(store.logs.some((l) => l.userId === 9 && /must be connected again/.test(l.message)), 'Without the scope, it says so.');
+    assert.ok(store.logs.some((l) => l.userId === 9 && /the streamer has not allowed/.test(l.message)), 'With nobody able to send it, it says so.');
 
     await bot.onChat(chat('200', 'oi', [], 'Gaules', '42'));
     assert.equal(said().length, 2, 'No automatic shoutout after the raid one.');
@@ -675,5 +675,36 @@ test('the /shoutouts given on Twitch are followed where automatic shoutouts are 
 
     const subs = helix.calls.filter((c) => c.path === 'eventsub/subscriptions' && c.method === 'POST' && c.body.type === 'channel.shoutout.create');
     assert.deepEqual(subs.map((c) => c.body.condition), [{ broadcaster_user_id: '200', moderator_user_id: '999' }]);
+    await bot.stop();
+});
+
+test('Twitch\'s /shoutout goes with the streamer\'s permission when the bot is not a moderator', async () => {
+    const { bot, helix, store } = await started(twitchUsers, overlays);
+    const sent = [];
+    shoutoutLog(store);
+    store.overlayShoutout = async () => {};
+    store.account = modAccount;
+    store.streamerToken = async (userId, refused) => (refused === 'old' ? 'fresh' : 'old');
+    store.autoShoutouts = async () => [rule({ twitchShoutout: true, waitTwitch: true })];
+    helix.user = async (token, method, path, options) => {
+        sent.push({ token, moderator: options.query.moderator_id });
+        return { status: token === 'fresh' ? 204 : 401, data: null };
+    };
+    await bot.load();
+    const channel = bot.channels.get('200');
+    channel.access = 'permission';
+    channel.scopes = ['channel:bot', 'moderator:manage:shoutouts'];
+    bot.tracker.live.set('200', liveFor(5, 3));
+
+    assert.deepEqual(bot.shoutoutSenders(channel), ['bot', 'streamer'], 'The bot first: Twitch says whether it is a moderator.');
+    await bot.onChat(chat('200', 'oi', [], 'Gaules', '42'));
+
+    assert.deepEqual(sent.slice(1), [{ token: 'old', moderator: '200' }, { token: 'fresh', moderator: '200' }], 'Then as the broadcaster, with a refreshed token after a 401.');
+    assert.equal(sent[0].moderator, '999');
+    assert.equal(helix.calls.filter((c) => c.path === 'chat/messages').length, 1, 'The wait option works without the bot as a moderator.');
+    assert.ok(store.logs.some((l) => /with the streamer's permission/.test(l.message)));
+
+    channel.scopes = ['channel:bot'];
+    assert.equal(bot.canTwitchShoutout(channel), false, 'Neither surely can: the wait option is not used.');
     await bot.stop();
 });

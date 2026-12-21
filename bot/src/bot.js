@@ -978,9 +978,10 @@ export class Bot {
         }
     }
 
-    /** Whether Twitch's /shoutout can work in a channel at all: the bot's account allows it and the bot is a moderator there. */
+    /** Whether Twitch's /shoutout can work in a channel at all: by the bot as a moderator, or with the streamer's permission. */
     canTwitchShoutout(channel) {
-        return channel.access === 'moderator' && (this.account?.scopes || []).includes(SHOUTOUT_SCOPE);
+        return (channel.access === 'moderator' && (this.account?.scopes || []).includes(SHOUTOUT_SCOPE))
+            || (channel.scopes || []).includes(SHOUTOUT_SCOPE);
     }
 
     /** Says once per live, in the activity, why a listed channel's message did not get its shoutout yet. */
@@ -1064,10 +1065,27 @@ export class Bot {
     }
 
     /**
-     * Twitch's own /shoutout, by the bot as a moderator of the channel.
-     * Twitch takes one every 2 minutes per channel and the same channel
-     * once an hour, only while live; what goes wrong is logged (while an
-     * automatic shoutout waits for it, at most every WAIT_LOG_EVERY).
+     * Who to try for Twitch's /shoutout in a channel, in order: the bot,
+     * whose account allows it (Twitch answers 403 when it is not a
+     * moderator there), then the streamer, when their own connection
+     * allows it (Twitch takes it from the broadcaster too).
+     *
+     * @returns {Array<'bot'|'streamer'>}
+     */
+    shoutoutSenders(channel) {
+        const senders = [];
+        if (channel.access !== 'none' && (this.account?.scopes || []).includes(SHOUTOUT_SCOPE)) senders.push('bot');
+        if ((channel.scopes || []).includes(SHOUTOUT_SCOPE)) senders.push('streamer');
+        return senders;
+    }
+
+    /**
+     * Twitch's own /shoutout: by the bot as a moderator of the channel,
+     * else (or when Twitch says the bot is not one) with the streamer's
+     * own permission. Twitch takes one every 2 minutes per channel and the
+     * same channel once an hour, only while live; what goes wrong is
+     * logged (while an automatic shoutout waits for it, at most every
+     * WAIT_LOG_EVERY).
      *
      * @returns {Promise<boolean>} whether Twitch took it
      */
@@ -1083,30 +1101,51 @@ export class Bot {
             return false;
         };
 
-        if (!(this.account?.scopes || []).includes(SHOUTOUT_SCOPE)) {
-            return fail('the bot\'s account must be connected again on the admin page to allow it');
-        }
-
-        const token = await this.botToken();
-        if (!token) return fail('the bot\'s account is not connected');
-
-        const result = await this.helix.user(token, 'POST', 'chat/shoutouts', {
-            query: { from_broadcaster_id: channel.twitchId, to_broadcaster_id: target.id, moderator_id: this.account.userId },
-        });
-
-        if (result.status === 204) {
-            await this.store.log(channel.userId, 'info', `Sent Twitch's /shoutout to ${target.login}`);
-            return true;
+        const senders = this.shoutoutSenders(channel);
+        if (senders.length === 0) {
+            return fail('the bot is not a moderator in this channel, and the streamer has not allowed StreamOrg to send it (signing in again with Twitch does)');
         }
 
         const why = {
             400: 'the channel is not live, or it cannot shout itself out',
-            401: 'Twitch did not accept the bot\'s token',
+            401: 'Twitch did not accept the token',
             403: 'the bot is not a moderator in this channel',
             429: 'Twitch allows one /shoutout every 2 minutes, and the same channel once an hour',
         };
+        let status = null;
 
-        return fail(result.status in why ? why[result.status] : `Twitch answered ${result.status}`);
+        for (const sender of senders) {
+            const send = async (token) => this.helix.user(token, 'POST', 'chat/shoutouts', {
+                query: {
+                    from_broadcaster_id: channel.twitchId,
+                    to_broadcaster_id: target.id,
+                    moderator_id: sender === 'bot' ? this.account.userId : channel.twitchId,
+                },
+            });
+
+            let token = sender === 'bot' ? await this.botToken() : await this.store.streamerToken(channel.userId).catch(() => null);
+            if (!token) continue;
+
+            let result = await send(token);
+
+            if (result.status === 401 && sender === 'streamer') {
+                token = await this.store.streamerToken(channel.userId, token).catch(() => null);
+                if (token) result = await send(token);
+            }
+
+            if (result.status === 204) {
+                await this.store.log(channel.userId, 'info', sender === 'bot'
+                    ? `Sent Twitch's /shoutout to ${target.login}`
+                    : `Sent Twitch's /shoutout to ${target.login} with the streamer's permission`);
+                return true;
+            }
+
+            status = result.status;
+            if (status !== 403 && status !== 401) break;
+        }
+
+        if (status === null) return fail('no token to send it with');
+        return fail(status in why ? why[status] : `Twitch answered ${status}`);
     }
 
     /**
