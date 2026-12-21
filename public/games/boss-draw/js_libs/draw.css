@@ -1,8 +1,8 @@
 /**
  * BossDraw arena styles, shared by the draw page and the stream export:
  * the arena, sides, players, toasts, boss, banners and the winner screen.
- * Pixel fonts: Press Start 2P for numbers, Pixelify Sans for words (it keeps
- * Portuguese accents readable at small sizes).
+ * Pixel fonts: Press Start 2P for numbers, Silkscreen for words (clear
+ * letters, Portuguese accents included).
  *
  * @author Henrique Cezar
  * @license MIT
@@ -19,7 +19,7 @@
 
 .draw-arena {
     --font-px: 'Press Start 2P', monospace;
-    --font-name: 'Pixelify Sans', monospace;
+    --font-name: 'Silkscreen', monospace;
     --outline: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 1px 1px #000, -1px -1px #000, 1px -1px #000, -1px 1px #000;
     position: relative;
     display: grid;
@@ -183,7 +183,8 @@
     padding: 1px 5px 2px;
     border-radius: 4px;
     background: rgba(0, 0, 0, .58);
-    font: 700 max(19px, calc(14px / var(--army-zoom, 1)))/1.1 var(--font-name);
+    /* Silkscreen is wide: regular weight at twice its 8 px grid keeps names long and crisp */
+    font: 400 max(16px, calc(12px / var(--army-zoom, 1)))/1.1 var(--font-name);
     text-shadow: var(--outline);
     white-space: nowrap;
     overflow: hidden;
@@ -493,7 +494,7 @@
     max-width: 220px;
     overflow: hidden;
     text-overflow: ellipsis;
-    font: 700 26px/1 var(--font-name);
+    font: 400 24px/1 var(--font-name);
     text-shadow: var(--outline), 0 3px 0 #000;
 }
 .draw-lane-boss { z-index: 1; }
@@ -765,10 +766,12 @@
 
 /* Four to ten winners: two rows of smaller heroes. */
 .draw-champions-many { flex-wrap: wrap; gap: 0 18px; max-width: 1100px; }
+/* the winners' rays, glow and sprites spill past their place: they never take a click (the confirm button sits under them) */
+.draw-champions, .draw-champions * { pointer-events: none; }
 .draw-champions-many .draw-rays { inset: -30px; }
 .draw-champions-many .draw-glow { inset: 20px; }
-.draw-champions-many .draw-champion-name { margin-top: -14px; max-width: 200px; font-size: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.draw-showdown-many .draw-lane-name { top: 6px; max-width: 116px; font-size: 17px; }
+.draw-champions-many .draw-champion-name { margin-top: -14px; max-width: 200px; font-size: 24px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draw-showdown-many .draw-lane-name { top: 6px; max-width: 116px; font-size: 16px; }
 .draw-showdown-many .draw-showdown-prompt { font-size: 22px; }
 
 

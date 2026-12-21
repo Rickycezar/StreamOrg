@@ -294,4 +294,24 @@ final class ChatBotTest extends DatabaseTestCase
         $this->expectException(UserError::class);
         ChatBot::saveSettings(true, 'go');
     }
+
+    public function testShoutoutSuggestionsAreRecentShoutoutsNotOnTheList(): void
+    {
+        $user = $this->createUser('phpunit_so_suggest');
+        $this->pdo->prepare(
+            "INSERT INTO twitch_connections (user_id, twitch_user_id, twitch_login, access_token, refresh_token, expires_at, scopes)
+             VALUES (?, 'tw-so-suggest', 'phpunit_so_self', 'x', 'x', now(), '')"
+        )->execute([$user]);
+        ChatBot::saveAutoShoutouts($user, true, 'listed_one', false, false, 'Go see {name}');
+
+        foreach (['Answered a shoutout to Friend_A', 'Answered a shoutout to friend_a', 'Answered a shoutout to listed_one',
+                  'Answered a shoutout to phpunit_so_self', 'Answered a shoutout to nightbot',
+                  'Ignored !so @Friend_B: whoever typed it is not one of the roles set on the shoutout overlay', 'Gave an automatic shoutout to friend_c'] as $line) {
+            ChatBot::log($user, 'info', $line);
+        }
+
+        $found = ChatBot::shoutoutSuggestions($user);
+        self::assertSame(['friend_a', 'friend_b'], array_column($found, 'login'), 'Most often first; listed, own, bot and automatic ones left out.');
+        self::assertSame(2, $found[0]['times']);
+    }
 }

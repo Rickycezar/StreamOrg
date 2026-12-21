@@ -194,8 +194,9 @@ final class BotController
     public static function shoutouts(): void
     {
         self::section('/bot/shoutouts', static fn (int $userId): array => [
-            'auto'      => ChatBot::autoShoutouts($userId),
-            'canTwitch' => ChatBot::canTwitchShoutout(),
+            'auto'        => ChatBot::autoShoutouts($userId),
+            'suggestions' => ChatBot::shoutoutSuggestions($userId),
+            'canTwitch'   => ChatBot::canTwitchShoutout(),
             'channel'   => ChatBot::channel($userId),
         ]);
     }

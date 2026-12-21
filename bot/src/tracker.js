@@ -8,7 +8,9 @@
  * time since the last sample added to their watch time. Chat messages are
  * counted in memory and written with the same minute's batch, so the
  * database sees a few statements per channel per minute, however busy the
- * chat.
+ * chat. Each minute is also kept on its own (Twitch's viewer count, the
+ * chat, messages and category), and each viewer's minutes in the chat and
+ * the minutes they chatted in, for the stream's timelines.
  *
  * The chatter list needs moderator:read:chatters from a moderator of the
  * channel: the streamer's own connection when it granted it, or the bot's
@@ -154,7 +156,21 @@ export class Tracker {
         }
 
         const target = sameBroadcast ? previous.at : at;
-        await this.store.addViewerStats(target, [...rows.values()]);
+        const started = Date.parse(stream.started_at);
+        const minute = Number.isFinite(started) ? Math.max(0, Math.floor((now - started) / 60_000)) : null;
+        await this.store.addViewerStats(target, [...rows.values()], minute);
+
+        if (minute !== null) {
+            let messages = 0;
+            for (const entry of counted.values()) messages += entry.messages;
+
+            await this.store.addMinute(at, minute, {
+                viewers: Number.isFinite(Number(stream.viewer_count)) ? Number(stream.viewer_count) : null,
+                chatters: chatters === null ? null : [...rows.values()].filter((r) => r.seconds > 0).length,
+                messages,
+                talkers: counted.size,
+            }).catch((e) => console.error(`tracker #${channel.login} minute:`, e.message));
+        }
 
         await this.store.setChattersOk(channel.userId, chatters !== null);
 

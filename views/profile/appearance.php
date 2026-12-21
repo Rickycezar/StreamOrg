@@ -18,6 +18,17 @@ $family  = Themes::isFamily((string) $user['theme']) ? (string) $user['theme'] :
         <?php endforeach; ?>
     </div>
 
+    <h2 class="appearance-themes"><?= e(__('ui.label.text_size')) ?></h2>
+    <p class="muted small"><?= e(__('ui.message.text_size_explain')) ?></p>
+    <div class="segmented" role="radiogroup" aria-label="<?= e(__('ui.label.text_size')) ?>">
+        <?php foreach (Themes::TEXT_SIZES as $size => $percent): ?>
+            <label class="segment">
+                <input type="radio" name="text_size" value="<?= e($size) ?>" <?= Themes::textSize($user) === $size ? 'checked' : '' ?>>
+                <span><?= e(__('ui.label.text_size_' . $size)) ?> <small class="muted"><?= e(StatsView::num($percent, 'dec')) ?>%</small></span>
+            </label>
+        <?php endforeach; ?>
+    </div>
+
     <h2 class="appearance-themes"><?= e(__('ui.field.theme')) ?></h2>
     <div class="themes">
         <?php foreach ($families as $name => [$light, $dark]): ?>

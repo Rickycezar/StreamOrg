@@ -5,6 +5,40 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.18.8 — 2026-12-21
+
+### Added
+- A page for each stream (from "Streams in detail" on the statistics):
+  what stood out (against the 10 streams before it, how each category
+  did, how many of each raid's people stayed and followed, newcomers and
+  who came back, regulars who missed it, how long the chat took to fill,
+  the biggest drop, the ending, giveaways), the numbers with comparison
+  arrows, the chat through the stream, categories and content, events,
+  giveaways and everyone in the chat. Previous and next stream links.
+- Streams are recorded minute by minute (with bot 0.7.5): the chat, its
+  messages and how each category did, minute by minute. Twitch's viewer
+  count and each person's own timeline are recorded too, to be shown
+  later.
+- Auto shoutouts: suggestions from the shoutouts given in the channel in
+  the last two weeks that are not on the list, to add one by one or all
+  at once.
+- Profile → Appearance → Text size: Normal, Large, Larger or Huge, on
+  every device. Overlays, games and the viewer area are not affected.
+- Given keys: a search by person, Twitch account or game, and a "By
+  person" view adding up the keys each one took, as direct gifts and as
+  giveaway prizes, with the links still waiting.
+- boss-draw 1.6.1: the winner screen's confirm button always takes a
+  click, the title is never under the prize ribbon, and a new font.
+
+### Changed
+- Key vault: StreamOrg looks are listed apart from game keys.
+- Raids are kept 12 months (other channel events still 90 days), so the
+  raids whose people stay can be compared over time.
+
+### Fixed
+- A key that left your vault (sent or given away) can come back to it,
+  won as a prize or sent back, instead of being refused as a duplicate.
+
 ## 0.18.7 — 2026-12-17
 
 ### Changed

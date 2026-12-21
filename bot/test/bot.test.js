@@ -384,6 +384,21 @@ test('a raid gets an automatic shoutout when the streamer asked for raids; Twitc
     await bot.stop();
 });
 
+test('a raid is kept with what the raider and the channel were streaming', async () => {
+    const { bot, store } = await started({
+        'GET channels': ({ query }) => ({ status: 200, data: { data: query.broadcaster_id.map((id) => (id === '42'
+            ? { broadcaster_id: '42', game_id: '32399', game_name: 'Counter-Strike' }
+            : { broadcaster_id: id, game_id: '509658', game_name: 'Just Chatting' })) } }),
+    }, overlays);
+
+    await bot.onNotice({ broadcaster_user_id: '200', notice_type: 'raid', raid: { user_id: '42', user_login: 'gaules', user_name: 'Gaules', viewer_count: 30 } });
+
+    const raid = store.events.find((e) => e.type === 'raid');
+    assert.equal(raid.amount, 30);
+    assert.deepEqual(raid.data, { raider_category_id: '32399', raider_category: 'Counter-Strike', category_id: '509658', category: 'Just Chatting' });
+    await bot.stop();
+});
+
 test('the shoutout overlay can ask for Twitch\'s /shoutout with !so too', async () => {
     const rows = overlays.rows.map((r) => (r.userId === 9 && r.type === 'shoutout' ? { ...r, settings: { ...r.settings, twitch_shoutout: true } } : r));
     const { bot, store } = await started(twitchUsers, { ...overlays, rows });

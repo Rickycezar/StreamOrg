@@ -118,4 +118,17 @@ final class PrizeToVaultTest extends DatabaseTestCase
 
         self::assertNull($this->pdo->query("SELECT claimed_at FROM giveaway_prizes WHERE id = {$prize}")->fetchColumn());
     }
+
+    public function testAKeyThatLeftTheVaultCanBeWonBackIntoIt(): void
+    {
+        foreach (['given_away' => 'PRIZE-VAULT-0003', 'transferred' => 'PRIZE-VAULT-0004'] as $status => $code) {
+            $old = $this->key($this->bob, $code, $status);
+            [$token, $viewer, $prize] = $this->prize($code);
+
+            self::assertSame('', Giveaways::claim($token, $viewer, null, $this->bob), "Once {$status}, the key can come back.");
+            self::assertNotNull($this->pdo->query("SELECT claimed_at FROM giveaway_prizes WHERE id = {$prize}")->fetchColumn());
+            self::assertSame($status, $this->pdo->query("SELECT status FROM game_keys WHERE id = {$old}")->fetchColumn(), 'The record of the copy that left stays.');
+            $this->pdo->exec("DELETE FROM viewers WHERE twitch_user_id = '888'");
+        }
+    }
 }

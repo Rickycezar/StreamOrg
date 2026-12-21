@@ -87,6 +87,17 @@ final class StatsController
         ], $viewer['name']);
     }
 
+    /** GET /stats/stream?id=&channel= — one live of this channel in detail. */
+    public static function stream(): void
+    {
+        $ctx  = self::need(self::context());
+        $live = ChannelStats::broadcast($ctx['scope'], filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?: 0) ?? self::notFound();
+
+        self::page('stats/stream', ChannelStatsController::streamData($ctx['scope'], $live, $ctx['links']) + $ctx + [
+            'info'    => ChannelStats::channel($ctx['scope'], null, ChannelStats::DEFAULT_PERIOD),
+        ], ChannelStatsController::streamTitle($live));
+    }
+
     /** GET /stats/categories?days=&q=&channel= */
     public static function categories(): void
     {

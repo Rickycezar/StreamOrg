@@ -186,7 +186,7 @@ final class KeysController
      */
     private static function rememberSearch(): void
     {
-        $asked = array_intersect_key($_GET, array_flip(['status', 'key_type', 'content_type', 'platform', 'source', 'q', 'all']));
+        $asked = array_intersect_key($_GET, array_flip(['status', 'key_type', 'content_type', 'platform', 'source', 'q', 'all', 'kind']));
 
         if ($asked === []) {
             $last = $_SESSION[self::SEARCH_KEY] ?? null;
@@ -273,7 +273,8 @@ final class KeysController
             'q'            => trim((string) ($_GET['q'] ?? '')),
         ];
 
-        $sql = self::listSql();
+        $looks = ($_GET['kind'] ?? '') === 'looks';
+        $sql   = self::listSql() . ($looks ? ' AND k.cosmetic_code_id IS NOT NULL' : ' AND k.cosmetic_code_id IS NULL');
 
         $params = ['user_id' => $userId];
 
@@ -295,14 +296,20 @@ final class KeysController
         $stmt->execute($params);
         $keys = $stmt->fetchAll();
 
-        $stmt = $pdo->prepare('SELECT status, count(*) AS total FROM game_keys WHERE user_id = ? GROUP BY status');
-        $stmt->execute([$userId]);
+        $stmt = $pdo->prepare('SELECT status, count(*) AS total FROM game_keys WHERE user_id = ? AND (cosmetic_code_id IS NOT NULL) = ? GROUP BY status');
+        $stmt->execute([$userId, $looks ? 'true' : 'false']);
         $counts = array_column($stmt->fetchAll(), 'total', 'status');
+
+        $stmt = $pdo->prepare('SELECT count(*) FILTER (WHERE cosmetic_code_id IS NULL) AS games, count(*) FILTER (WHERE cosmetic_code_id IS NOT NULL) AS looks FROM game_keys WHERE user_id = ?');
+        $stmt->execute([$userId]);
+        $kinds = array_map('intval', $stmt->fetch());
 
         View::render('keys/index', [
             'keys'      => $keys,
             'cosmetic'  => Cosmetics::keyStates(array_map('intval', array_column(array_filter($keys, static fn (array $k): bool => $k['cosmetic_code_id'] !== null), 'id'))),
             'counts'    => $counts,
+            'kind'      => $looks ? 'looks' : 'games',
+            'kinds'     => $kinds,
             'filters'   => $filters,
             'statuses'  => self::STATUSES,
             'listStatuses' => array_values(array_filter(self::LIST_STATUSES, static fn (string $s): bool => $s !== 'transferred' || !empty($counts['transferred']))),
@@ -327,6 +334,9 @@ final class KeysController
         $userId = (int) Auth::id();
         $locale = (string) (Auth::user()['locale'] ?? '');
 
+        $q      = trim((string) ($_GET['q'] ?? ''));
+        $view   = ($_GET['view'] ?? '') === 'people' ? 'people' : 'list';
+
         $rows = array_map(static function (array $row) use ($locale): array {
             $token        = Giveaways::tokenOf($row);
             $row['state'] = PrizeRemovals::stateOf($row);
@@ -336,12 +346,58 @@ final class KeysController
             return $row;
         }, Giveaways::given($userId));
 
+        if ($q !== '') {
+            $needle = mb_strtolower(ltrim($q, '@'));
+            $rows   = array_values(array_filter($rows, static fn (array $r): bool => array_filter(
+                [$r['twitch_login'], $r['display_name'], $r['game_title'], $r['giveaway_title']],
+                static fn ($v): bool => $v !== null && str_contains(mb_strtolower((string) $v), $needle)
+            ) !== []));
+        }
+
         View::render('keys/given', [
             'rows'        => $rows,
+            'people'      => self::givenPeople($rows),
+            'q'           => $q,
+            'view'        => $view,
             'giftable'    => Giveaways::giftableKeys($userId),
             'twitchReady' => Twitch::isConfigured(),
             'fresh'       => filter_input(INPUT_GET, 'new', FILTER_VALIDATE_INT) ?: null,
         ], __('ui.nav.given_keys'));
+    }
+
+    /**
+     * Given keys by person: the keys each one took, as direct gifts and as
+     * giveaway prizes, the keys still waiting for them, and when they were
+     * last given one; most keys first.
+     *
+     * @param list<array<string, mixed>> $rows Giveaways::given() with their state
+     * @return list<array{login:string, name:string, direct:int, prizes:int, total:int, waiting:int, last:string}>
+     */
+    public static function givenPeople(array $rows): array
+    {
+        $people = [];
+
+        foreach ($rows as $r) {
+            $id = (string) ($r['twitch_user_id'] ?: $r['twitch_login']);
+            $people[$id] ??= ['login' => (string) $r['twitch_login'], 'name' => (string) ($r['display_name'] ?: $r['twitch_login']), 'direct' => 0, 'prizes' => 0, 'total' => 0, 'waiting' => 0, 'last' => (string) $r['sent_at']];
+            $keys = (int) $r['keys'];
+
+            if ($r['state'] === 'claimed') {
+                $people[$id][$r['is_direct'] ? 'direct' : 'prizes'] += $keys;
+                $people[$id]['total'] += $keys;
+            } elseif ($r['state'] === 'waiting') {
+                $people[$id]['waiting'] += max(1, $keys);
+            }
+
+            if ((string) $r['sent_at'] > $people[$id]['last']) {
+                $people[$id]['last'] = (string) $r['sent_at'];
+            }
+        }
+
+        $people = array_values($people);
+        usort($people, static fn (array $a, array $b): int => [$b['total'], $b['waiting'], $b['last']] <=> [$a['total'], $a['waiting'], $a['last']]);
+
+        return $people;
     }
 
     /** POST /keys/give — one key straight to one Twitch account (a direct gift). */

@@ -48,6 +48,12 @@ final class StatsLinks
         return $this->admin ? self::build('/admin/channels/audience', ['id' => $id, 'days' => $days] + $query) : $this->own('/stats/audience', ['days' => $days] + $query);
     }
 
+    /** One live in detail. */
+    public function stream(int $liveId): string
+    {
+        return $this->admin ? self::build('/admin/channels/stream', ['id' => $liveId]) : $this->own('/stats/stream', ['id' => $liveId]);
+    }
+
     public function viewer(string $viewerId, int $days): string
     {
         return $this->admin ? self::build('/admin/viewers/view', ['id' => $viewerId, 'days' => $days]) : $this->own('/stats/viewer', ['id' => $viewerId, 'days' => $days]);

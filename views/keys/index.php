@@ -2,7 +2,9 @@
 /** @var array $keys @var array $counts @var array $filters @var array $statuses @var array $listStatuses
  *  @var array $platforms @var array $sources @var int $transfersWaiting
  *  @var bool $vaultLocked @var list<array> $giftable @var bool $twitchReady
- *  @var array<int, array> $cosmetic Cosmetics::keyStates() of the cosmetic keys listed */
+ *  @var array<int, array> $cosmetic Cosmetics::keyStates() of the cosmetic keys listed
+ *  @var string $kind games or looks: game keys and StreamOrg look keys are listed apart @var array{games:int, looks:int} $kinds */
+$kindQuery = $kind === 'looks' ? '&kind=looks' : '';
 $activatable = static fn (array $key): bool => Giveaways::redeemStore($key['game_platform_code']) !== null && $key['game_platform_code'] !== 'streamorg'
     && in_array($key['status'], ['available', 'reserved', 'for_giveaway'], true)
     && !$key['prize_id'] && !$key['is_placeholder'] && !$key['transfer_item_id'] && $key['cosmetic_code_id'] === null;
@@ -25,10 +27,17 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
     </div>
 <?php endif; ?>
 
+<?php if ($kinds['looks'] > 0 || $kind === 'looks'): ?>
+<nav class="segmented vault-kinds" aria-label="<?= e(__('ui.label.vault_kind')) ?>">
+    <a href="<?= e(url('/keys?status[]=available')) ?>" class="<?= $kind === 'games' ? 'active' : '' ?>"<?= $kind === 'games' ? ' aria-current="page"' : '' ?>><?= e(__('ui.label.vault_kind_games')) ?> <small class="muted">(<?= (int) $kinds['games'] ?>)</small></a>
+    <a href="<?= e(url('/keys?kind=looks&all=1')) ?>" class="<?= $kind === 'looks' ? 'active' : '' ?>"<?= $kind === 'looks' ? ' aria-current="page"' : '' ?>><?= e(__('ui.label.vault_kind_looks')) ?> <small class="muted">(<?= (int) $kinds['looks'] ?>)</small></a>
+</nav>
+<?php endif; ?>
+
 <section class="tiles compact">
     <?php foreach ($listStatuses as $status): ?>
         <a class="tile <?= $filters['status'] === [$status] ? 'active' : '' ?>"
-           href="<?= e(url('/keys?status=' . $status)) ?>">
+           href="<?= e(url('/keys?status=' . $status . $kindQuery)) ?>">
             <span class="tile-value"><?= (int) ($counts[$status] ?? 0) ?></span>
             <span class="tile-label"><?= e(code_label('key_status', $status)) ?></span>
         </a>
@@ -37,6 +46,7 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
 
 <?php $filterActive = array_filter($filters, static fn ($v): bool => $v !== '' && $v !== []) !== []; ?>
 <form class="card filters" method="get" action="<?= e(url('/keys')) ?>" data-filters>
+    <?php if ($kind === 'looks'): ?><input type="hidden" name="kind" value="looks"><?php endif; ?>
     <?= View::partial('partials/filter_search', ['value' => $filters['q'], 'placeholder' => __('ui.label.search_games')]) ?>
     <?= View::partial('partials/filter_select', [
         'name' => 'status', 'label' => __('ui.field.status'), 'selected' => $filters['status'],
@@ -58,7 +68,7 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
         'name' => 'source', 'label' => __('ui.field.source'), 'selected' => $filters['source'],
         'options' => array_combine($sources, array_map(static fn ($s) => code_label('key_platform', $s), $sources)),
     ]) ?>
-    <?= View::partial('partials/filter_actions', ['clear' => '/keys?all=1', 'active' => $filterActive]) ?>
+    <?= View::partial('partials/filter_actions', ['clear' => '/keys?all=1' . $kindQuery, 'active' => $filterActive]) ?>
 </form>
 
 <section class="card">

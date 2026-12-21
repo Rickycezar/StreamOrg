@@ -86,6 +86,52 @@ final class ChannelStatsController
         ], sprintf(__('ui.followers.title'), $channel['name']));
     }
 
+    /** GET /admin/channels/stream?id= — one live in detail. */
+    public static function stream(): void
+    {
+        Auth::requireAdmin();
+        ChannelStats::useTimezone(self::timezone());
+
+        $scope = StatsScope::admin();
+        $live  = ChannelStats::broadcast($scope, filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?: 0);
+
+        if ($live === null) {
+            error_page(404);
+        }
+
+        View::render('stats/stream', self::streamData($scope, $live, StatsLinks::admin()) + [
+            'info'    => ChannelStats::channel($scope, $live['user_id'], ChannelStats::DEFAULT_PERIOD),
+        ], self::streamTitle($live));
+    }
+
+    /**
+     * What stats/stream shows for one live, within $scope.
+     *
+     * @param array<string, mixed> $live ChannelStats::broadcast()
+     * @return array<string, mixed>
+     */
+    public static function streamData(StatsScope $scope, array $live, StatsLinks $links): array
+    {
+        $before = StreamStats::before($scope, $live);
+        $around = StreamStats::neighbours($scope, $live);
+        $detail = StreamStats::detail($scope, $live);
+
+        return [
+            'live'     => $live,
+            'before'   => $before,
+            'around'   => $around,
+            'detail'   => $detail,
+            'insights' => StreamInsights::for($scope, $live, $before, $detail, $around),
+            'links'    => $links,
+        ];
+    }
+
+    /** A live's page title: its date and title. */
+    public static function streamTitle(array $live): string
+    {
+        return fmt_datetime($live['started_at'], 'd/m/Y') . ' · ' . ($live['title'] !== '' ? mb_strimwidth($live['title'], 0, 60, '…') : __('ui.stream_stats.title'));
+    }
+
     /**
      * POST /admin/channels/followers/load (JSON) — reads the next pages of
      * one channel's follower list; start=1 starts it over first.

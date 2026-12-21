@@ -1389,6 +1389,9 @@ function addStageConfirm() {
     box.append(button, status);
     const champions = panel.querySelector('.draw-champions');
     champions.after(box);
+    if (playback) {
+        playback.fitResult();
+    }
 }
 
 /**

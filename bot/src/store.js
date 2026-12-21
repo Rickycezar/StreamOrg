@@ -386,11 +386,15 @@ export class Store {
 
     /**
      * Adds watch time and messages: one statement per batch, whatever its size.
+     * With the live's minute, also marks who was in the chat's viewer list
+     * (seconds above zero) and who chatted in that minute
+     * (chat_viewer_timelines).
      *
      * @param {{broadcastId: number, userId: number, contentId: ?number, categoryId: string, categoryName: ?string}} at
      * @param {Array<{viewer: {id: string, login: string, name: ?string}, seconds: number, messages: number}>} rows
+     * @param {?number} minute minutes since the live started
      */
-    async addViewerStats(at, rows) {
+    async addViewerStats(at, rows, minute = null) {
         if (!rows.length) return;
 
         const unique = new Map(rows.map((r) => [r.viewer.id, r.viewer]));
@@ -414,6 +418,7 @@ export class Store {
                     rows.map((r) => r.viewer.id), rows.map((r) => Math.round(r.seconds || 0)), rows.map((r) => r.messages || 0),
                 ]
             );
+            if (minute !== null) await this.addTimelines(client, at.broadcastId, minute, rows);
             await client.query('COMMIT');
         } catch (e) {
             await client.query('ROLLBACK').catch(() => {});
@@ -421,6 +426,49 @@ export class Store {
         } finally {
             client.release();
         }
+    }
+
+    /**
+     * One minute of each viewer's timeline: sets their bit for the minute
+     * when they were in the viewer list (the new value's length tells which
+     * bit) and adds the minute and message count when they chatted.
+     */
+    async addTimelines(client, broadcastId, minute, rows) {
+        await client.query(
+            `INSERT INTO chat_viewer_timelines (broadcast_id, viewer_id, present, said)
+             SELECT $1, v.id,
+                    CASE WHEN v.here THEN (repeat('0', $2::int) || '1')::varbit ELSE B'' END,
+                    CASE WHEN v.n > 0 THEN ARRAY[$2::int, v.n] ELSE '{}'::int[] END
+               FROM unnest($3::text[], $4::bool[], $5::int[]) AS v(id, here, n)
+             ON CONFLICT (broadcast_id, viewer_id) DO UPDATE
+                SET present = CASE
+                        WHEN length(EXCLUDED.present) = 0 THEN chat_viewer_timelines.present
+                        WHEN length(EXCLUDED.present) > length(chat_viewer_timelines.present)
+                            THEN chat_viewer_timelines.present || substring(EXCLUDED.present FROM length(chat_viewer_timelines.present) + 1)
+                        ELSE set_bit(chat_viewer_timelines.present, length(EXCLUDED.present) - 1, 1) END,
+                    said = chat_viewer_timelines.said || EXCLUDED.said`,
+            [broadcastId, minute, rows.map((r) => r.viewer.id), rows.map((r) => (r.seconds || 0) > 0), rows.map((r) => r.messages || 0)]
+        );
+    }
+
+    /**
+     * One minute of a live (twitch_broadcast_minutes): Twitch's viewer
+     * count, how many were in the chat's viewer list (null when it cannot be
+     * read), messages, how many chatted, and the category. A second sample
+     * in the same minute replaces the counts and adds its messages.
+     */
+    async addMinute(at, minute, { viewers, chatters, messages, talkers }) {
+        await this.pool.query(
+            `INSERT INTO twitch_broadcast_minutes (broadcast_id, minute, viewers, chatters, messages, talkers, category_id, category_name)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             ON CONFLICT (broadcast_id, minute) DO UPDATE
+                SET viewers = coalesce(EXCLUDED.viewers, twitch_broadcast_minutes.viewers),
+                    chatters = coalesce(EXCLUDED.chatters, twitch_broadcast_minutes.chatters),
+                    messages = twitch_broadcast_minutes.messages + EXCLUDED.messages,
+                    talkers = greatest(twitch_broadcast_minutes.talkers, EXCLUDED.talkers),
+                    category_id = EXCLUDED.category_id, category_name = EXCLUDED.category_name`,
+            [at.broadcastId, minute, viewers ?? null, chatters ?? null, messages || 0, talkers || 0, at.categoryId || '', at.categoryName || null]
+        );
     }
 
     /**
@@ -870,10 +918,15 @@ export class Store {
         );
     }
 
-    /** Activity is kept for two weeks, viewer statistics for STATS_RETENTION, events for EVENTS_RETENTION. */
+    /**
+     * Activity is kept for two weeks, viewer statistics for STATS_RETENTION,
+     * events for EVENTS_RETENTION except raids, kept like the statistics
+     * so which raiders' people stay can be compared over months.
+     */
     async prune() {
         await this.pool.query("DELETE FROM bot_log WHERE at < now() - interval '14 days'");
-        await this.pool.query(`DELETE FROM channel_events WHERE at < now() - interval '${EVENTS_RETENTION}'`);
+        await this.pool.query(`DELETE FROM channel_events WHERE at < now() - interval '${EVENTS_RETENTION}' AND type <> 'raid'`);
+        await this.pool.query(`DELETE FROM channel_events WHERE at < now() - interval '${STATS_RETENTION}'`);
         await this.pool.query(`DELETE FROM twitch_broadcasts WHERE started_at < now() - interval '${STATS_RETENTION}'`);
         await this.pool.query(
             `DELETE FROM chat_viewers v

@@ -29,6 +29,24 @@ declare(strict_types=1);
  */
 final class KeyTransfers
 {
+    /**
+     * Statuses of a key that has left its vault (sent to someone, or given
+     * as a prize): kept as a record, but its code no longer counts as one
+     * the vault holds, so the same key can come back (sent back, or won
+     * in a giveaway) without being taken for a duplicate.
+     */
+    public const GONE = ['transferred', 'given_away'];
+
+    /**
+     * Lets a key come back to a vault it once left: the record of the copy
+     * that left stops counting as that code.
+     */
+    public static function forgetGone(PDO $pdo, int $userId, ?int $gamePlatformId, string $hash): void
+    {
+        $pdo->prepare('UPDATE game_keys SET key_hash = NULL WHERE user_id = ? AND game_platform_id IS NOT DISTINCT FROM ? AND key_hash = ? AND status = ANY(CAST(? AS text[]))')
+            ->execute([$userId, $gamePlatformId, $hash, pg_text_array(self::GONE)]);
+    }
+
     public const MAX_KEYS = 50;
 
     public const EXPIRES_DAYS = 14;
@@ -303,7 +321,6 @@ final class KeyTransfers
             $items = $stmt->fetchAll();
 
             $source = $pdo->prepare('SELECT * FROM game_keys WHERE id = ? AND transfer_item_id = ? FOR UPDATE');
-            $back   = $pdo->prepare("UPDATE game_keys SET key_hash = NULL WHERE user_id = ? AND game_platform_id = ? AND key_hash = ? AND status = 'transferred'");
             $twin   = $pdo->prepare('SELECT 1 FROM game_keys WHERE user_id = ? AND game_platform_id = ? AND key_hash = ?');
             $insert = $pdo->prepare(
                 "INSERT INTO game_keys (user_id, game_id, key_platform_id, game_platform_id, key_code, key_hash, key_type, content_type,
@@ -328,7 +345,7 @@ final class KeyTransfers
                 }
 
                 $hash = Vault::hashCode($toUserId, $code);
-                $back->execute([$toUserId, $key['game_platform_id'], $hash]);
+                self::forgetGone($pdo, $toUserId, $key['game_platform_id'] === null ? null : (int) $key['game_platform_id'], $hash);
                 $twin->execute([$toUserId, $key['game_platform_id'], $hash]);
 
                 if ($twin->fetchColumn() !== false) {

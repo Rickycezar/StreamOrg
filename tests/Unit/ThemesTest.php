@@ -37,4 +37,20 @@ final class ThemesTest extends TestCase
             }
         }
     }
+
+    public function testEveryTextSizeHasItsRootSizeAndUnknownOnesAreNormal(): void
+    {
+        $css = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/app.css');
+
+        foreach (Themes::TEXT_SIZES as $size => $percent) {
+            if ($size !== Themes::DEFAULT_TEXT_SIZE) {
+                self::assertStringContainsString(':root[data-text-size="' . $size . '"] { font-size: ' . $percent . '%; }', $css, $size);
+            }
+        }
+
+        self::assertSame('huge', Themes::textSize(['text_size' => 'huge']));
+        self::assertSame('normal', Themes::textSize(['text_size' => 'gigantic']));
+        self::assertSame('normal', Themes::textSize(null));
+        self::assertStringContainsString('data-text-size="larger"', Themes::htmlAttributes(['text_size' => 'larger']));
+    }
 }

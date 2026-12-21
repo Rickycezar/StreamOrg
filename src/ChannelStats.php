@@ -343,8 +343,45 @@ final class ChannelStats
     {
         $userId = $scope->only($userId);
 
-        $statement = self::prepare(
-            "SELECT b.id, b.started_at, b.ended_at, b.title, b.peak_viewers, b.viewer_total, b.viewer_samples,
+        $statement = self::prepare(self::broadcastSql('b.user_id = :user AND b.started_at > now() - make_interval(days => :days)') . ' ORDER BY b.started_at DESC');
+        $statement->execute(['user' => $userId, 'days' => $days]);
+
+        return array_map([self::class, 'broadcastRow'], $statement->fetchAll());
+    }
+
+    /**
+     * One live, as broadcasts() gives it (plus its channel), when $scope
+     * may see it; null otherwise.
+     *
+     * @return ?array<string, mixed>
+     */
+    public static function broadcast(StatsScope $scope, int $id): ?array
+    {
+        $statement = self::prepare(self::broadcastSql('b.id = :id AND (CAST(:only AS bigint) IS NULL OR b.user_id = CAST(:only AS bigint))'));
+        $statement->execute(['id' => $id, 'only' => $scope->filter()]);
+        $row = $statement->fetch();
+
+        return $row === false ? null : self::broadcastRow($row);
+    }
+
+    /**
+     * The channel's lives that started before $before, newest first, at
+     * most $limit, for comparing a live with the ones before it.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function broadcastsBefore(StatsScope $scope, ?int $userId, string $before, int $limit): array
+    {
+        $statement = self::prepare(self::broadcastSql('b.user_id = :user AND b.started_at < :before') . ' ORDER BY b.started_at DESC LIMIT ' . max(1, $limit));
+        $statement->execute(['user' => $scope->only($userId), 'before' => $before]);
+
+        return array_map([self::class, 'broadcastRow'], $statement->fetchAll());
+    }
+
+    /** The lives query: viewers, chat, follows, raids and categories per live, for the lives matching $where. */
+    private static function broadcastSql(string $where): string
+    {
+        return "SELECT b.id, b.user_id, b.started_at, b.ended_at, b.title, b.peak_viewers, b.viewer_total, b.viewer_samples,
                     extract(epoch FROM coalesce(b.ended_at, b.last_seen_at, now()) - b.started_at) AS seconds,
                     (SELECT count(DISTINCT s.viewer_id) FROM chat_viewer_stats s WHERE s.broadcast_id = b.id AND s.user_id = b.user_id AND " . self::personSql('s') . ") AS chatters,
                     (SELECT count(DISTINCT s.viewer_id) FROM chat_viewer_stats s WHERE s.broadcast_id = b.id AND s.user_id = b.user_id AND s.messages > 0 AND " . self::personSql('s') . ") AS talkers,
@@ -355,31 +392,35 @@ final class ChannelStats
                     (SELECT count(*) FROM channel_events e WHERE e.user_id = b.user_id AND e.type = 'raid'
                         AND e.at BETWEEN b.started_at AND coalesce(b.ended_at, b.last_seen_at, now())) AS raids
                FROM twitch_broadcasts b
-              WHERE b.user_id = :user AND b.started_at > now() - make_interval(days => :days)
-              ORDER BY b.started_at DESC"
-        );
-        $statement->execute(['user' => $userId, 'days' => $days]);
+              WHERE {$where}";
+    }
 
-        return array_map(static function (array $r): array {
-            $seconds = max(1, (int) $r['seconds']);
+    /**
+     * @param array<string, mixed> $r a row of broadcastSql()
+     * @return array<string, mixed>
+     */
+    private static function broadcastRow(array $r): array
+    {
+        $seconds = max(1, (int) $r['seconds']);
 
-            return [
-                'started_at'   => (string) $r['started_at'],
-                'ended_at'     => $r['ended_at'] === null ? null : (string) $r['ended_at'],
-                'title'        => (string) $r['title'],
-                'seconds'      => (int) $r['seconds'],
-                'peak'         => (int) $r['peak_viewers'],
-                'avg_viewers'  => (int) $r['viewer_samples'] > 0 ? round((int) $r['viewer_total'] / (int) $r['viewer_samples'], 1) : 0.0,
-                'viewer_hours' => (int) $r['viewer_samples'] > 0 ? round((int) $r['viewer_total'] / (int) $r['viewer_samples'] * $seconds / 3600, 1) : 0.0,
-                'chatters'     => (int) $r['chatters'],
-                'talkers'      => (int) $r['talkers'],
-                'messages'     => (int) $r['messages'],
-                'per_hour'     => round((int) $r['messages'] / (((int) $r['viewer_samples'] > 0 ? (int) $r['viewer_samples'] * 60 : $seconds) / 3600), 1),
-                'follows'      => (int) $r['follows'],
-                'raids'        => (int) $r['raids'],
-                'categories'   => (string) ($r['categories'] ?? ''),
-            ];
-        }, $statement->fetchAll());
+        return [
+            'id'           => (int) $r['id'],
+            'user_id'      => (int) $r['user_id'],
+            'started_at'   => (string) $r['started_at'],
+            'ended_at'     => $r['ended_at'] === null ? null : (string) $r['ended_at'],
+            'title'        => (string) $r['title'],
+            'seconds'      => (int) $r['seconds'],
+            'peak'         => (int) $r['peak_viewers'],
+            'avg_viewers'  => (int) $r['viewer_samples'] > 0 ? round((int) $r['viewer_total'] / (int) $r['viewer_samples'], 1) : 0.0,
+            'viewer_hours' => (int) $r['viewer_samples'] > 0 ? round((int) $r['viewer_total'] / (int) $r['viewer_samples'] * $seconds / 3600, 1) : 0.0,
+            'chatters'     => (int) $r['chatters'],
+            'talkers'      => (int) $r['talkers'],
+            'messages'     => (int) $r['messages'],
+            'per_hour'     => round((int) $r['messages'] / (((int) $r['viewer_samples'] > 0 ? (int) $r['viewer_samples'] * 60 : $seconds) / 3600), 1),
+            'follows'      => (int) $r['follows'],
+            'raids'        => (int) $r['raids'],
+            'categories'   => (string) ($r['categories'] ?? ''),
+        ];
     }
 
     /**

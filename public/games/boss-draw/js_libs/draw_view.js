@@ -1532,6 +1532,9 @@ class DrawPlayback {
      * or floating), and the end's pause is kept to be resumed.
      */
     _settle() {
+        if (this._slowRestore) {
+            this._slowRestore();
+        }
         const timers = [...this.timers.values()];
         this._clearTimers();
         for (const timer of timers) {
@@ -3340,11 +3343,12 @@ class DrawPlayback {
             this.sound.duckMusic(duck, 250);
         }
         let done = false;
-        return () => {
+        const restore = () => {
             if (done) {
                 return;
             }
             done = true;
+            this._slowRestore = null;
             for (const [a, r] of sprites) {
                 a.setPlaybackRate(r);
             }
@@ -3355,6 +3359,9 @@ class DrawPlayback {
                 this.sound.duckMusic(1, 120);
             }
         };
+        // a skip, a hidden tab or the winner screen undoes it too
+        this._slowRestore = restore;
+        return restore;
     }
 
     /**
@@ -3816,6 +3823,45 @@ class DrawPlayback {
     }
 
     /**
+     * The scene camera back home, whatever a finale left: no zoom, no shake,
+     * time at its normal speed (the winner screen never inherits them).
+     */
+    _cameraHome() {
+        clearInterval(this._rumbleTimer);
+        if (this._slowRestore) {
+            this._slowRestore();
+        }
+        const el = this.arena.el;
+        el.getAnimations().forEach(a => a.cancel());
+        Object.assign(el.style, { transform: '', transition: '', transformOrigin: '' });
+        this.arena.root.style.transform = '';
+    }
+
+    /**
+     * Fits the winner screen in its room: when its content is taller (many
+     * winners, the confirm button under them), the winners shrink until the
+     * title and everything under them are on screen. Call again after adding
+     * to the screen (the page's confirm button).
+     */
+    fitResult() {
+        const panel = this.arena.el.querySelector('.draw-result');
+        const champions = panel && panel.querySelector('.draw-champions');
+        if (!champions) {
+            return;
+        }
+        champions.style.zoom = '';
+        const style = getComputedStyle(panel);
+        const room = panel.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - 8;
+        const kids = [...panel.children];
+        const scale = drawScreenScale(this.arena.el);
+        const used = (kids[kids.length - 1].getBoundingClientRect().bottom - kids[0].getBoundingClientRect().top) / scale;
+        if (used > room) {
+            const tall = champions.offsetHeight;
+            champions.style.zoom = String(Math.max(0.45, (tall - (used - room)) / tall));
+        }
+    }
+
+    /**
      * The final screen: the winners who kept the prize over the golden rays,
      * or, when nobody did, who lost it.
      *
@@ -3828,6 +3874,7 @@ class DrawPlayback {
             return;
         }
         this.finished = true;
+        this._cameraHome();
         this.result.confirmed = winners.slice();
         this.result.forfeited = forfeited.slice();
         for (const id of winners) {
@@ -3859,6 +3906,7 @@ class DrawPlayback {
         panel.appendChild(drawEl('div', 'draw-result-meta',
             drawT('result.meta', { bosses: this.result.cycles, seconds: Math.round(this.result.durationMs / 1000) })));
         this.arena.el.appendChild(panel);
+        this.fitResult();
 
         if (this.sound) {
             this.sound.stopMusic(instant ? 300 : 700);

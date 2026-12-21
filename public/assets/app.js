@@ -2727,6 +2727,93 @@
         if (window.Turbo) window.Turbo.visit(location.href, { action: 'replace' }); else location.reload();
     });
 
+    /**
+     * Chat bot → Shoutouts: a suggestion adds its channel to the list (a
+     * second click takes it out again), "Add all" adds every one not added
+     * yet. Nothing is kept until the form is saved.
+     */
+    function shoutoutLogins(field) {
+        return field.value.split(/[\s,;]+/).map(function (w) { return w.trim().replace(/^@/, '').toLowerCase(); }).filter(Boolean);
+    }
+
+    function setShoutoutChip(chip, on) {
+        const field = chip.closest('form').querySelector('[data-shoutout-list]');
+        const login = chip.dataset.shoutoutAdd;
+        const list = shoutoutLogins(field).filter(function (w) { return w !== login; });
+
+        if (on) list.push(login);
+        field.value = list.join('\n');
+        chip.classList.toggle('active', on);
+        chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    document.addEventListener('click', function (event) {
+        const chip = event.target.closest('[data-shoutout-add]');
+        const all = event.target.closest('[data-shoutout-add-all]');
+
+        if (chip) {
+            setShoutoutChip(chip, !chip.classList.contains('active'));
+        } else if (all) {
+            all.closest('[data-shoutout-suggestions]').querySelectorAll('[data-shoutout-add]:not(.active)').forEach(function (c) { setShoutoutChip(c, true); });
+        }
+    });
+
+    /**
+     * A stream's people list: "Timeline" opens, under the person's row, a
+     * chart of the minutes they were in the chat and the messages they sent,
+     * in the same slices as the stream's chart; a second click closes it.
+     */
+    document.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-viewer-timeline]');
+        if (!button) return;
+
+        const row = button.closest('tr');
+        const table = button.closest('table');
+        const next = row.nextElementSibling;
+
+        if (next && next.classList.contains('viewer-timeline-row')) {
+            next.remove();
+            button.setAttribute('aria-expanded', 'false');
+            return;
+        }
+
+        const info = JSON.parse(table.dataset.viewerTimelines || '{}');
+        const present = new Array(info.count).fill(0);
+        const messages = new Array(info.count).fill(0);
+        const bits = button.dataset.present || '';
+        const said = JSON.parse(button.dataset.said || '[]');
+
+        for (let m = 0; m < bits.length; m++) {
+            if (bits[m] === '1') present[Math.min(info.count - 1, Math.floor(m / info.step))]++;
+        }
+
+        for (let i = 0; i + 1 < said.length; i += 2) {
+            messages[Math.min(info.count - 1, Math.floor(said[i] / info.step))] += said[i + 1];
+        }
+
+        const spec = {
+            kind: 'category', height: 180, labels: info.labels,
+            views: [{ name: '', series: [
+                { name: info.present, values: present, type: 'bar', axis: 'left', color: 'ink', format: 'int' },
+                { name: info.messages, values: messages, type: 'line', axis: 'right', color: 'purple', format: 'int' }
+            ] }]
+        };
+        const extra = document.createElement('tr');
+        const cell = document.createElement('td');
+        const box = document.createElement('div');
+
+        extra.className = 'editrow viewer-timeline-row';
+        cell.colSpan = row.children.length;
+        box.className = 'stats-chart';
+        box.dataset.chart = JSON.stringify(spec);
+        cell.append(box);
+        extra.append(cell);
+        row.after(extra);
+        button.setAttribute('aria-expanded', 'true');
+        if (window.StreamOrgCharts) window.StreamOrgCharts.draw(box);
+    });
+
     /** Dashboard: puts an undated item in today's first free spot. */
     document.addEventListener('click', async function (event) {
         const button = event.target.closest('[data-today-id]');
@@ -7007,14 +7094,20 @@
         });
     });
 
-    /** Appearance tab: preview the chosen family and mode before saving. */
+    /** Appearance tab: preview the chosen family, mode and text size before saving. */
     document.addEventListener('change', function (event) {
         const form = event.target.closest('[data-appearance]');
 
         if (form) {
             const family = form.querySelector('input[name="theme"]:checked');
             const mode = form.querySelector('input[name="theme_mode"]:checked');
+            const size = form.querySelector('input[name="text_size"]:checked');
             const root = document.documentElement;
+
+            if (size) {
+                root.dataset.textSize = size.value;
+                if (window.StreamOrgTheme && window.StreamOrgTheme.navMode) window.StreamOrgTheme.navMode();
+            }
 
             if (family) {
                 root.dataset.themeLight = family.dataset.light;
@@ -7043,7 +7136,7 @@
         const top = event.target.closest('.navtop');
 
         if (top) {
-            if (window.matchMedia('(max-width: 900px)').matches) return;
+            if (isDrawer()) return;
 
             const group = top.closest('.navgroup');
             const open = 'open' in group.dataset;
@@ -7099,13 +7192,23 @@
         }
     });
 
-    window.matchMedia('(max-width: 900px)').addEventListener('change', function (e) {
-        if (!e.matches) setNavOpen(false);
+    /** Whether the main menu is the drawer: a narrow screen, or a wider one at a larger text size. */
+    function isDrawer() {
+        return document.documentElement.classList.contains('nav-drawer') || window.matchMedia('(max-width: 900px)').matches;
+    }
+
+    window.matchMedia('(max-width: 900px)').addEventListener('change', function () {
+        if (!isDrawer()) setNavOpen(false);
+    });
+
+    document.addEventListener('streamorg:navmode', function () {
+        if (!isDrawer()) setNavOpen(false);
     });
 
     function applyDocumentMeta() {
         const theme = document.querySelector('meta[name="streamorg-theme"]');
         const lang  = document.querySelector('meta[name="streamorg-lang"]');
+        const size  = document.querySelector('meta[name="streamorg-text-size"]');
 
         if (theme) {
             const parts = theme.content.split(' ');
@@ -7116,6 +7219,8 @@
             if (window.StreamOrgTheme) window.StreamOrgTheme.apply();
         }
         if (lang) document.documentElement.lang = lang.content;
+        if (size) document.documentElement.dataset.textSize = size.content;
+        if (window.StreamOrgTheme && window.StreamOrgTheme.navMode) window.StreamOrgTheme.navMode();
     }
 
     /** Stream-safe secret fields (overlay links): shown only while focused. */

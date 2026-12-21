@@ -5,10 +5,14 @@
  * from, how they won, when their link was made and when they took the
  * key, and the state. A link not used yet can be copied or withdrawn.
  * Give a key (straight to someone) and New giveaway are on top.
+ * A search finds a person's (or a game's) keys; "By person" sums the keys
+ * each one took, as direct gifts and as giveaway prizes.
  *
- * @var list<array> $rows @var list<array> $giftable @var bool $twitchReady @var ?int $fresh
+ * @var list<array> $rows @var list<array> $people @var string $q @var string $view
+ * @var list<array> $giftable @var bool $twitchReady @var ?int $fresh
  */
 $counts = array_count_values(array_column($rows, 'state'));
+$query  = static fn (array $with): string => url('/keys/given' . (($built = http_build_query(array_filter($with + ['q' => $q], static fn ($v): bool => $v !== '' && $v !== null))) !== '' ? '?' . $built : ''));
 ?>
 <div class="page-head">
     <h1><?= e(__('ui.nav.given_keys')) ?></h1>
@@ -30,9 +34,58 @@ $counts = array_count_values(array_column($rows, 'state'));
     <?php endforeach; ?>
 </section>
 
+<form class="card filters" method="get" action="<?= e(url('/keys/given')) ?>" data-filters>
+    <?php if ($view === 'people'): ?><input type="hidden" name="view" value="people"><?php endif; ?>
+    <?= View::partial('partials/filter_search', ['value' => $q, 'placeholder' => __('ui.label.given_search')]) ?>
+    <?= View::partial('partials/filter_actions', ['clear' => '/keys/given' . ($view === 'people' ? '?view=people' : ''), 'active' => $q !== '']) ?>
+</form>
+
+<nav class="segmented given-views" aria-label="<?= e(__('ui.label.given_views')) ?>">
+    <a href="<?= e($query(['view' => null])) ?>" class="<?= $view === 'list' ? 'active' : '' ?>"<?= $view === 'list' ? ' aria-current="page"' : '' ?>><?= e(__('ui.label.given_view_list')) ?></a>
+    <a href="<?= e($query(['view' => 'people'])) ?>" class="<?= $view === 'people' ? 'active' : '' ?>"<?= $view === 'people' ? ' aria-current="page"' : '' ?>><?= e(__('ui.label.given_view_people')) ?> <small class="muted">(<?= count($people) ?>)</small></a>
+</nav>
+
+<?php if ($view === 'people'): ?>
+<section class="card">
+    <?php if ($people === []): ?>
+        <p class="empty"><?= e(__($q !== '' ? 'ui.message.given_search_none' : 'ui.message.given_keys_none')) ?></p>
+    <?php else: ?>
+        <p class="muted small"><?= e(__('ui.message.given_people_hint')) ?></p>
+        <div class="table-wrap">
+            <table data-sortable>
+                <thead>
+                <tr>
+                    <th data-col="who"><?= e(__('ui.label.beneficiary')) ?></th>
+                    <th data-col="direct" class="num"><?= e(__('ui.label.given_direct_keys')) ?></th>
+                    <th data-col="prizes" class="num"><?= e(__('ui.label.given_prize_keys')) ?></th>
+                    <th data-col="total" class="num"><?= e(__('ui.label.given_total_keys')) ?></th>
+                    <th data-col="waiting" class="num"><?= e(__('ui.label.winner_state_waiting')) ?></th>
+                    <th data-col="last"><?= e(__('ui.label.given_last')) ?></th>
+                </tr>
+                </thead>
+                <tbody>
+                <?php foreach ($people as $p): ?>
+                    <tr>
+                        <td data-card-title data-col="who" data-label="<?= e(__('ui.label.beneficiary')) ?>">
+                            <a href="<?= e(url('/keys/given?q=' . rawurlencode($p['login']))) ?>" title="<?= e(__('ui.label.given_see_keys')) ?>"><strong><?= e($p['name']) ?></strong></a>
+                            <small class="muted block">@<?= e($p['login']) ?></small>
+                        </td>
+                        <td data-col="direct" class="num" data-label="<?= e(__('ui.label.given_direct_keys')) ?>"><?= (int) $p['direct'] ?></td>
+                        <td data-col="prizes" class="num" data-label="<?= e(__('ui.label.given_prize_keys')) ?>"><?= (int) $p['prizes'] ?></td>
+                        <td data-col="total" class="num" data-label="<?= e(__('ui.label.given_total_keys')) ?>"><strong><?= (int) $p['total'] ?></strong></td>
+                        <td data-col="waiting" class="num" data-label="<?= e(__('ui.label.winner_state_waiting')) ?>"><?= $p['waiting'] > 0 ? (int) $p['waiting'] : '<span class="muted">—</span>' ?></td>
+                        <td data-col="last" data-sort="<?= e(sort_key($p['last'])) ?>" data-label="<?= e(__('ui.label.given_last')) ?>"><?= e(fmt_date($p['last'])) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</section>
+<?php else: ?>
 <section class="card">
     <?php if ($rows === []): ?>
-        <p class="empty"><?= e(__('ui.message.given_keys_none')) ?></p>
+        <p class="empty"><?= e(__($q !== '' ? 'ui.message.given_search_none' : 'ui.message.given_keys_none')) ?></p>
     <?php else: ?>
         <div class="table-wrap">
             <table data-sortable data-table="given_keys">
@@ -97,6 +150,7 @@ $counts = array_count_values(array_column($rows, 'state'));
         </div>
     <?php endif; ?>
 </section>
+<?php endif; ?>
 
 <?php if ($twitchReady): ?>
     <?= View::partial('keys/_give_form', ['giftable' => $giftable]) ?>

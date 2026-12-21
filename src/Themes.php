@@ -63,12 +63,31 @@ final class Themes
         ];
     }
 
-    /** The data attributes for <html>, escaped. */
+    /** The text sizes of the signed-in app, by name, as a share of the normal size (see app.css). */
+    public const TEXT_SIZES = ['normal' => 100, 'large' => 112.5, 'larger' => 125, 'huge' => 135];
+
+    public const DEFAULT_TEXT_SIZE = 'normal';
+
+    public static function isTextSize(string $size): bool
+    {
+        return isset(self::TEXT_SIZES[$size]);
+    }
+
+    /** The user's text size, or the normal one. */
+    public static function textSize(?array $user): string
+    {
+        $size = (string) ($user['text_size'] ?? '');
+
+        return self::isTextSize($size) ? $size : self::DEFAULT_TEXT_SIZE;
+    }
+
+    /** The data attributes for <html>, escaped: the theme and the text size. */
     public static function htmlAttributes(?array $user): string
     {
         $t = self::forUser($user);
 
         return 'data-theme="' . e($t['variant']) . '" data-theme-light="' . e($t['light'])
-            . '" data-theme-dark="' . e($t['dark']) . '" data-theme-mode="' . e($t['mode']) . '"';
+            . '" data-theme-dark="' . e($t['dark']) . '" data-theme-mode="' . e($t['mode']) . '"'
+            . ' data-text-size="' . e(self::textSize($user)) . '"';
     }
 }

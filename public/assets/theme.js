@@ -1,4 +1,9 @@
-/* Resolves the "auto" theme mode before the first paint, and follows the device when it switches. */
+/*
+ * Resolves the "auto" theme mode before the first paint, and follows the
+ * device when it switches; and, at larger text sizes, switches the main
+ * menu to the drawer on wider screens (nav-drawer on <html>, see app.css),
+ * telling the page with a streamorg:navmode event.
+ */
 (function () {
     'use strict';
 
@@ -23,6 +28,22 @@
         else if (query.addListener) query.addListener(apply);
     }
 
-    window.StreamOrgTheme = { apply: apply, setMode: setMode };
+    const NAV_WIDTH = 900;
+    const SCALES = { large: 1.125, larger: 1.25, huge: 1.35 };
+
+    function navMode() {
+        const scale = SCALES[root.dataset.textSize] || 1;
+        const drawer = window.innerWidth <= NAV_WIDTH * scale;
+
+        if (drawer !== root.classList.contains('nav-drawer')) {
+            root.classList.toggle('nav-drawer', drawer);
+            document.dispatchEvent(new CustomEvent('streamorg:navmode', { detail: { drawer: drawer } }));
+        }
+    }
+
+    window.addEventListener('resize', navMode);
+
+    window.StreamOrgTheme = { apply: apply, setMode: setMode, navMode: navMode };
     apply();
+    navMode();
 })();

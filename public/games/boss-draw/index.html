@@ -27,7 +27,7 @@
             --ui-gold-dark: #9c6f12;
             --ui-red: #d8443a;
             --ui-green: #5bc46a;
-            --ui-font: 'Pixelify Sans', monospace;
+            --ui-font: 'Silkscreen', monospace;
             --outline: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000;
         }
 
@@ -56,6 +56,8 @@
 
         #arena-host, #arena-host .draw-arena { width: 1280px; height: 720px; border: 0; }
         #arena-host .draw-banner { top: calc(150px + var(--top-offset, 0px)); }
+        /* the winner screen starts under the prize ribbon (it would hide the title) */
+        #arena-host .draw-result { padding: calc(118px + var(--top-offset, 0px)) 0 10px; }
 
         .too-small {
             position: absolute;
@@ -295,7 +297,7 @@
 
         input:disabled, select:disabled { opacity: .6; cursor: not-allowed; }
 
-        .stage-confirm { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 14px 0 4px; }
+        .stage-confirm { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 14px 0 4px; }
         .stage-confirm .btn { min-height: 46px; padding: 6px 26px 9px; font-size: 22px; }
         .stage-confirm p { margin: 0; min-height: 20px; color: #fff; font: 700 18px/1.2 var(--ui-font); text-shadow: var(--outline); }
         #fullscreen[hidden] { display: none; }

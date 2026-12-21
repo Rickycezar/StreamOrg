@@ -16,7 +16,9 @@ function setup({ live = true, chattersStatus = 200 } = {}) {
         closed,
         openBroadcast: async () => 42,
         liveContent: async () => 7,
-        addViewerStats: async (at, rows) => { writes.push({ at, rows }); },
+        minutes: [],
+        addViewerStats: async (at, rows, minute) => { writes.push({ at, rows, minute }); },
+        addMinute: async (at, minute, sample) => { store.minutes.push({ minute, sample, category: at.categoryName }); },
         closeBroadcasts: async (ids) => { closed.push(ids); },
         setChattersOk: async () => {},
         streamerToken: async () => 'streamer-token',
@@ -118,4 +120,22 @@ test('watch time after a gap is capped at two intervals', async () => {
     await tracker.tick();
 
     assert.equal(store.writes[1].rows[0].seconds, 120);
+});
+
+test('keeps each minute: the viewer count, the chat, messages and the minute of every viewer', async () => {
+    const { tracker, store, advance } = setup();
+    tracker.setChannels([channel()]);
+    advance(Date.parse('2026-10-06T20:05:30Z') - 1_000_000);
+
+    await tracker.tick();
+    tracker.countMessage('100', { id: 'v1', login: 'ana', name: 'Ana' });
+    tracker.countMessage('100', { id: 'v1', login: 'ana', name: 'Ana' });
+    tracker.countMessage('100', { id: 'v2', login: 'bia', name: 'Bia' });
+    advance(60_000);
+    await tracker.tick();
+
+    assert.deepEqual(store.writes.map((w) => w.minute), [5, 6]);
+    assert.deepEqual(store.minutes[0], { minute: 5, sample: { viewers: 30, chatters: 1, messages: 0, talkers: 0 }, category: 'Just Chatting' });
+    assert.deepEqual(store.minutes[1].sample, { viewers: 30, chatters: 1, messages: 3, talkers: 2 });
+    assert.deepEqual(store.writes[1].rows.map((r) => [r.viewer.id, r.seconds > 0, r.messages]), [['v1', true, 2], ['v2', false, 1]]);
 });

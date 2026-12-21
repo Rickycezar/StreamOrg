@@ -201,7 +201,7 @@ final class ProfileController
         }
     }
 
-    /** Saves the theme family and mode from the appearance tab. */
+    /** Saves the theme family, the mode and the text size from the appearance tab. */
     public static function theme(): void
     {
         Auth::requireLogin();
@@ -209,15 +209,16 @@ final class ProfileController
 
         $family = (string) ($_POST['theme'] ?? '');
         $mode   = (string) ($_POST['theme_mode'] ?? '');
+        $size   = (string) ($_POST['text_size'] ?? Themes::DEFAULT_TEXT_SIZE);
 
-        if (!Themes::isFamily($family) || !Themes::isMode($mode)) {
+        if (!Themes::isFamily($family) || !Themes::isMode($mode) || !Themes::isTextSize($size)) {
             flash('error', __('ui.message.invalid_input'));
             redirect('/profile/appearance');
         }
 
         Database::connection()
-            ->prepare('UPDATE users SET theme = ?, theme_mode = ? WHERE id = ?')
-            ->execute([$family, $mode, Auth::id()]);
+            ->prepare('UPDATE users SET theme = ?, theme_mode = ?, text_size = ? WHERE id = ?')
+            ->execute([$family, $mode, $size, Auth::id()]);
 
         flash('success', __('ui.message.saved'));
         redirect('/profile/appearance');

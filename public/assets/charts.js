@@ -329,6 +329,8 @@
         bindSwitcher();
     }
 
+    window.StreamOrgCharts = { draw: setup };
+
     document.addEventListener('turbo:load', init);
     document.addEventListener('turbo:before-cache', function () {
         document.querySelectorAll('[data-chart]').forEach(function (box) {

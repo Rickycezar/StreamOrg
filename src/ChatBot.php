@@ -748,6 +748,36 @@ final class ChatBot
         self::notify();
     }
 
+    /**
+     * Channels shouted out in this streamer's chat lately (the bot's
+     * activity log, kept 14 days: shoutouts the bot answered and the ones
+     * typed for another bot) that are not on the automatic list yet, most
+     * often first. Leaves out the channel itself and the accounts the
+     * statistics ignore (chat bots).
+     *
+     * @return list<array{login:string, times:int, last_at:string}>
+     */
+    public static function shoutoutSuggestions(int $userId, int $limit = 40): array
+    {
+        $stmt = Database::connection()->prepare(
+            "WITH said AS (
+                SELECT lower(coalesce(substring(message from '^Answered a shoutout to ([A-Za-z0-9_]{1,25})$'),
+                                      substring(message from '^Ignored ![^ ]+ @?([A-Za-z0-9_]{1,25}):'))) AS login, at
+                  FROM bot_log
+                 WHERE user_id = :user AND (message LIKE 'Answered a shoutout to %' OR message LIKE 'Ignored !%')
+             )
+             SELECT login, count(*) AS times, max(at) AS last_at FROM said
+              WHERE login IS NOT NULL
+                AND login <> coalesce((SELECT lower(twitch_login) FROM twitch_connections WHERE user_id = :user), '')
+                AND login NOT IN (SELECT login FROM stats_ignored_accounts)
+                AND NOT login = ANY (coalesce((SELECT logins FROM bot_auto_shoutouts WHERE user_id = :user), '{}'))
+              GROUP BY login ORDER BY count(*) DESC, max(at) DESC LIMIT " . max(1, $limit)
+        );
+        $stmt->execute(['user' => $userId]);
+
+        return array_map(static fn (array $r): array => ['login' => (string) $r['login'], 'times' => (int) $r['times'], 'last_at' => (string) $r['last_at']], $stmt->fetchAll());
+    }
+
     /** Whether the bot's Twitch account allows Twitch's /shoutout (connected with its scope). */
     public static function canTwitchShoutout(): bool
     {

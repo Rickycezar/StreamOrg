@@ -247,7 +247,8 @@ final class Giveaways
      * sealed (never shown to them; only an explicit, logged reveal shows
      * them), keeping each key's details and lineage. A prize of several
      * keys becomes a bundle named after the game. A code already in that
-     * vault stops the whole claim.
+     * vault stops the whole claim; one that only left it (sent or given
+     * away, then won back) does not.
      *
      * @param array<int, string> $extraCodes by extra id
      * @throws UserError when a code is already in the vault
@@ -275,6 +276,7 @@ final class Giveaways
             $source->execute([$keyId]);
             $key  = $source->fetch();
             $hash = Vault::hashCode($userId, $plain);
+            KeyTransfers::forgetGone($pdo, $userId, $key['game_platform_id'] === null ? null : (int) $key['game_platform_id'], $hash);
             $twin->execute([$userId, $key['game_platform_id'], $hash]);
 
             if ($twin->fetchColumn() !== false) {
@@ -738,6 +740,7 @@ final class Giveaways
             'SELECT w.id AS winner_id, w.twitch_user_id, w.twitch_login, w.display_name, w.method, w.created_at AS sent_at,
                     w.claimed_at, w.expires_at, w.cancelled_at, w.removed_at, w.claim_token, w.claim_token_hash,
                     gw.id AS giveaway_id, gw.title AS giveaway_title, gw.is_direct, gw.winner_mode,
+                    CASE WHEN k.id IS NULL THEN 0 ELSE 1 + (SELECT count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id) END AS keys,
                     k.id AS key_id, (g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')) AS game_title, gp.code AS platform_code, kp.code AS key_site,
                     art.path AS art_path, art.updated_at AS art_version
                FROM giveaway_winners w

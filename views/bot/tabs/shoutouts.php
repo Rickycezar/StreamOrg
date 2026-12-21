@@ -5,7 +5,10 @@
  * the message, and whether Twitch's /shoutout goes along (the bot must
  * be a moderator in the channel, and its account must allow it).
  *
- * @var array $auto @var bool $canTwitch @var ?array $channel @var string $bot
+ * Suggestions: channels shouted out in the chat lately that are not on
+ * the list, added to it with a click (saving still applies them).
+ *
+ * @var array $auto @var list<array> $suggestions @var bool $canTwitch @var ?array $channel @var string $bot
  */
 ?>
 <form class="card" method="post" action="<?= e(url('/bot/shoutouts')) ?>">
@@ -23,9 +26,27 @@
 
     <label>
         <span><?= e(__('ui.auto_shoutout.logins')) ?></span>
-        <textarea name="logins" rows="5" spellcheck="false" placeholder="amigo_streamer&#10;outro_canal"><?= e(implode("\n", $auto['logins'])) ?></textarea>
+        <textarea name="logins" rows="5" spellcheck="false" placeholder="amigo_streamer&#10;outro_canal" data-shoutout-list><?= e(implode("\n", $auto['logins'])) ?></textarea>
         <small class="muted"><?= e(sprintf(__('ui.auto_shoutout.logins_help'), ChatBot::AUTO_SHOUTOUT_MAX)) ?></small>
     </label>
+
+    <?php if (($suggestions ?? []) !== []): ?>
+        <div class="shoutout-suggestions" data-shoutout-suggestions>
+            <div class="shoutout-suggestions-head">
+                <strong class="small"><?= e(__('ui.auto_shoutout.suggestions')) ?></strong>
+                <button type="button" class="btn small" data-shoutout-add-all><?= e(sprintf(__('ui.auto_shoutout.add_all'), count($suggestions))) ?></button>
+            </div>
+            <p class="muted small"><?= e(__('ui.auto_shoutout.suggestions_help')) ?></p>
+            <div class="chip-filter shoutout-chips">
+                <?php foreach ($suggestions as $s): ?>
+                    <button type="button" class="chip" data-shoutout-add="<?= e($s['login']) ?>" aria-pressed="false"
+                            title="<?= e(sprintf(__('ui.auto_shoutout.suggestion_hint'), $s['times'], fmt_datetime($s['last_at']))) ?>">
+                        <span class="chip-plus" aria-hidden="true">+</span> <?= e($s['login']) ?> <small class="muted">×<?= (int) $s['times'] ?></small>
+                    </button>
+                <?php endforeach; ?>
+            </div>
+        </div>
+    <?php endif; ?>
 
     <label class="inline">
         <input type="checkbox" name="on_raid" value="1" <?= $auto['on_raid'] ? 'checked' : '' ?>>

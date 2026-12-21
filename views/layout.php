@@ -30,6 +30,7 @@ $asset = static fn (string $path): string => url($path) . '?v=' . (@filemtime(di
     <link rel="apple-touch-icon" href="<?= e(url('/assets/brand/icon-180.png')) ?>">
     <?php $themeAttrs = Themes::forUser($user); ?>
     <meta name="streamorg-theme" content="<?= e($themeAttrs['light'] . ' ' . $themeAttrs['dark'] . ' ' . $themeAttrs['mode']) ?>">
+    <meta name="streamorg-text-size" content="<?= e(Themes::textSize($user)) ?>">
     <script src="<?= e($asset('/assets/theme.js')) ?>"></script>
     <meta name="streamorg-lang" content="<?= e(Lang::locale()) ?>">
     <link rel="stylesheet" href="<?= e($asset('/assets/vendor/tom-select.css')) ?>" data-turbo-track="reload">

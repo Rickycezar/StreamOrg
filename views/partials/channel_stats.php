@@ -220,11 +220,11 @@ $join      = static fn (string ...$parts): string => implode(' · ', array_filte
                 <?php foreach ($broadcasts as $b): ?>
                     <tr>
                         <td data-col="date" class="nowrap" data-sort="<?= e(sort_key($b['started_at'])) ?>">
-                            <?= e(fmt_datetime($b['started_at'])) ?>
+                            <a href="<?= e($links->stream($b['id'])) ?>"><?= e(fmt_datetime($b['started_at'])) ?></a>
                             <?php if ($b['ended_at'] === null): ?><span class="badge danger live-dot"><?= e($L('live_now')) ?></span><?php endif; ?>
                         </td>
                         <td data-col="title" data-card-title class="stats-title">
-                            <span title="<?= e($b['title']) ?>"><?= e(mb_strimwidth($b['title'], 0, 70, '…')) ?></span>
+                            <a href="<?= e($links->stream($b['id'])) ?>" title="<?= e($b['title']) ?>"><?= e(mb_strimwidth($b['title'] !== '' ? $b['title'] : __('ui.stream_stats.title'), 0, 70, '…')) ?></a>
                             <?php if ($b['categories'] !== ''): ?><small class="muted block"><?= e($b['categories']) ?></small><?php endif; ?>
                         </td>
                         <td data-col="length" class="num nowrap" data-sort="<?= (int) $b['seconds'] ?>"><?= e(StatsView::duration($b['seconds'])) ?></td>

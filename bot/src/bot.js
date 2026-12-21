@@ -895,15 +895,42 @@ export class Bot {
     }
 
     /**
-     * A chat notification: recorded as an event; a raid may get an
-     * automatic shoutout; a watch streak shared in chat gets the overlay's
-     * reply.
+     * The categories at a raid's moment, kept with the raid so the raids
+     * whose people stay can be compared by what the raider was streaming
+     * and what the channel was streaming: one Twitch call for both
+     * channels; nothing when Twitch does not answer.
+     *
+     * @returns {Promise<object>}
+     */
+    async raidCategories(channel, raiderId) {
+        const found = await this.helix.app('GET', 'channels', { query: { broadcaster_id: [raiderId, channel.twitchId] } }).catch(() => null);
+        if (found?.status !== 200) return {};
+
+        const by = new Map((found.data?.data || []).map((c) => [String(c.broadcaster_id), c]));
+        const raider = by.get(String(raiderId));
+        const own = by.get(String(channel.twitchId));
+
+        return {
+            raider_category_id: raider?.game_id || null,
+            raider_category: raider?.game_name || null,
+            category_id: own?.game_id || null,
+            category: own?.game_name || null,
+        };
+    }
+
+    /**
+     * A chat notification: recorded as an event (a raid with both
+     * channels' categories); a raid may get an automatic shoutout; a watch
+     * streak shared in chat gets the overlay's reply.
      */
     async onNotice(event) {
         const channel = this.channels.get(String(event.broadcaster_user_id));
         if (!channel || fromSharedChat(event)) return;
 
         const recorded = fromNotice(event);
+        if (recorded?.type === 'raid' && recorded.actorId) {
+            recorded.data = { ...(recorded.data || {}), ...(await this.raidCategories(channel, recorded.actorId)) };
+        }
         if (recorded) await this.record(channel, recorded);
 
         if (event.notice_type === 'raid' && event.raid?.user_login) {
