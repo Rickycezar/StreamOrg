@@ -5,6 +5,17 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.19.1 — 2026-12-21
+
+### Added
+- Twitch's /shoutout no longer needs the bot to be a moderator: when it
+  is not one, the bot sends it with the streamer's own permission (a new
+  one StreamOrg asks for at sign-in). "Wait for Twitch's /shoutout" works
+  that way too.
+- The home page asks streamers to update their Twitch permissions when a
+  new feature needs one they have not given yet, listing what does not
+  work until they do, with a button to approve them.
+
 ## 0.19.0 — 2026-12-21
 
 ### Added

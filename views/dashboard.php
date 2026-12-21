@@ -1,7 +1,8 @@
 <?php
 /** @var string $greeting @var string $name @var DateTimeImmutable $today @var array $todayItems
  *  @var ?array $streamDay @var bool $hasSchedule @var string $pickStart @var array $backlog
- *  @var array $upcoming @var array $attention @var ?string $twitchLogin @var ?array $onAir */
+ *  @var array $upcoming @var array $attention @var ?string $twitchLogin @var ?array $onAir
+ *  @var list<string> $missingScopes Twitch permissions the site asks for that the streamer's connection lacks */
 
 $zone  = new DateTimeZone(date_default_timezone_get());
 $local = static fn (string $at): DateTimeImmutable => (new DateTimeImmutable($at))->setTimezone($zone);
@@ -35,6 +36,21 @@ $kindLabel = [
     </div>
     <?php $helpPage = 'dashboard'; require __DIR__ . '/partials/help_link.php'; ?>
 </header>
+
+<?php if (($missingScopes ?? []) !== []): ?>
+    <section class="card scope-nudge">
+        <div>
+            <h2><?= e(__('ui.dashboard.scopes_title')) ?></h2>
+            <p class="muted small"><?= e(__('ui.dashboard.scopes_text')) ?></p>
+            <ul class="small">
+                <?php foreach (array_unique(array_map(static fn (string $s): string => __('ui.dashboard.scope_' . str_replace(':', '_', $s)), $missingScopes)) as $what): ?>
+                    <li><?= e($what) ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+        <a class="btn primary" href="<?= e(url('/profile/twitch/connect')) ?>" data-turbo="false"><?= e(__('ui.auto_shoutout.locked_permission_fix')) ?></a>
+    </section>
+<?php endif; ?>
 
 <nav class="shortcuts" aria-label="<?= e(__('ui.dashboard.shortcuts')) ?>">
     <?php foreach ($shortcuts as [$href, $label, $icon]): ?>

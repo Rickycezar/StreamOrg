@@ -19,12 +19,15 @@ declare(strict_types=1);
  */
 final class TwitchUser
 {
-    public const SCOPE = 'channel:manage:broadcast channel:manage:schedule channel:bot moderator:read:chatters moderator:read:followers channel:read:subscriptions clips:edit moderator:manage:chat_messages';
+    public const SCOPE = 'channel:manage:broadcast channel:manage:schedule channel:bot moderator:read:chatters moderator:read:followers channel:read:subscriptions clips:edit moderator:manage:chat_messages moderator:manage:shoutouts';
 
     public const SCHEDULE_SCOPE = 'channel:manage:schedule';
 
     /** Lets the StreamOrg chat bot read and post in this channel without being a moderator. */
     public const BOT_SCOPE = 'channel:bot';
+
+    /** Lets the chat bot send Twitch's /shoutout as the streamer when the bot is not a moderator in their channel. */
+    public const SHOUTOUT_SCOPE = 'moderator:manage:shoutouts';
 
     /** Lets the chat bot see who is in chat, for watch time. */
     public const CHATTERS_SCOPE = 'moderator:read:chatters';

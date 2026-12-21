@@ -10,6 +10,16 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
+## 0.8.1 — 2026-12-21
+
+Needs migration 095, like 0.8.0 (no new one).
+
+### Changed
+- Twitch's /shoutout tries the bot first and, when Twitch says it is not
+  a moderator in the channel, sends it with the streamer's own permission
+  (StreamOrg 0.19.1 asks streamers for it). "Wait for Twitch's /shoutout"
+  counts on either.
+
 ## 0.8.0 — 2026-12-21
 
 Needs migration 095 (StreamOrg 0.19.0, released first).

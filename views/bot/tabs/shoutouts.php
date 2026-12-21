@@ -16,13 +16,15 @@
  * has no shoutout overlay switched on or their Twitch connection lacks
  * a permission (ChatBot::autoShoutoutLocks), with a button for each.
  *
- * @var array $auto @var list<array> $suggestions @var bool $canTwitch @var ?array $channel @var string $bot @var array $locks
+ * @var array $auto @var list<array> $suggestions @var bool $canTwitch @var bool $ownTwitch @var ?array $channel @var string $bot @var array $locks
  */
 $t        = static fn (string $key): string => __('ui.auto_shoutout.' . $key);
 $locks  ??= [];
 $locked   = $locks !== [];
 $botOff   = $channel === null || !$channel['is_enabled'];
 $botMod   = ($channel['access'] ?? null) === 'moderator';
+$ownTwitch ??= false;
+$twitchOk = $ownTwitch || ($canTwitch && $botMod);
 $summary  = static function (array $a) use ($t): string {
     [$m, $v, $max] = [(int) $a['min_minutes'], (int) $a['min_viewers'], (int) $a['max_minutes']];
 
@@ -162,14 +164,11 @@ $number = static function (string $name, int $value, int $max, string $unit, int
             </label>
             <p class="muted small"><?= e($t('twitch_wait_help')) ?></p>
             <p class="notice small" data-shoutout-wait-warning <?= $auto['wait_twitch'] ? '' : 'hidden' ?>><?= e($t('twitch_wait_warning')) ?></p>
-            <?php if (!$canTwitch || !$botMod): ?>
+            <?php if (!$twitchOk): ?>
                 <p class="notice small"><?= e($t('twitch_wait_blocked')) ?></p>
             <?php endif; ?>
         </div>
 
-        <?php if (!$canTwitch): ?>
-            <p class="notice small"><?= e($t('twitch_scope_missing')) ?></p>
-        <?php endif; ?>
     </fieldset>
 
     <?php if ($botOff): ?>

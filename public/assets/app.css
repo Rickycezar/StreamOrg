@@ -4603,3 +4603,7 @@ form.is-locked .shoutout-body { opacity: .55; }
 .planner-stream-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .78rem; font-weight: 600; padding: 0 .3rem; }
 .stream-form .title-editor-wrap { margin-bottom: .2rem; }
 [data-pin-box][hidden] { display: none; }
+.scope-nudge { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; border-left: 3px solid var(--accent); }
+.scope-nudge h2 { margin: 0 0 .3rem; font-size: 1rem; }
+.scope-nudge p { margin: 0 0 .3rem; }
+.scope-nudge ul { margin: 0; padding-left: 1.2rem; }
