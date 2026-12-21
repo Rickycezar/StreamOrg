@@ -587,7 +587,7 @@ test('!clip: the bot\'s account clips for who has not allowed it, when the strea
     store.commands = async () => [...commands, clip];
     store.account = async () => ({ ...(await modAccount()), scopes: ['moderator:manage:shoutouts', 'clips:edit'] });
     store.clipPageUrls = async () => ({ en: 'https://streamorg.com/me/clips' });
-    store.clipSettings = async () => new Map([[9, { seconds: 45, botFallback: true }]]);
+    store.clipSettings = async () => new Map([[9, { seconds: 45, botFallback: true, sendLink: true }]]);
     store.clipToken = async (twitchId, refused) => (twitchId === 'fan' && !refused ? 'stale' : null);
     store.recordClip = async (userId, twitchId, login, outcome, clipId = null) => { recorded.push([login, outcome, clipId]); };
     bot.helix.user = async (token, method, path, options) => {
@@ -608,8 +608,16 @@ test('!clip: the bot\'s account clips for who has not allowed it, when the strea
     assert.deepEqual(tokens, [[botToken, 45], ['stale', 45], [botToken, 45]], 'No permission, or one Twitch no longer takes: the bot clips.');
     assert.deepEqual(recorded, [['viewer', 'made', 'BotClip'], ['fan', 'made', 'BotClip']]);
     assert.ok(store.logs.some((l) => /with the bot's account/.test(l.message)));
+    assert.deepEqual(helix.calls.filter((c) => c.path === 'chat/messages').map((c) => c.body.message), [
+        '🎬 @Viewer: https://clips.twitch.tv/BotClip', '@Viewer allow: https://streamorg.com/me/clips',
+        '🎬 @Fan: https://clips.twitch.tv/BotClip', '@Fan allow: https://streamorg.com/me/clips',
+    ], 'The clip, then the link to allow clips under their own name.');
 
-    bot.clipSettings = new Map([[9, { seconds: 45, botFallback: false }]]);
+    bot.clipSettings = new Map([[9, { seconds: 45, botFallback: true, sendLink: false }]]);
+    await bot.onChat(chat('200', '!clip', [], 'Quiet', 'v3'));
+    assert.equal(helix.calls.filter((c) => c.path === 'chat/messages').at(-1).body.message, '🎬 @Quiet: https://clips.twitch.tv/BotClip', 'With the link turned off, only the clip.');
+
+    bot.clipSettings = new Map([[9, { seconds: 45, botFallback: false, sendLink: true }]]);
     await bot.onChat(chat('200', '!clip', [], 'Other', 'v2'));
     assert.deepEqual(recorded.at(-1), ['other', 'permission', null], 'Switched off: the viewer is asked for the permission.');
     await bot.stop();

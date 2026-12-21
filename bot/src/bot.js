@@ -841,7 +841,8 @@ export class Bot {
      * gets the "denied" message, if any; Twitch saying no gets the reason.
      * When the streamer allows it, the bot's own account clips instead for
      * who never allowed clips (or whose permission Twitch no longer
-     * takes). The clip lasts the streamer's chosen seconds. One clip at a
+     * takes), and, unless the streamer turned it off, still sends them the
+     * link to allow clips under their own name. The clip lasts the streamer's chosen seconds. One clip at a
      * time per person per channel.
      */
     async clip(channel, command, user, text, id, locale) {
@@ -863,7 +864,7 @@ export class Bot {
         this.clipping.add(busyKey);
 
         try {
-            const settings = this.clipSettings.get(channel.userId) || { seconds: SECONDS_DEFAULT, botFallback: false };
+            const settings = this.clipSettings.get(channel.userId) || { seconds: SECONDS_DEFAULT, botFallback: false, sendLink: true };
             const byBot = settings.botFallback && (this.account?.scopes || []).includes(CLIPS_SCOPE);
             const first = await this.store.clipToken(user.id, null, this.fetch).catch(() => null);
             const page = this.clipUrls[locale] || this.clipUrls.en || Object.values(this.clipUrls)[0] || '';
@@ -898,6 +899,7 @@ export class Bot {
 
             if (result.outcome === 'made') {
                 await tell(command.response, { link: result.url });
+                if (viaBot && settings.sendLink !== false) await tell(messages.permission, { link: page });
                 await this.store.log(channel.userId, 'info', viaBot ? 'Made a clip with !clip, with the bot\'s account' : 'Made a clip with !clip');
                 return;
             }
