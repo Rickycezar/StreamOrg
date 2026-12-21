@@ -197,6 +197,7 @@ final class BotController
             'auto'        => ChatBot::autoShoutouts($userId),
             'suggestions' => ChatBot::shoutoutSuggestions($userId),
             'canTwitch'   => ChatBot::canTwitchShoutout(),
+            'ownTwitch'   => TwitchUser::hasScope($userId, TwitchUser::SHOUTOUT_SCOPE),
             'channel'   => ChatBot::channel($userId),
             'locks'     => ChatBot::autoShoutoutLocks($userId),
         ]);

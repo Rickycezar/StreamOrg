@@ -138,6 +138,7 @@ final class DashboardController
         $hour = (int) (new DateTimeImmutable())->format('G');
 
         View::render('dashboard', [
+            'missingScopes' => TwitchUser::missingScopes($userId),
             'greeting'   => $hour < 5 ? 'evening' : ($hour < 12 ? 'morning' : ($hour < 18 ? 'afternoon' : 'evening')),
             'name'       => (string) (Auth::user()['display_name'] ?: Auth::user()['username']),
             'today'      => $today,

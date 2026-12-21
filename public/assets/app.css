@@ -4589,3 +4589,7 @@ form.is-locked .shoutout-body { opacity: .55; }
 .key-pick-custom .cp-thumb .icon { width: 1.15rem; height: 1.15rem; }
 .modal-body > form > .card-actions:last-child { position: sticky; bottom: 0; z-index: 3; margin: 1rem -1.25rem -1.25rem; padding: .85rem 1.25rem; background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -6px 14px -10px rgba(var(--shadow-rgb), .5); }
 .key-pick-flag.is-empty { opacity: .5; cursor: not-allowed; }
+.scope-nudge { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; border-left: 3px solid var(--accent); }
+.scope-nudge h2 { margin: 0 0 .3rem; font-size: 1rem; }
+.scope-nudge p { margin: 0 0 .3rem; }
+.scope-nudge ul { margin: 0; padding-left: 1.2rem; }
