@@ -5,6 +5,13 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.18.10 — 2026-12-21
+
+### Changed
+- A custom prize's answer is sent once and can no longer be changed:
+  the winner is asked to confirm before sending, then sees the answer
+  as sent, with its date. The Giveaways guide says so.
+
 ## 0.18.9 — 2026-12-21
 
 ### Added

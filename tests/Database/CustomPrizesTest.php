@@ -134,6 +134,15 @@ final class CustomPrizesTest extends DatabaseTestCase
         self::assertNotNull($row['answered_at']);
         self::assertSame('me@example.com', Giveaways::answerOf(Giveaways::find($this->user, $g), (int) $row['id'], $row['answer']));
 
+        try {
+            Giveaways::answer($token, $viewer, 'other@example.com');
+            self::fail('An answer cannot be changed once sent.');
+        } catch (UserError) {
+        }
+
+        $again = $this->pdo->query("SELECT answer, answered_at FROM giveaway_prizes WHERE id = {$row['id']}")->fetch();
+        self::assertSame([$row['answer'], $row['answered_at']], [$again['answer'], $again['answered_at']]);
+
         $this->expectException(UserError::class);
         Giveaways::answer($token, $viewer, str_repeat('x', Giveaways::ANSWER_MAX + 1));
     }

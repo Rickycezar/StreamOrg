@@ -1573,7 +1573,7 @@ final class Giveaways
             }
 
             $stmt = $pdo->prepare(
-                "SELECT p.id AS prize_id, c.title AS prize_title, g.* FROM giveaway_prizes p
+                "SELECT p.id AS prize_id, p.answered_at AS prize_answered_at, c.title AS prize_title, g.* FROM giveaway_prizes p
                    JOIN custom_prizes c ON c.id = p.custom_prize_id AND c.kind = 'answer'
                    JOIN giveaways g ON g.id = p.giveaway_id
                   WHERE p.winner_id = ? AND p.claimed_at IS NOT NULL FOR UPDATE OF p"
@@ -1583,6 +1583,10 @@ final class Giveaways
 
             if ($prize === false) {
                 throw new UserError(__('ui.message.claim_not_found'));
+            }
+
+            if ($prize['prize_answered_at'] !== null) {
+                throw new UserError(__('ui.message.answer_locked'));
             }
 
             $pdo->prepare('UPDATE giveaway_prizes SET answer = ?, answered_at = now(), updated_at = now() WHERE id = ?')

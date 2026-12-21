@@ -616,3 +616,4 @@ body.public .lp-btn.viewer:hover { transform: translateY(-1px); text-decoration:
 .gw-custom { display: grid; place-items: center; overflow: hidden; aspect-ratio: 1; height: auto; color: #fff; background: linear-gradient(160deg, var(--lp-blue), var(--lp-violet) 65%, var(--lp-pink)); }
 .gw-custom img { width: 100%; height: 100%; object-fit: cover; }
 .gw-custom .icon { width: 50%; height: 50%; }
+.vk-answer-given { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

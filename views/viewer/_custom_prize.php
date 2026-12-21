@@ -2,8 +2,8 @@
 /**
  * What a winner gets from a custom prize, after claiming it: a secret
  * (partly hidden, with an eye and copy, like a key code), the streamer's
- * instructions, or the streamer's question with a box to answer it. The
- * answer can be changed later; only the streamer sees it.
+ * instructions, or the streamer's question with a box to answer it. An
+ * answer is sent once and cannot be changed; only the streamer sees it.
  *
  * @var string $kind reveal, instructions or answer @var ?string $text the secret, instructions or question
  * @var ?string $description @var ?string $answer the winner's answer so far @var ?string $answeredAt
@@ -25,6 +25,15 @@ $answeredAt = $answeredAt ?? null;
             <small class="vk-code-label"><?= e(__('ui.viewer.custom_instructions')) ?></small>
             <p><?= nl2br(e($text)) ?></p>
         </div>
+    <?php elseif ($answeredAt !== null): ?>
+        <div class="vk-custom-text vk-answer">
+            <small class="vk-code-label"><?= e(sprintf(__('ui.viewer.custom_question'), $streamer)) ?></small>
+            <strong class="vk-question"><?= nl2br(e($text)) ?></strong>
+            <small class="vk-code-label"><?= e(__('ui.viewer.your_answer')) ?></small>
+            <p class="vk-answer-given"><?= e((string) $answer) ?></p>
+            <small class="vk-answer-sent">✓ <?= e(sprintf(__('ui.viewer.answer_sent_on'), fmt_datetime($answeredAt, 'd/m H:i'))) ?></small>
+            <p class="pub-note"><?= e(sprintf(__('ui.viewer.answer_private'), $streamer)) ?></p>
+        </div>
     <?php else: ?>
         <form method="post" action="<?= e(url('/claim/answer')) ?>" class="vk-custom-text vk-answer">
             <?= Csrf::field() ?>
@@ -34,11 +43,8 @@ $answeredAt = $answeredAt ?? null;
                 <strong class="vk-question"><?= nl2br(e($text)) ?></strong>
                 <textarea name="answer" rows="3" maxlength="<?= Giveaways::ANSWER_MAX ?>" required placeholder="<?= e(__('ui.viewer.answer_placeholder')) ?>"><?= e((string) $answer) ?></textarea>
             </label>
-            <?php if ($answeredAt !== null): ?>
-                <small class="vk-answer-sent">✓ <?= e(sprintf(__('ui.viewer.answer_sent_on'), fmt_datetime($answeredAt, 'd/m H:i'))) ?></small>
-            <?php endif; ?>
-            <button type="submit" class="lp-btn <?= $answeredAt === null ? 'primary' : 'ghost' ?> small"><?= e(__($answeredAt === null ? 'ui.viewer.answer_send' : 'ui.viewer.answer_update')) ?></button>
-            <p class="pub-note"><?= e(sprintf(__('ui.viewer.answer_private'), $streamer)) ?></p>
+            <button type="submit" class="lp-btn primary small" data-confirm="<?= e(__('ui.viewer.answer_confirm')) ?>"><?= e(__('ui.viewer.answer_send')) ?></button>
+            <p class="pub-note"><?= e(__('ui.viewer.answer_final')) ?> <?= e(sprintf(__('ui.viewer.answer_private'), $streamer)) ?></p>
         </form>
     <?php endif; ?>
 </div>
