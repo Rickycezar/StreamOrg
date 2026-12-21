@@ -1528,6 +1528,160 @@
         return { domNodes: [wrap] };
     }
 
+    /**
+     * A planned stream on the calendar (see PlannedStreamController):
+     * in the month view a bar, in the week and day views a tinted band
+     * behind its contents with a rail on the left of the day: the rail
+     * shows its title and category, opens its form on a click and moves
+     * the stream (its contents along) when dragged. A day's automatic
+     * stream shows the same way, dashed, and becomes a planned one when
+     * saved or moved.
+     */
+    function streamLabel(props, title) {
+        const labels = (planner && planner.labels) || {};
+        const name = title || (props.auto ? labels.auto : labels.untitled) || '';
+        return props.category ? name + ' · ' + props.category : name;
+    }
+
+    function streamEventContent(arg) {
+        const wrap = document.createElement('div');
+        wrap.className = 'planner-stream-label';
+        wrap.textContent = (arg.timeText ? arg.timeText + ' ' : '') + streamLabel(arg.event.extendedProps, arg.event.title);
+        return { domNodes: [wrap] };
+    }
+
+    /** The calendar date and time under a point of the week or day grid, as wall-clock milliseconds (snapped to 15 minutes). */
+    function gridTimeAt(x, y) {
+        const under = document.elementsFromPoint(x, y);
+        const col = under.find(function (el) { return el.matches && el.matches('.fc-timegrid-col[data-date]'); });
+        const lane = under.find(function (el) { return el.matches && el.matches('.fc-timegrid-slot-lane[data-time]'); });
+        if (!col || !lane) return null;
+
+        const box = lane.getBoundingClientRect();
+        const hm = lane.dataset.time.split(':');
+        const slot = planner && planner.slotMinutes ? planner.slotMinutes : 30;
+        const minutes = parseInt(hm[0], 10) * 60 + parseInt(hm[1], 10) + Math.max(0, Math.min(1, (y - box.top) / box.height)) * slot;
+        const snapped = Math.round(minutes / 15) * 15;
+
+        return Date.parse(col.dataset.date + 'T00:00:00Z') + snapped * 60000;
+    }
+
+    function streamRail(info) {
+        const props = info.event.extendedProps;
+        const rail = document.createElement('button');
+        rail.type = 'button';
+        rail.className = 'planner-stream-rail';
+        rail.title = streamLabel(props, info.event.title) + ((planner && planner.labels.rail_hint) ? ' · ' + planner.labels.rail_hint : '');
+        const text = document.createElement('span');
+        text.textContent = streamLabel(props, info.event.title);
+        rail.append(text);
+        info.el.append(rail);
+
+        rail.addEventListener('pointerdown', function (down) {
+            if (down.button !== 0) return;
+            down.preventDefault();
+
+            const from = gridTimeAt(down.clientX, down.clientY);
+            const ghost = document.createElement('div');
+            ghost.className = 'planner-stream-ghost';
+            ghost.textContent = rail.textContent;
+            document.body.append(ghost);
+            let moved = false;
+            let target = null;
+
+            const follow = function (move) {
+                if (!moved && Math.abs(move.clientY - down.clientY) + Math.abs(move.clientX - down.clientX) < 6) return;
+                moved = true;
+                const at = gridTimeAt(move.clientX, move.clientY);
+                target = at !== null && from !== null ? info.event.start.getTime() + (at - from) : null;
+                ghost.style.left = move.clientX + 12 + 'px';
+                ghost.style.top = move.clientY + 12 + 'px';
+                ghost.dataset.when = target !== null ? wallTime(new Date(target)).slice(0, 16).replace('T', ' ') : '';
+            };
+
+            const drop = async function () {
+                document.removeEventListener('pointermove', follow);
+                document.removeEventListener('pointerup', drop);
+                ghost.remove();
+
+                if (!moved) {
+                    openStreamForm({ key: props.key });
+                    return;
+                }
+
+                if (target === null || target === info.event.start.getTime()) return;
+
+                const result = await postJson('/content/stream/move', { key: props.key, start: wallTime(new Date(target)) });
+                if (!result.ok) {
+                    alert(result.error || 'Error');
+                    return;
+                }
+
+                if (planner) planner.calendar.refetchEvents();
+            };
+
+            document.addEventListener('pointermove', follow);
+            document.addEventListener('pointerup', drop);
+        });
+    }
+
+    /** Opens a stream's form in the modal: { key } for one on the calendar, { start, end } or { day } for a new one. */
+    async function openStreamForm(params) {
+        const body = openModal('', true);
+        if (!body) return;
+        modalSkeleton(body);
+
+        const response = await fetch(url('/content/stream/form') + '?' + new URLSearchParams(params), { headers: { 'Accept': 'text/html' } });
+        if (!response.ok) {
+            body.textContent = (await response.json().catch(function () { return {}; })).error || 'Error';
+            return;
+        }
+
+        body.innerHTML = await response.text();
+        const form = body.querySelector('[data-stream-form]');
+        modal.querySelector('#modal-title').textContent = form.dataset.title;
+        form.querySelectorAll('select[data-picker]').forEach(initPicker);
+        form.querySelectorAll('[data-title-editor]').forEach(titleEditor);
+    }
+
+    document.addEventListener('submit', async function (event) {
+        const form = event.target.closest('[data-stream-form]');
+        if (!form) return;
+        event.preventDefault();
+
+        const data = {};
+        new FormData(form).forEach(function (value, key) { data[key] = value; });
+        const result = await postJson('/content/stream', data);
+
+        if (!result.ok) {
+            form.querySelectorAll('.form-error').forEach(function (box) { box.remove(); });
+            const box = document.createElement('p');
+            box.className = 'form-error';
+            box.textContent = result.error || 'Error';
+            form.prepend(box);
+            return;
+        }
+
+        closeModal();
+        if (planner) planner.calendar.refetchEvents();
+    });
+
+    document.addEventListener('click', async function (event) {
+        const button = event.target.closest('[data-stream-delete]');
+        if (!button) return;
+
+        const form = button.closest('[data-stream-form]');
+        if (!await confirmModal(form.dataset.title, form.dataset.confirmDelete, false)) return;
+
+        const result = await postJson('/content/stream/delete', { id: button.dataset.streamDelete });
+        if (!result.ok) {
+            alert(result.error || 'Error');
+            return;
+        }
+
+        if (planner) planner.calendar.refetchEvents();
+    });
+
     onPage(async function () {
         const root = document.querySelector('[data-planner]');
         if (!root) return;
@@ -1549,6 +1703,7 @@
         const schedule = JSON.parse(root.dataset.schedule || '{}');
         const defaultStart = root.dataset.defaultStart || '20:00';
         const contentMinutes = parseInt(root.dataset.contentMinutes, 10) || 120;
+        const streamLabels = JSON.parse(root.dataset.streamLabels || '{}');
 
         /** "HH:MM" from the stream schedule for a calendar date (UTC wall time). */
         function scheduledStart(date) {
@@ -1647,7 +1802,7 @@
             let latest = null;
 
             calendar.getEvents().forEach(function (other) {
-                if (other.id === String(exceptId) || !other.start) return;
+                if (other.id === String(exceptId) || !other.start || other.extendedProps.kind === 'stream') return;
                 if (wallTime(other.start).slice(0, 10) !== key) return;
 
                 const end = other.end || new Date(other.start.getTime() + contentMinutes * 60000);
@@ -1676,6 +1831,8 @@
             }
 
             updateListRow(id, result.label);
+            const streams = calendar.getEventSourceById('streams');
+            if (streams) streams.refetch();
             return result;
         }
 
@@ -1684,10 +1841,53 @@
             now: root.dataset.now,
             locale: root.dataset.locale,
             initialView: 'dayGridMonth',
-            headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay' },
+            headerToolbar: { left: 'prev,next today newStream', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay' },
             height: 'auto',
             stickyHeaderDates: false,
-            events: root.dataset.eventsUrl,
+            eventSources: [
+                { id: 'contents', url: root.dataset.eventsUrl },
+                {
+                    id: 'streams',
+                    events: async function (info, success, failure) {
+                        const query = new URLSearchParams({ start: info.startStr.slice(0, 19), end: info.endStr.slice(0, 19) });
+                        const response = await fetch(root.dataset.streamsUrl + '?' + query, { headers: { 'Accept': 'application/json' } });
+                        const items = await response.json().catch(function () { return null; });
+                        if (!Array.isArray(items)) { failure(new Error('streams')); return; }
+
+                        const month = calendar.view.type === 'dayGridMonth';
+                        success(items.filter(function (item) { return !(month && item.extendedProps.auto); }).map(function (item) {
+                            item.display = month ? 'block' : 'background';
+                            item.editable = month && !item.extendedProps.auto;
+                            item.durationEditable = false;
+                            return item;
+                        }));
+                    },
+                },
+            ],
+            eventOrder: function (a, b) {
+                const sa = a.extendedProps && a.extendedProps.kind === 'stream' ? 0 : 1;
+                const sb = b.extendedProps && b.extendedProps.kind === 'stream' ? 0 : 1;
+                return sa - sb || a.start - b.start;
+            },
+            selectable: true,
+            selectMirror: true,
+            selectAllow: function (span) { return !span.allDay; },
+            customButtons: {
+                newStream: {
+                    text: streamLabels.new,
+                    click: function () {
+                        openStreamForm({ day: wallTime(calendar.getDate()).slice(0, 10) });
+                    },
+                },
+            },
+            select: function (info) {
+                calendar.unselect();
+                if (info.view.type === 'dayGridMonth') return;
+                openStreamForm({ start: wallTime(info.start), end: wallTime(info.end) });
+            },
+            eventDidMount: function (info) {
+                if (info.event.extendedProps.kind === 'stream' && info.event.display === 'background') streamRail(info);
+            },
             editable: true,
             eventDurationEditable: true,
             defaultTimedEventDuration: { minutes: contentMinutes },
@@ -1707,7 +1907,9 @@
             scrollTime: '12:00:00',
             eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
             slotLabelFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
-            eventContent: plannerEventContent,
+            eventContent: function (arg) {
+                return arg.event.extendedProps.kind === 'stream' ? streamEventContent(arg) : plannerEventContent(arg);
+            },
 
             dateClick: function (info) {
                 if (info.view.type === 'dayGridMonth') calendar.changeView('timeGridDay', info.dateStr);
@@ -1715,10 +1917,25 @@
 
             eventClick: function (info) {
                 info.jsEvent.preventDefault();
+                if (info.event.extendedProps.kind === 'stream') {
+                    openStreamForm({ key: info.event.extendedProps.key });
+                    return;
+                }
                 openContentDetail(info.event.id);
             },
 
             eventDrop: async function (info) {
+                if (info.event.extendedProps.kind === 'stream') {
+                    const result = await postJson('/content/stream/move', { key: info.event.extendedProps.key, start: wallTime(info.event.start) });
+                    if (!result.ok) {
+                        alert(result.error || 'Error');
+                        info.revert();
+                        return;
+                    }
+                    calendar.refetchEvents();
+                    return;
+                }
+
                 const minutes = minutesOf(info.oldEvent);
                 let start = info.event.start;
 
@@ -1762,7 +1979,7 @@
                 const y = info.jsEvent.clientY;
 
                 if (x < box.left || x > box.right || y < box.top || y > box.bottom) return;
-                if (!info.event.startEditable) return;
+                if (!info.event.startEditable || info.event.extendedProps.kind === 'stream') return;
 
                 const result = await save(info.event.id, '');
                 if (!result) return;
@@ -1786,7 +2003,7 @@
 
         root.querySelector('#planner-calendar').innerHTML = '';
         calendar.render();
-        planner = { calendar: calendar, draggable: draggable };
+        planner = { calendar: calendar, draggable: draggable, labels: streamLabels, slotMinutes: 30 };
     });
 
     onPage(function () {
@@ -2247,39 +2464,72 @@
     });
 
     /**
-     * The content title field: prefix and suffix buttons around the
-     * creator's own text, and a coloured preview of the finished
-     * title. A counter's number is the content's place on the calendar:
-     * how many dated, not cancelled plans using it come first (or, for a
-     * counter that counts days, how many earlier days have one), plus
-     * where the counter starts; undated content shows "?".
+     * The title fields (a content's or a planned stream's): prefix and
+     * suffix buttons around the creator's own text, and a coloured
+     * preview of the finished title. A counter's number is the item's
+     * place on the calendar (as streamorg_renumber_titles works it out):
+     * how many dated, not cancelled contents using it come first, or, for
+     * a counter that counts days or streams, how many earlier days or
+     * streams have one, plus where the counter starts. A content belongs
+     * to the planned stream whose span holds its start, else to its day's
+     * automatic stream. Undated content shows "?".
      */
     const COUNTER = /\{([a-z][a-z0-9_]{0,19})\}/g;
 
     function counterNumber(name, field) {
-        const timeline = (window.STREAMORG_TITLE_TIMELINE || {})[name];
+        const data = window.STREAMORG_TITLE_TIMELINE || {};
+        const timeline = (data.counters || {})[name];
         if (!timeline) return null;
 
         const form = field.closest('form');
-        const when = form && form.querySelector('[name="scheduled_start"]');
+        const when = form && form.querySelector('[name="scheduled_start"], [name="starts_at"]');
         const status = form && form.querySelector('[name="status"]');
         if (!when || !when.value || (status && status.value === 'cancelled')) return '?';
 
         const at = new Date(when.value).getTime();
-        const self = parseInt(field.dataset.streamId || '0', 10);
+        const day = when.value.slice(0, 10);
+        const plannedId = parseInt(field.dataset.plannedId || '0', 10);
+        const isStream = 'plannedId' in field.dataset;
+        const self = isStream ? 's' + plannedId : 'c' + parseInt(field.dataset.streamId || '0', 10);
+        const others = timeline.dates.filter(function (d) { return d[1] !== self; });
 
-        if (timeline.per_day) {
-            const day = when.value.slice(0, 10);
+        if (timeline.per === 'day') {
             const days = {};
-            timeline.dates.forEach(function (d) {
-                if (d[1] !== self && d[2] < day) days[d[2]] = true;
-            });
-
+            others.forEach(function (d) { if (d[2] < day) days[d[2]] = true; });
             return String(timeline.base + Object.keys(days).length + 1);
         }
 
-        const before = timeline.dates.filter(function (d) {
-            return d[1] !== self && (d[0] < at || (d[0] === at && self && d[1] < self));
+        if (timeline.per === 'stream') {
+            let unit;
+            let unitAt;
+
+            if (isStream) {
+                unit = 'p' + plannedId;
+                unitAt = at;
+            } else {
+                const span = (data.streams || []).find(function (s) { return at >= s[1] && at < s[2]; });
+                if (span) {
+                    unit = 'p' + span[0];
+                    unitAt = span[1];
+                } else {
+                    unit = 'd' + day;
+                    unitAt = at;
+                    others.forEach(function (d) { if (d[3] === unit && d[4] < unitAt) unitAt = d[4]; });
+                }
+            }
+
+            const units = {};
+            others.forEach(function (d) {
+                if (d[3] !== unit && (d[4] < unitAt || (d[4] === unitAt && d[3] < unit))) units[d[3]] = true;
+            });
+            return String(timeline.base + Object.keys(units).length + 1);
+        }
+
+        const selfId = parseInt(self.slice(1), 10);
+        const before = others.filter(function (d) {
+            if (d[1].charAt(0) !== 'c') return false;
+            if (isStream) return d[0] < at;
+            return d[0] < at || (d[0] === at && selfId && parseInt(d[1].slice(1), 10) < selfId);
         }).length;
 
         return String(timeline.base + before + 1);

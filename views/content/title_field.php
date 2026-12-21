@@ -6,20 +6,25 @@
  * drawn under a transparent text box, so editing stays native. Under it:
  * buttons that add a prefix or a suffix, what each counter will read, the length
  * against Twitch's limit, and what the colours mean. Used by the new
- * content form and every edit form.
+ * content form, every edit form and the planned stream form (with
+ * $plannedId, not required, and without the order of the parts).
  *
  * @var list<array{id:int, prefix:string, is_default:bool, kind:string}> $prefixes the user's prefixes and suffixes
  * @var string $value the title (or its template, with {counters})
  * @var ?int $caret where the cursor goes on first focus (a new title: between the default prefixes and suffixes)
  * @var ?int $streamId the content being edited, null when new
  * @var ?list<string> $order the order of the title's parts (Profile → Defaults)
+ * @var ?int $plannedId a planned stream's title instead (0 when new)
+ * @var ?bool $required whether the title is required (content: yes)
  */
+$streamId ??= null;
+$planned  = isset($plannedId);
 ?>
-<div class="title-editor-wrap" data-title-editor data-stream-id="<?= $streamId !== null ? (int) $streamId : '' ?>"<?= isset($caret) ? ' data-caret="' . (int) $caret . '"' : '' ?>>
+<div class="title-editor-wrap" data-title-editor data-stream-id="<?= $streamId !== null ? (int) $streamId : '' ?>"<?= $planned ? ' data-planned-id="' . (int) $plannedId . '"' : '' ?><?= isset($caret) ? ' data-caret="' . (int) $caret . '"' : '' ?>>
     <span class="title-field-label"><?= e(__('ui.field.title')) ?></span>
     <div class="title-editor">
         <div class="title-highlight" aria-hidden="true" data-title-highlight></div>
-        <textarea name="title" rows="1" required class="title-input" data-title-input spellcheck="false"
+        <textarea name="title" rows="1"<?= ($required ?? true) ? ' required' : '' ?> class="title-input" data-title-input spellcheck="false"
                   aria-label="<?= e(__('ui.field.title')) ?>" placeholder="<?= e(__('ui.label.title_body_hint')) ?>"><?= e($value) ?></textarea>
     </div>
     <div class="title-editor-foot">
@@ -34,5 +39,7 @@
         <span class="title-hint" data-title-hint data-max="<?= ContentController::TWITCH_TITLE_MAX ?>"
               data-undated="<?= e(__('ui.label.number_when_dated')) ?>" data-over="<?= e(__('ui.label.twitch_title_over')) ?>"></span>
     </div>
-    <?= View::partial('content/title_order', ['order' => $order ?? ContentDefaults::TITLE_PARTS]) ?>
+    <?php if (!$planned): ?>
+        <?= View::partial('content/title_order', ['order' => $order ?? ContentDefaults::TITLE_PARTS]) ?>
+    <?php endif; ?>
 </div>

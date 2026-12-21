@@ -417,7 +417,7 @@ final class ContentController
      *
      * @return array{0:?string, 1:?string}|false
      */
-    private static function postedCategory(): array|false
+    public static function postedCategory(): array|false
     {
         $id = trim((string) ($_POST['category_id'] ?? ''));
 
@@ -971,7 +971,7 @@ final class ContentController
      * back the same way. The browser's own zone never enters into it, so
      * 20:00 means 20:00 for the user wherever their computer thinks it is.
      */
-    private static function toWall(?string $timestamp): ?string
+    public static function toWall(?string $timestamp): ?string
     {
         return $timestamp === null ? null
             : (new DateTimeImmutable($timestamp))
@@ -980,7 +980,7 @@ final class ContentController
     }
 
     /** "2026-10-05T20:00:00" in the user's zone -> a timestamp, or null when malformed. */
-    private static function fromWall(string $wall): ?DateTimeImmutable
+    public static function fromWall(string $wall): ?DateTimeImmutable
     {
         $date = DateTimeImmutable::createFromFormat(
             '!Y-m-d\TH:i:s',

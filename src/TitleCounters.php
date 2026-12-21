@@ -9,9 +9,11 @@ declare(strict_types=1);
  * A title that uses a counter is kept as a template (streams.title_template,
  * see 038_title_templates.sql), and its number is its place in time: a counter's value is where numbering starts after, and each dated,
  * not cancelled content using it counts up from there, earliest first.
- * Undated content shows "?". A counter set to count days (per_day, see
- * 063_counter_per_day.sql) gives every content on the same day, in the
- * creator's time zone, the same number. The database works the titles out
+ * Undated content shows "?". A counter can also count days (every
+ * content on the same day, in the creator's time zone, gets the same
+ * number) or streams (every content of a planned stream, or of a day's
+ * automatic stream, gets the same number; see 096_planned_streams.sql).
+ * Planned streams' own titles can use counters too. The database works the titles out
  * again whenever content or counters change (streamorg_renumber_titles),
  * so the order stays chronological however a date moved.
  */
@@ -21,14 +23,17 @@ final class TitleCounters
     public const VALUE_MAX = 999999;
     public const NAME = '[a-z][a-z0-9_]{0,19}';
 
-    /** @return list<array{id:int, name:string, value:int, per_day:bool}> */
+    /** What a counter counts: each content, each day, or each stream. */
+    public const PER = ['content', 'day', 'stream'];
+
+    /** @return list<array{id:int, name:string, value:int, per:string}> per: content, day or stream */
     public static function forUser(int $userId): array
     {
-        $stmt = Database::connection()->prepare('SELECT id, name, value, per_day FROM user_counters WHERE user_id = ? ORDER BY name');
+        $stmt = Database::connection()->prepare('SELECT id, name, value, per FROM user_counters WHERE user_id = ? ORDER BY name');
         $stmt->execute([$userId]);
 
         return array_map(
-            static fn (array $row): array => ['id' => (int) $row['id'], 'name' => (string) $row['name'], 'value' => (int) $row['value'], 'per_day' => (bool) $row['per_day']],
+            static fn (array $row): array => ['id' => (int) $row['id'], 'name' => (string) $row['name'], 'value' => (int) $row['value'], 'per' => (string) $row['per']],
             $stmt->fetchAll()
         );
     }
@@ -53,9 +58,9 @@ final class TitleCounters
 
     /**
      * Reads the counter rows of the defaults form:
-     * counter[n][id|name|value|per_day]. Blank names are dropped.
+     * counter[n][id|name|value|per]. Blank names are dropped.
      *
-     * @return list<array{id:?int, name:string, value:int, per_day:bool}>
+     * @return list<array{id:?int, name:string, value:int, per:string}>
      * @throws UserError naming what is wrong
      */
     public static function fromInput(array $rows): array
@@ -89,7 +94,7 @@ final class TitleCounters
 
             $seen[$name] = true;
             $id          = filter_var($row['id'] ?? null, FILTER_VALIDATE_INT);
-            $counters[]  = ['id' => $id ?: null, 'name' => $name, 'value' => (int) $value, 'per_day' => !empty($row['per_day'])];
+            $counters[]  = ['id' => $id ?: null, 'name' => $name, 'value' => (int) $value, 'per' => in_array($row['per'] ?? '', self::PER, true) ? (string) $row['per'] : 'content'];
         }
 
         if (count($counters) > self::MAX) {
@@ -139,7 +144,7 @@ final class TitleCounters
      * temporary name first, so two counters can swap names. Renamed
      * counters are renamed in the content that uses them too.
      *
-     * @param list<array{id:?int, name:string, value:int, per_day:bool}> $counters
+     * @param list<array{id:?int, name:string, value:int, per:string}> $counters
      * @param array<string, string> $renames old name => new
      * @throws UserError when a counter to delete is still used by content
      */
@@ -150,8 +155,11 @@ final class TitleCounters
         $removed  = array_diff_key($existing, array_flip($kept));
 
         foreach ($removed as $name) {
-            $stmt = $pdo->prepare('SELECT 1 FROM streams WHERE user_id = ? AND position(? IN title_template) > 0 LIMIT 1');
-            $stmt->execute([$userId, '{' . $name . '}']);
+            $stmt = $pdo->prepare(
+                'SELECT 1 FROM streams WHERE user_id = :user AND position(:name IN title_template) > 0
+                 UNION ALL SELECT 1 FROM planned_streams WHERE user_id = :user AND position(:name IN title_template) > 0 LIMIT 1'
+            );
+            $stmt->execute(['user' => $userId, 'name' => '{' . $name . '}']);
 
             if ($stmt->fetchColumn() !== false) {
                 throw new UserError(sprintf(__('ui.message.counter_in_use'), $name));
@@ -173,22 +181,34 @@ final class TitleCounters
                     $set->execute([$renamed, $row['id']]);
                 }
             }
+
+            $rows = $pdo->prepare('SELECT id, title_template FROM planned_streams WHERE user_id = ? AND title_template IS NOT NULL');
+            $rows->execute([$userId]);
+            $set = $pdo->prepare('UPDATE planned_streams SET title_template = ? WHERE id = ?');
+
+            foreach ($rows->fetchAll() as $row) {
+                $renamed = self::rename((string) $row['title_template'], $renames);
+
+                if ($renamed !== $row['title_template']) {
+                    $set->execute([$renamed, $row['id']]);
+                }
+            }
         }
 
-        $update = $pdo->prepare('UPDATE user_counters SET name = ?, value = ?, per_day = ?, updated_at = now() WHERE id = ? AND user_id = ?');
-        $insert = $pdo->prepare('INSERT INTO user_counters (user_id, name, value, per_day) VALUES (?, ?, ?, ?)');
+        $update = $pdo->prepare('UPDATE user_counters SET name = ?, value = ?, per = ?, updated_at = now() WHERE id = ? AND user_id = ?');
+        $insert = $pdo->prepare('INSERT INTO user_counters (user_id, name, value, per) VALUES (?, ?, ?, ?)');
 
         foreach ($counters as $i => $counter) {
             if ($counter['id'] !== null) {
-                $update->execute(['zzrenaming' . $i, $counter['value'], $counter['per_day'] ? 'true' : 'false', $counter['id'], $userId]);
+                $update->execute(['zzrenaming' . $i, $counter['value'], $counter['per'], $counter['id'], $userId]);
             }
         }
 
         foreach ($counters as $counter) {
             if ($counter['id'] !== null) {
-                $update->execute([$counter['name'], $counter['value'], $counter['per_day'] ? 'true' : 'false', $counter['id'], $userId]);
+                $update->execute([$counter['name'], $counter['value'], $counter['per'], $counter['id'], $userId]);
             } else {
-                $insert->execute([$userId, $counter['name'], $counter['value'], $counter['per_day'] ? 'true' : 'false']);
+                $insert->execute([$userId, $counter['name'], $counter['value'], $counter['per']]);
             }
         }
     }
@@ -205,40 +225,55 @@ final class TitleCounters
     }
 
     /**
-     * What the content form needs to preview numbers: per counter, where
-     * numbering starts, whether it counts days, and when each dated
-     * content using it happens (with its day in the creator's time zone).
+     * What the title fields need to preview numbers: per counter, where
+     * numbering starts, what it counts, and each dated content or planned
+     * stream using it: when it happens, its day in the creator's time
+     * zone, and the stream it falls in (its key and start). With it, the
+     * planned streams' spans, so a content being moved can find its
+     * stream (see streamorg_stream_units).
      *
-     * @return array<string, array{base:int, per_day:bool, dates: list<array{0:int, 1:int, 2:string}>}> name => base, per_day and [epoch ms, content id, Y-m-d]
+     * @return array{counters: array<string, array{base:int, per:string, dates: list<array{0:int, 1:string, 2:string, 3:string, 4:int}>}>, streams: list<array{0:int, 1:int, 2:int}>}
+     *         dates: [epoch ms, "c<id>" or "s<id>", Y-m-d, stream key, stream start ms]; streams: [id, start ms, end ms]
      */
     public static function timeline(int $userId): array
     {
-        $timeline = [];
+        $counters = [];
 
         foreach (self::forUser($userId) as $counter) {
-            $timeline[$counter['name']] = ['base' => $counter['value'], 'per_day' => $counter['per_day'], 'dates' => []];
+            $counters[$counter['name']] = ['base' => $counter['value'], 'per' => $counter['per'], 'dates' => []];
         }
 
-        if ($timeline === []) {
-            return $timeline;
-        }
+        $pdo  = Database::connection();
+        $zone = $pdo->prepare("SELECT coalesce((SELECT name FROM pg_timezone_names WHERE name = u.timezone LIMIT 1), 'UTC') FROM users u WHERE u.id = ?");
+        $zone->execute([$userId]);
+        $zone = (string) ($zone->fetchColumn() ?: 'UTC');
 
-        $stmt = Database::connection()->prepare(
-            "SELECT s.id, s.title_template AS prefixes, (extract(epoch FROM s.scheduled_start) * 1000)::bigint AS at,
-                    to_char(s.scheduled_start AT TIME ZONE coalesce((SELECT name FROM pg_timezone_names WHERE name = u.timezone LIMIT 1), 'UTC'), 'YYYY-MM-DD') AS day
-               FROM streams s JOIN users u ON u.id = s.user_id
-              WHERE s.user_id = ? AND s.title_template IS NOT NULL AND s.scheduled_start IS NOT NULL AND s.status <> 'cancelled'"
+        $spans = $pdo->prepare(
+            'SELECT id, (extract(epoch FROM starts_at) * 1000)::bigint AS s, (extract(epoch FROM ends_at) * 1000)::bigint AS e
+               FROM planned_streams WHERE user_id = ? ORDER BY starts_at'
         );
-        $stmt->execute([$userId]);
+        $spans->execute([$userId]);
+        $streams = array_map(static fn (array $r): array => [(int) $r['id'], (int) $r['s'], (int) $r['e']], $spans->fetchAll());
+
+        if ($counters === []) {
+            return ['counters' => $counters, 'streams' => $streams];
+        }
+
+        $stmt = $pdo->prepare(
+            "SELECT kind, item_id, template, unit, (extract(epoch FROM at) * 1000)::bigint AS at,
+                    (extract(epoch FROM unit_start) * 1000)::bigint AS unit_at, to_char(day, 'YYYY-MM-DD') AS day
+               FROM streamorg_stream_units(?, ?) WHERE template IS NOT NULL"
+        );
+        $stmt->execute([$userId, $zone]);
 
         foreach ($stmt->fetchAll() as $row) {
-            foreach (self::variables((string) $row['prefixes']) as $name) {
-                if (isset($timeline[$name])) {
-                    $timeline[$name]['dates'][] = [(int) $row['at'], (int) $row['id'], (string) $row['day']];
+            foreach (self::variables((string) $row['template']) as $name) {
+                if (isset($counters[$name])) {
+                    $counters[$name]['dates'][] = [(int) $row['at'], ($row['kind'] === 'stream' ? 's' : 'c') . $row['item_id'], (string) $row['day'], (string) $row['unit'], (int) $row['unit_at']];
                 }
             }
         }
 
-        return $timeline;
+        return ['counters' => $counters, 'streams' => $streams];
     }
 }

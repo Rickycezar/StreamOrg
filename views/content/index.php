@@ -47,6 +47,11 @@ $fcLocale = strtolower(Lang::locale()) === 'pt-br' ? 'pt-br' : 'en';
          data-locale="<?= e($fcLocale) ?>"
          data-now="<?= e((new DateTimeImmutable())->format('Y-m-d\TH:i:s')) ?>"
          data-events-url="<?= e(url('/content/calendar')) ?>"
+         data-streams-url="<?= e(url('/content/streams')) ?>"
+         data-stream-labels="<?= e(json_encode([
+             'new' => __('ui.planned_stream.new_button'), 'untitled' => __('ui.planned_stream.untitled'),
+             'auto' => __('ui.planned_stream.auto'), 'rail_hint' => __('ui.planned_stream.rail_hint'),
+         ])) ?>"
          data-schedule="<?= e(json_encode((object) $schedule)) ?>"
          data-default-start="<?= e(StreamSchedule::FALLBACK_START) ?>"
          data-content-minutes="<?= $contentMinutes ?>">

@@ -3362,8 +3362,9 @@ a.note.unread:hover { background: var(--accent-soft); filter: brightness(.98); }
 .prefix-row { grid-template-columns: auto 1fr auto auto auto; }
 .counter-rows { display: grid; gap: .4rem; margin-bottom: .5rem; max-width: 660px; }
 .counter-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: .6rem; align-items: center; }
-.counter-per-day { display: flex; align-items: center; gap: .35rem; margin: 0; font-size: .82rem; color: var(--muted); white-space: nowrap; }
-.counter-per-day input { width: auto; margin: 0; }
+.counter-per { display: flex; align-items: center; gap: .35rem; margin: 0; font-size: .82rem; color: var(--muted); white-space: nowrap; }
+.counter-per select { width: auto; margin: 0; }
+.counter-per span { text-transform: none; letter-spacing: 0; font-size: .82rem; font-weight: 500; color: var(--muted); margin: 0; }
 .counter-name { display: flex; align-items: center; gap: .15rem; font-family: ui-monospace, monospace; color: var(--muted); }
 .counter-name input { font-family: ui-monospace, monospace; }
 .counter-value { display: flex; flex-direction: row; align-items: center; gap: .4rem; margin: 0; }
@@ -4589,3 +4590,16 @@ form.is-locked .shoutout-body { opacity: .55; }
 .key-pick-custom .cp-thumb .icon { width: 1.15rem; height: 1.15rem; }
 .modal-body > form > .card-actions:last-child { position: sticky; bottom: 0; z-index: 3; margin: 1rem -1.25rem -1.25rem; padding: .85rem 1.25rem; background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -6px 14px -10px rgba(var(--shadow-rgb), .5); }
 .key-pick-flag.is-empty { opacity: .5; cursor: not-allowed; }
+.planner-calendar .fc-timegrid-col-events { margin: 0 2px 0 20px; }
+.planner-calendar .fc-bg-event.planned-stream { background: var(--accent-soft); opacity: .9; border-top: 2px solid var(--accent); }
+.planner-calendar .fc-bg-event.planned-stream.is-auto { background: transparent; border-top: 1px dashed var(--accent-border); box-shadow: inset 3px 0 0 var(--accent-border); opacity: 1; }
+.planner-stream-rail { position: absolute; top: 0; bottom: 0; left: 0; width: 18px; padding: 4px 0; border: 0; border-radius: 0 0 4px 0; background: var(--accent); color: #fff; cursor: grab; overflow: hidden; pointer-events: auto; font: inherit; font-size: .68rem; font-weight: 600; line-height: 18px; }
+.planner-stream-rail span { display: block; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: 100%; margin: 0 auto; }
+.planner-stream-rail:hover, .planner-stream-rail:focus-visible { background: var(--accent-dark); }
+.is-auto .planner-stream-rail { background: var(--accent-border); color: var(--text); }
+.planner-stream-ghost { position: fixed; z-index: 2000; pointer-events: none; padding: .3rem .6rem; border-radius: 6px; background: var(--accent); color: #fff; font-size: .8rem; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.planner-stream-ghost[data-when]:not([data-when=""])::after { content: ' → ' attr(data-when); font-weight: 600; }
+.planner-calendar .fc-daygrid-event.planned-stream { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-dark); }
+.planner-stream-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .78rem; font-weight: 600; padding: 0 .3rem; }
+.stream-form .title-editor-wrap { margin-bottom: .2rem; }
+[data-pin-box][hidden] { display: none; }
