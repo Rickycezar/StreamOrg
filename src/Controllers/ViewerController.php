@@ -73,6 +73,44 @@ final class ViewerController
     }
 
     /**
+     * POST /claim/answer — the winner's answer to a custom prize's
+     * question, kept sealed for the streamer, who gets a notice (never the
+     * answer itself: notices are stored as plain text).
+     */
+    public static function answer(): void
+    {
+        Csrf::verify();
+
+        $token  = (string) ($_POST['t'] ?? '');
+        $back   = '/claim?t=' . rawurlencode($token);
+        $viewer = self::viewer();
+
+        if ($viewer === null) {
+            redirect('/viewer/login?back=' . rawurlencode($back));
+        }
+
+        try {
+            $told = Giveaways::answer($token, $viewer, (string) ($_POST['answer'] ?? ''));
+        } catch (UserError $e) {
+            flash('error', $e->getMessage());
+            redirect($back);
+        }
+
+        Notifications::systemOnce(
+            [$told['user_id']],
+            $told['is_direct'] ? '/keys/given' : '/giveaways/show?id=' . $told['giveaway_id'],
+            'prize_answered',
+            [$told['login'], $told['title']],
+            'info',
+            'prize_answers_news',
+            [$told['is_direct'] ? __('ui.label.direct_gift') : $told['giveaway']]
+        );
+
+        flash('success', __('ui.viewer.answer_saved'));
+        redirect($back);
+    }
+
+    /**
      * POST /claim/vault — claims the prize into the winner's own StreamOrg
      * vault instead of showing its code: only for a creator signed in with
      * the winner's Twitch account connected and keys in their vault, with

@@ -210,7 +210,7 @@ $fcLocale = strtolower(Lang::locale()) === 'pt-br' ? 'pt-br' : 'en';
             <div class="grid">
                 <label class="grow">
                     <span><?= e(__('ui.field.game')) ?> <small class="muted"><?= e(__('ui.label.optional')) ?></small></span>
-                    <select name="game_id" id="content-game" data-picker="games" data-content-game
+                    <select name="game_id" id="content-game" data-picker="games" data-game-touch data-content-game
                             data-placeholder="<?= e(__('ui.label.no_game')) ?>">
                         <option value=""><?= e(__('ui.label.no_game')) ?></option>
                     </select>
@@ -481,7 +481,7 @@ $fcLocale = strtolower(Lang::locale()) === 'pt-br' ? 'pt-br' : 'en';
                                 <div class="grid content-game-fields">
                                     <label class="grow">
                                         <span><?= e(__('ui.field.game')) ?> <small class="muted"><?= e(__('ui.label.optional')) ?></small></span>
-                                        <select name="game_id" id="content-game-<?= (int) $row['id'] ?>" data-picker="games" data-content-game
+                                        <select name="game_id" id="content-game-<?= (int) $row['id'] ?>" data-picker="games" data-game-touch data-content-game
                                                 data-placeholder="<?= e(__('ui.label.no_game')) ?>">
                                             <option value=""><?= e(__('ui.label.no_game')) ?></option>
                                             <?php if ($row['game_id']): ?>

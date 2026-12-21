@@ -9,7 +9,8 @@
  * are one card, "3 keys", where its first key is), a bundle lists the
  * games it includes, and the first prize still in play is featured. The
  * prizes already won follow, quieter, with the winner's name, and a way
- * to the viewer's own prizes. Never a key code.
+ * to the viewer's own prizes. A custom prize shows its picture or icon,
+ * kind and description. Never a key code, nor a custom prize's text.
  *
  * @var array $giveaway @var list<array> $prizes @var array<int, array<string, string>> $art the games' art by id
  * @var ?string $join the chat command that enters it, when it takes entries now
@@ -23,7 +24,7 @@ foreach ($prizes as $p) {
     if ($p['winner_name'] !== null) {
         continue;
     }
-    $key = $p['game_id'] . '|' . $p['platform_code'] . '|' . implode(',', array_column($p['extras'], 'game_id'));
+    $key = ($p['custom_id'] !== null ? 'c' . $p['custom_id'] : $p['game_id']) . '|' . $p['platform_code'] . '|' . implode(',', array_column($p['extras'], 'game_id'));
     $groups[$key] = ($groups[$key] ?? ['prize' => $p, 'count' => 0]);
     $groups[$key]['count']++;
 }
@@ -48,7 +49,8 @@ $banner = array_slice($banner, 0, 6);
 $keys   = array_sum(array_column($open, 'count'));
 
 $card = static function (array $p, int $count, bool $featured) use ($art): void {
-    $a        = $art[(int) $p['game_id']] ?? [];
+    $custom   = $p['custom_id'] !== null ? CustomPrizes::look($p) : null;
+    $a        = $custom === null ? ($art[(int) $p['game_id']] ?? []) : array_filter(['backdrop' => $custom['image']]);
     $backdrop = $a['backdrop'] ?? $a['wide'] ?? null;
     $year     = $p['release_date'] ? substr((string) $p['release_date'], 0, 4) : null;
     $meta     = array_filter([$p['developer'] ?? null, $year]);
@@ -58,12 +60,14 @@ $card = static function (array $p, int $count, bool $featured) use ($art): void 
         <?php if ($backdrop !== null): ?><img class="gw-backdrop" src="<?= e($backdrop) ?>" alt="" loading="lazy"><?php endif; ?>
         <span class="gw-shade" aria-hidden="true"></span>
         <div class="gw-top">
-            <span class="gw-chip"><?= e(code_label('game_platform', $p['platform_code'])) ?></span>
+            <span class="gw-chip"><?= e($custom !== null ? __('ui.custom_prize.kind_' . $p['custom_kind']) : code_label('game_platform', $p['platform_code'])) ?></span>
             <?php if ($count > 1): ?><span class="gw-chip gw-count"><?= e(sprintf(__('ui.viewer.prize_keys'), $count)) ?></span><?php endif; ?>
             <?php if ($featured): ?><span class="gw-chip gw-star"><?= e(__('ui.viewer.prize_featured')) ?></span><?php endif; ?>
         </div>
         <div class="gw-content">
-            <?php if (isset($a['box'])): ?><img class="gw-box" src="<?= e($a['box']) ?>" alt="" loading="lazy"><?php endif; ?>
+            <?php if ($custom !== null): ?>
+                <?= View::partial('keys/_custom_look', $custom + ['class' => 'gw-box gw-custom']) ?>
+            <?php elseif (isset($a['box'])): ?><img class="gw-box" src="<?= e($a['box']) ?>" alt="" loading="lazy"><?php endif; ?>
             <div class="gw-info">
                 <?php if (isset($a['logo'])): ?>
                     <img class="gw-logo" src="<?= e($a['logo']) ?>" alt="<?= e((string) $p['base_title']) ?>" loading="lazy">
@@ -71,7 +75,7 @@ $card = static function (array $p, int $count, bool $featured) use ($art): void 
                     <h3 class="gw-title"><?= game_name((string) $p['base_title']) ?></h3>
                 <?php endif; ?>
                 <?php if ($meta !== []): ?><span class="gw-meta"><?= e(implode(' · ', $meta)) ?></span><?php endif; ?>
-                <?php if ($about !== '' && !$won): ?><p class="gw-about" lang="en"><?= e($about) ?></p><?php endif; ?>
+                <?php if ($about !== '' && !$won): ?><p class="gw-about"<?= $custom === null ? ' lang="en"' : '' ?>><?= e($about) ?></p><?php endif; ?>
                 <?php if ($p['extras'] !== []): ?>
                     <div class="gw-bundle">
                         <span class="gw-bundle-label"><?= e(sprintf(__('ui.viewer.prize_includes'), count($p['extras']))) ?></span>
@@ -105,7 +109,7 @@ $card = static function (array $p, int $count, bool $featured) use ($art): void 
             <span class="lp-eyebrow"><?= e(sprintf(__('ui.viewer.giveaway_by'), $streamer)) ?></span>
             <h1><?= e($g['title']) ?></h1>
             <p class="pub-lead"><?= e($status) ?></p>
-            <?php if ($keys > 0): ?><span class="gw-stat"><?= e(sprintf(__('ui.viewer.prizes_in_play'), $keys)) ?></span><?php endif; ?>
+            <?php if ($keys > 0): ?><span class="gw-stat"><?= e(sprintf(__(array_filter(array_column(array_column($open, 'prize'), 'custom_id')) !== [] ? 'ui.viewer.prizes_in_play_any' : 'ui.viewer.prizes_in_play'), $keys)) ?></span><?php endif; ?>
         </div>
     </header>
 

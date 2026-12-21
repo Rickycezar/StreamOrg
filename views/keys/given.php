@@ -9,7 +9,7 @@
  * each one took, as direct gifts and as giveaway prizes.
  *
  * @var list<array> $rows @var list<array> $people @var string $q @var string $view
- * @var list<array> $giftable @var bool $twitchReady @var ?int $fresh
+ * @var list<array> $giveRows @var list<array> $giveCustom what the give form offers @var bool $twitchReady @var ?int $fresh
  */
 $counts = array_count_values(array_column($rows, 'state'));
 $query  = static fn (array $with): string => url('/keys/given' . (($built = http_build_query(array_filter($with + ['q' => $q], static fn ($v): bool => $v !== '' && $v !== null))) !== '' ? '?' . $built : ''));
@@ -17,7 +17,7 @@ $query  = static fn (array $with): string => url('/keys/given' . (($built = http
 <div class="page-head">
     <h1><?= e(__('ui.nav.given_keys')) ?></h1>
     <div class="page-actions">
-        <?php if ($twitchReady && $giftable !== []): ?>
+        <?php if ($twitchReady && ($giveRows !== [] || $giveCustom !== [])): ?>
             <button type="button" class="btn primary" data-modal-form="#give-key" data-modal-title="<?= e(__('ui.action.give_key')) ?>"><?= e(__('ui.action.give_key')) ?></button>
         <?php endif; ?>
         <a class="btn" href="<?= e(url('/giveaways#new')) ?>">+ <?= e(__('ui.action.new_giveaway')) ?></a>
@@ -71,7 +71,7 @@ $query  = static fn (array $with): string => url('/keys/given' . (($built = http
                             <small class="muted block">@<?= e($p['login']) ?></small>
                         </td>
                         <td data-col="direct" class="num" data-label="<?= e(__('ui.label.given_direct_keys')) ?>"><?= (int) $p['direct'] ?></td>
-                        <td data-col="prizes" class="num" data-label="<?= e(__('ui.label.given_prize_keys')) ?>"><?= (int) $p['prizes'] ?></td>
+                        <td data-col="prizes" class="num" data-label="<?= e(__('ui.label.given_prize_keys')) ?>"><?= (int) $p['prizes'] ?><?php if ($p['custom'] > 0): ?> <small class="muted" title="<?= e(__('ui.label.vault_kind_custom')) ?>">+<?= (int) $p['custom'] ?> <?= Icons::svg('gift') ?></small><?php endif; ?></td>
                         <td data-col="total" class="num" data-label="<?= e(__('ui.label.given_total_keys')) ?>"><strong><?= (int) $p['total'] ?></strong></td>
                         <td data-col="waiting" class="num" data-label="<?= e(__('ui.label.winner_state_waiting')) ?>"><?= $p['waiting'] > 0 ? (int) $p['waiting'] : '<span class="muted">—</span>' ?></td>
                         <td data-col="last" data-sort="<?= e(sort_key($p['last'])) ?>" data-label="<?= e(__('ui.label.given_last')) ?>"><?= e(fmt_date($p['last'])) ?></td>
@@ -105,6 +105,10 @@ $query  = static fn (array $with): string => url('/keys/given' . (($built = http
                 <?php foreach ($rows as $r): ?>
                     <tr class="state-<?= e($r['state']) ?><?= $fresh === (int) $r['winner_id'] ? ' just-added' : '' ?>"<?= $r['key_id'] ? row_art($r['art_path'], $r['art_version']) : '' ?>>
                         <td class="rowactions">
+                            <?php if ($r['answer'] !== null): ?>
+                                <textarea class="visually-hidden" id="given-answer-<?= (int) $r['winner_id'] ?>" readonly tabindex="-1" aria-hidden="true"><?= e($r['answer']) ?></textarea>
+                                <button type="button" class="btn small" data-copy="#given-answer-<?= (int) $r['winner_id'] ?>"><?= icon_label('copy', __('ui.custom_prize.copy_answer')) ?></button>
+                            <?php endif; ?>
                             <?php if ($r['link'] !== null): ?>
                                 <input type="text" class="visually-hidden" id="given-link-<?= (int) $r['winner_id'] ?>" value="<?= e($r['link']) ?>" readonly tabindex="-1" aria-hidden="true">
                                 <button type="button" class="btn small<?= $fresh === (int) $r['winner_id'] ? ' primary' : '' ?>" data-copy="#given-link-<?= (int) $r['winner_id'] ?>"><?= icon_label('link', __('ui.action.copy_link')) ?></button>
@@ -120,7 +124,18 @@ $query  = static fn (array $with): string => url('/keys/given' . (($built = http
                             <small class="muted block">@<?= e((string) $r['twitch_login']) ?></small>
                         </td>
                         <td data-card-title data-col="key" data-label="<?= e(__('ui.field.key')) ?>">
-                            <?php if ($r['key_id']): ?>
+                            <?php if ($r['custom_id'] !== null): ?>
+                                <div class="cp-row">
+                                    <?= View::partial('keys/_custom_look', CustomPrizes::look($r)) ?>
+                                    <span>
+                                        <?= game_name((string) $r['game_title']) ?>
+                                        <small class="muted block"><?= e(__('ui.custom_prize.kind_' . $r['custom_kind'])) ?><?php if ($r['custom_kind'] === 'answer' && $r['state'] === 'claimed' && $r['answer'] === null): ?> · <?= e(__('ui.custom_prize.answer_waiting')) ?><?php endif; ?></small>
+                                        <?php if ($r['answer'] !== null): ?>
+                                            <span class="given-answer" title="<?= e(sprintf(__('ui.custom_prize.answered_on'), fmt_datetime($r['answered_at'], 'd/m H:i'))) ?>"><?= pii($r['answer']) ?></span>
+                                        <?php endif; ?>
+                                    </span>
+                                </div>
+                            <?php elseif ($r['key_id']): ?>
                                 <?= game_name((string) $r['game_title']) ?>
                                 <small class="muted block"><?= e(code_label('game_platform', $r['platform_code']) . ($r['key_site'] ? ' · ' . code_label('key_platform', $r['key_site']) : '')) ?></small>
                             <?php elseif (!$r['is_direct'] && $r['winner_mode'] === 'pick' && in_array($r['state'], ['waiting', 'expired'], true)): ?>
@@ -153,5 +168,5 @@ $query  = static fn (array $with): string => url('/keys/given' . (($built = http
 <?php endif; ?>
 
 <?php if ($twitchReady): ?>
-    <?= View::partial('keys/_give_form', ['giftable' => $giftable]) ?>
+    <?= View::partial('keys/_give_form', ['rows' => $giveRows, 'custom' => $giveCustom]) ?>
 <?php endif; ?>

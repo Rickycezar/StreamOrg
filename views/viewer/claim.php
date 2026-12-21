@@ -7,7 +7,9 @@
  * (with a little celebration right after claiming); someone else's claimed
  * prize; a withdrawn or expired link; "sign in with Twitch"; the wrong
  * account; the key set aside for them (ready to reveal, or still locked by
- * the streamer); nothing left; or the keys to choose from.
+ * the streamer); nothing left; or the keys to choose from. A custom prize
+ * shows its picture and kind where a game shows its art and platform, and
+ * once claimed its secret, instructions or question (viewer/_custom_prize).
  *
  * @var string $token @var ?array $claim @var ?array $viewer @var bool $celebrate
  */
@@ -36,6 +38,10 @@ $state = static function (string $icon, string $title, string $text, string $ton
         $avatar = Avatars::url(['avatar_path' => $g['avatar_path'], 'avatar_updated_at' => $g['avatar_updated_at']]);
         $mine = $viewer !== null && (string) $viewer['twitch_user_id'] === (string) $w['twitch_user_id'];
         $art = static fn (int $gameId): ?array => GameImages::boxArt(Database::connection(), $gameId);
+        $picture = static fn (array $p, string $class): string => $p['custom_id'] !== null
+            ? View::partial('viewer/_custom_art', ['look' => CustomPrizes::look($p), 'class' => $class])
+            : View::partial('viewer/_art', ['art' => $art((int) $p['game_id']), 'class' => $class]);
+        $kindOf = static fn (array $p): string => $p['custom_id'] !== null ? __('ui.custom_prize.kind_' . $p['custom_kind']) : code_label('game_platform', $p['platform_code']);
     ?>
         <header class="pub-hero">
             <span class="pub-avatar">
@@ -53,14 +59,22 @@ $state = static function (string $icon, string $title, string $text, string $ton
                     <div class="confetti" aria-hidden="true"><?php for ($i = 0; $i < 24; $i++): ?><i style="--i: <?= $i ?>"></i><?php endfor; ?></div>
                 <?php endif; ?>
                 <div class="pub-reveal-game">
-                    <?= View::partial('viewer/_art', ['art' => $art((int) $prize['game_id']), 'class' => 'pub-reveal-art']) ?>
+                    <?= $picture($prize, 'pub-reveal-art') ?>
                     <div>
-                        <span class="lp-eyebrow"><?= e(__($celebrate ? 'ui.viewer.you_won' : 'ui.viewer.your_key')) ?></span>
+                        <span class="lp-eyebrow"><?= e(__($celebrate ? 'ui.viewer.you_won' : ($prize['custom_id'] !== null ? 'ui.viewer.your_prize_custom' : 'ui.viewer.your_key'))) ?></span>
                         <h2><?= game_name($prize['title']) ?></h2>
-                        <small><?= e(code_label('game_platform', $prize['platform_code'])) ?><?= $prize['expires_at'] ? ' · ' . e(sprintf(__('ui.label.redeem_by_date'), fmt_date($prize['expires_at']))) : '' ?></small>
+                        <small><?= e($kindOf($prize)) ?><?= $prize['expires_at'] ? ' · ' . e(sprintf(__('ui.label.redeem_by_date'), fmt_date($prize['expires_at']))) : '' ?></small>
                     </div>
                 </div>
-                <?php if ($prize['sent_to_vault_at'] !== null): ?>
+                <?php if ($prize['custom_id'] !== null): ?>
+                    <?= View::partial('viewer/_custom_prize', [
+                        'kind' => $prize['custom_kind'], 'text' => $prize['code'], 'description' => $prize['custom_description'],
+                        'answer' => $prize['answer'], 'answeredAt' => $prize['answered_at'], 'token' => $token, 'streamer' => $streamer,
+                    ]) ?>
+                    <div class="pub-actions">
+                        <a class="lp-btn ghost" href="<?= e(url('/prizes')) ?>"><?= e(__('ui.viewer.prizes_title')) ?></a>
+                    </div>
+                <?php elseif ($prize['sent_to_vault_at'] !== null): ?>
                     <p><?= e(__('ui.viewer.sent_to_vault')) ?></p>
                     <div class="pub-actions">
                         <a class="lp-btn primary" href="<?= e(url('/keys')) ?>"><?= e(__('ui.viewer.open_vault')) ?></a>
@@ -97,14 +111,14 @@ $state = static function (string $icon, string $title, string $text, string $ton
             </div>
         <?php elseif (!$mine): ?>
             <?php $state('user', __('ui.viewer.not_yours_title'), sprintf(__('ui.viewer.not_yours'), $w['twitch_login'], $viewer['twitch_login']), 'warn'); ?>
-        <?php elseif ($claim['reserved'] !== null): $r = $claim['reserved']; $src = $art((int) $r['game_id']); ?>
+        <?php elseif ($claim['reserved'] !== null): $r = $claim['reserved']; ?>
             <div class="pub-card pub-reserved<?= $r['ready'] ? ' ready' : '' ?>">
                 <div class="pub-reveal-game">
-                    <?= View::partial('viewer/_art', ['art' => $src, 'class' => 'pub-reveal-art']) ?>
+                    <?= $picture($r, 'pub-reveal-art') ?>
                     <div>
                         <span class="lp-eyebrow"><?= e(__($r['ready'] ? 'ui.viewer.reserved_ready_eyebrow' : 'ui.viewer.reserved_eyebrow')) ?></span>
                         <h2><?= game_name($r['title']) ?></h2>
-                        <small><?= e(code_label('game_platform', $r['platform_code'])) ?></small>
+                        <small><?= e($kindOf($r)) ?></small>
                     </div>
                 </div>
                 <?php if ($r['ready']): ?>
@@ -112,8 +126,8 @@ $state = static function (string $icon, string $title, string $text, string $ton
                     <form method="post" action="<?= e(url('/claim')) ?>">
                         <?= Csrf::field() ?>
                         <input type="hidden" name="t" value="<?= e($token) ?>">
-                        <button type="submit" class="lp-btn primary pub-cta"><?= e(__('ui.viewer.reveal_key')) ?></button>
-                        <?php if ($claim['vault']): ?>
+                        <button type="submit" class="lp-btn primary pub-cta"><?= e(__($r['custom_id'] !== null ? 'ui.viewer.reveal_prize' : 'ui.viewer.reveal_key')) ?></button>
+                        <?php if ($claim['vault'] && $r['custom_id'] === null): ?>
                             <button type="submit" class="lp-btn ghost pub-cta" formaction="<?= e(url('/claim/vault')) ?>"><?= e(__('ui.viewer.to_vault')) ?></button>
                             <p class="pub-note"><?= e(__('ui.viewer.to_vault_note')) ?></p>
                         <?php endif; ?>
@@ -125,31 +139,35 @@ $state = static function (string $icon, string $title, string $text, string $ton
             </div>
         <?php elseif ($claim['prizes'] === []): ?>
             <?php $state('gift', __('ui.viewer.gone_title'), __('ui.message.claim_prize_gone'), 'muted'); ?>
-        <?php else: $pick = $g['winner_mode'] === 'pick'; ?>
+        <?php else:
+            $pick      = $g['winner_mode'] === 'pick';
+            $anyCustom = array_filter($claim['prizes'], static fn (array $p): bool => $p['custom_id'] !== null) !== [];
+            $allCustom = $anyCustom && array_filter($claim['prizes'], static fn (array $p): bool => $p['custom_id'] === null) === []; ?>
             <form method="post" action="<?= e(url('/claim')) ?>" class="pub-card pub-pick">
                 <?= Csrf::field() ?>
                 <input type="hidden" name="t" value="<?= e($token) ?>">
                 <h2><?= e(sprintf(__('ui.viewer.congrats'), $w['display_name'] ?: $w['twitch_login'])) ?></h2>
-                <p><?= e(__($pick ? 'ui.viewer.pick_one' : 'ui.viewer.your_prize')) ?></p>
+                <p><?= e(__($pick ? ($anyCustom ? 'ui.viewer.pick_one_prize' : 'ui.viewer.pick_one') : 'ui.viewer.your_prize')) ?></p>
                 <?php if ($pick && $claim['locked']): ?>
                     <p class="pub-locked-note"><?= e(sprintf(__('ui.viewer.pick_while_locked'), $streamer)) ?></p>
                 <?php endif; ?>
                 <div class="pub-prizes<?= $pick ? '' : ' single' ?>">
-                    <?php foreach ($claim['prizes'] as $i => $p): $src = $art((int) $p['game_id']); ?>
+                    <?php foreach ($claim['prizes'] as $i => $p): ?>
                         <label class="pub-prize">
                             <?php if ($pick): ?>
                                 <input type="radio" name="prize_id" value="<?= (int) $p['id'] ?>" <?= $i === 0 ? 'checked' : '' ?> required>
                             <?php endif; ?>
-                            <?= View::partial('viewer/_art', ['art' => $src, 'class' => 'pub-prize-art']) ?>
+                            <?= $picture($p, 'pub-prize-art') ?>
                             <span class="pub-prize-text">
                                 <strong><?= game_name($p['title']) ?></strong>
-                                <small><?= e(code_label('game_platform', $p['platform_code'])) ?></small>
+                                <small><?= e($kindOf($p)) ?></small>
+                                <?php if ($p['custom_id'] !== null && $p['custom_description']): ?><small class="pub-prize-about"><?= e($p['custom_description']) ?></small><?php endif; ?>
                             </span>
                         </label>
                     <?php endforeach; ?>
                 </div>
-                <button type="submit" class="lp-btn primary pub-cta"><?= e(__($pick ? 'ui.viewer.claim_chosen' : 'ui.viewer.reveal_key')) ?></button>
-                <?php if ($claim['vault']): ?>
+                <button type="submit" class="lp-btn primary pub-cta"><?= e(__($pick ? ($anyCustom ? 'ui.viewer.claim_chosen_prize' : 'ui.viewer.claim_chosen') : ($allCustom ? 'ui.viewer.reveal_prize' : 'ui.viewer.reveal_key'))) ?></button>
+                <?php if ($claim['vault'] && !$allCustom): ?>
                     <button type="submit" class="lp-btn ghost pub-cta" formaction="<?= e(url('/claim/vault')) ?>"><?= e(__('ui.viewer.to_vault')) ?></button>
                     <p class="pub-note"><?= e(__('ui.viewer.to_vault_note')) ?></p>
                 <?php endif; ?>

@@ -31,7 +31,10 @@ final class GameImages
     }
 
     /**
-     * @param array<string,string> $sources kind => URL, as the provider reported them
+     * @param array<string,string> $sources kind => URL, as the provider reported them;
+     *                    an address that only differs in its query (Steam's
+     *                    ?t= stamp, which moves with any of a page's art)
+     *                    is the same image
      * @param bool $force re-download even when the URL is unchanged — an
      *                    explicit refresh asks for current files
      * @return array{downloaded:list<string>, kept:list<string>, failed:list<string>}
@@ -49,7 +52,7 @@ final class GameImages
 
             $current = $stored[$kind] ?? null;
 
-            if (!$force && $current !== null && $current['source_url'] === $url && is_file(self::absolute($current['path']))) {
+            if (!$force && $current !== null && strtok($current['source_url'], '?') === strtok($url, '?') && is_file(self::absolute($current['path']))) {
                 $result['kept'][] = $kind;
                 continue;
             }
@@ -320,7 +323,7 @@ final class GameImages
         return dirname(__DIR__) . '/public/media/games/' . $gameId;
     }
 
-    private static function absolute(string $path): string
+    public static function absolute(string $path): string
     {
         return dirname(__DIR__) . '/public/' . ltrim($path, '/');
     }

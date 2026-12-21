@@ -59,10 +59,9 @@ final class GameDraws
     public static function freePrizes(int $giveawayId, array $ids = []): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT p.id, (g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')) AS game_title, gp.code AS platform_code
+            'SELECT p.id, coalesce((g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')), c.title) AS game_title, gp.code AS platform_code
                FROM giveaway_prizes p
-               JOIN game_keys k ON k.id = p.game_key_id
-               JOIN games g ON g.id = k.game_id
+               ' . Giveaways::PRIZE_JOINS . '
           LEFT JOIN game_platforms gp ON gp.id = k.game_platform_id
               WHERE p.giveaway_id = ? AND p.winner_id IS NULL AND p.claimed_at IS NULL
            ORDER BY p.position, p.id'

@@ -5,7 +5,9 @@
  * the games' art. A search box, a claimed / pending choice and a chip per
  * channel narrow them down. A claimed card opens into a dialog with its
  * codes (partly hidden, each with its own eye, copy and activation); a
- * pending card leads to its claim page. $keyLook picks how the codes
+ * pending card leads to its claim page. A custom prize shows its picture
+ * and kind, and its dialog holds its secret, instructions or question
+ * (viewer/_custom_prize). $keyLook picks how the codes
  * look in the dialog: 'ticket' (viewer/_tickets.php) or 'plain'
  * (viewer/_codes.php).
  *
@@ -14,6 +16,26 @@
 $items = [];
 
 foreach ($prizes as $p) {
+    if ($p['custom_id'] !== null) {
+        $items[] = [
+            'state'    => 'claimed',
+            'channel'  => (string) ($p['streamer_name'] ?: $p['streamer_username']),
+            'games'    => [['game_id' => 0, 'title' => (string) $p['game_title'], 'custom' => CustomPrizes::look($p)]],
+            'title'    => (string) $p['game_title'],
+            'origin'   => !empty($p['is_direct']) ? __('ui.label.direct_gift') : (string) $p['title'],
+            'platform' => null,
+            'kind'     => __('ui.custom_prize.kind_' . $p['custom_kind']),
+            'date'     => sprintf(__('ui.viewer.claimed_on'), fmt_date($p['claimed_at'])),
+            'warn'     => $p['custom_kind'] === 'answer' && $p['answered_at'] === null ? __('ui.viewer.answer_needed') : null,
+            'codes'    => [],
+            'custom'   => [
+                'kind' => $p['custom_kind'], 'text' => $p['code'], 'description' => $p['custom_description'], 'answer' => $p['answer'],
+                'answeredAt' => $p['answered_at'], 'token' => $p['token'], 'streamer' => (string) ($p['streamer_name'] ?: $p['streamer_username']),
+            ],
+        ];
+        continue;
+    }
+
     $codes = array_merge([['key_id' => (int) $p['key_id'], 'game_id' => (int) $p['game_id'], 'title' => $p['key_title'], 'platform_code' => $p['platform_code'], 'code' => $p['code']]], $p['extras'] ?? []);
     $codes = array_map(static fn (array $c): array => $c + ['vault' => $p['sent_to_vault_at'] !== null], $codes);
     $items[] = [
@@ -31,6 +53,9 @@ foreach ($prizes as $p) {
 
 foreach ($pending as $w) {
     $origin  = !empty($w['is_direct']) ? __('ui.label.direct_gift') : (string) $w['title'];
+    $w['games'] = array_map(static fn (array $game): array => empty($game['custom'])
+        ? array_diff_key($game, ['custom' => true])
+        : ['game_id' => 0, 'title' => (string) $game['title'], 'custom' => CustomPrizes::look($game)], $w['games']);
     $items[] = [
         'state'    => 'pending',
         'channel'  => (string) $w['streamer'],
@@ -143,6 +168,7 @@ $count = ['claimed' => count($prizes), 'pending' => count($pending)];
                         <h3><?= game_name((string) preg_replace('/ \+ (\d+)$/', "\u{00A0}+\u{00A0}$1", $item['title'])) ?></h3>
                         <p class="vk-meta">
                             <?php if ($item['platform']): ?><span><?= e(code_label('game_platform', $item['platform'])) ?></span><?php endif; ?>
+                            <?php if (!empty($item['kind'])): ?><span><?= e($item['kind']) ?></span><?php endif; ?>
                             <span><?= e($item['origin']) ?></span>
                         </p>
                         <p class="vk-meta">
@@ -150,7 +176,10 @@ $count = ['claimed' => count($prizes), 'pending' => count($pending)];
                             <?php if ($item['warn']): ?><span class="vk-warn"><?= e($item['warn']) ?></span><?php endif; ?>
                         </p>
                         <div class="vk-card-foot">
-                            <?php if ($claimed): ?>
+                            <?php if ($claimed && isset($item['custom'])): ?>
+                                <span class="vk-keys-count"><?= e($item['kind']) ?></span>
+                                <span class="vk-card-cta"><?= e(__('ui.viewer.open_prize')) ?> →</span>
+                            <?php elseif ($claimed): ?>
                                 <span class="vk-keys-count"><?= e(sprintf(__(count($item['codes']) === 1 ? 'ui.viewer.keys_one' : 'ui.viewer.keys_many'), count($item['codes']))) ?></span>
                                 <span class="vk-card-cta"><?= e(__('ui.viewer.open_keys')) ?> →</span>
                             <?php else: ?>
@@ -159,7 +188,11 @@ $count = ['claimed' => count($prizes), 'pending' => count($pending)];
                             <?php endif; ?>
                         </div>
                     </div>
-                    <?php if ($claimed): ?>
+                    <?php if ($claimed && isset($item['custom'])): ?>
+                        <template data-vk-keys>
+                            <?= View::partial('viewer/_custom_prize', $item['custom']) ?>
+                        </template>
+                    <?php elseif ($claimed): ?>
                         <template data-vk-keys>
                             <?= View::partial($keyLook === 'ticket' ? 'viewer/_tickets' : 'viewer/_codes', ['codes' => array_map(
                                 static fn (array $c): array => $c + ['art' => $urlOf($thumb[(int) $c['game_id']] ?? null), 'spent' => $spent[(int) ($c['key_id'] ?? 0)] ?? null],

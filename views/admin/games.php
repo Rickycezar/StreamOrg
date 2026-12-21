@@ -1,9 +1,11 @@
 <?php
 /**
  * Administration → Games: the shared catalogue, adding games, their Twitch
- * categories, and turning games added by hand into Steam ones.
+ * categories, and the actions on many games at once (GameUpkeep: release
+ * dates, artwork, games added by hand, Twitch categories; hashtags), each
+ * run in steps with a progress bar.
  *
- * @var array $games @var bool $twitchReady @var bool $steamReady @var int $missing
+ * @var array $games @var bool $twitchReady @var bool $steamReady @var array<string, int> $actions GameUpkeep::counts()
  * @var int $manual games added by hand @var bool $manualOnly whether only those are listed
  * @var list<array{id:int, title:string, suggest:string, sites:string, used:list<array{tag:string, uses:int}>}> $tagless games with keys from a site that asks for the hashtag, and none set
  */
@@ -14,6 +16,45 @@
     <a href="<?= e(url('/admin/import')) ?>"><?= e(__('ui.action.import_instead')) ?></a>
 </p>
 
+<?php
+$A = static fn (string $key): string => __('ui.game_actions.' . $key);
+$suite = [
+    'dates'      => $steamReady && $actions['dates'] > 0,
+    'artwork'    => $steamReady && $actions['artwork'] > 0,
+    'convert'    => $steamReady && $actions['convert'] > 0,
+    'categories' => $twitchReady && $actions['categories'] > 0,
+];
+?>
+<section class="card game-actions" data-game-actions data-changed-label="<?= e($A('changed')) ?>" data-failed-label="<?= e($A('failed')) ?>" data-gone-label="<?= e($A('gone')) ?>">
+    <div class="card-head"><h2><?= e($A('title')) ?></h2></div>
+    <p class="muted small"><?= e($A('intro')) ?></p>
+    <div class="action-suite">
+        <?php foreach ($suite as $key => $ready): ?>
+            <div class="action-item">
+                <div>
+                    <strong><?= e($A($key)) ?></strong>
+                    <small class="muted block"><?= e($A($key . '_hint')) ?></small>
+                    <small class="muted block"><?= e($actions[$key] === 1 ? $A('games_count_one') : sprintf($A('games_count'), StatsView::num($actions[$key]))) ?></small>
+                </div>
+                <button type="button" class="btn" data-game-action="<?= e($key) ?>"<?= $ready ? '' : ' disabled' ?>><?= e($A('run')) ?></button>
+            </div>
+        <?php endforeach; ?>
+        <div class="action-item">
+            <div>
+                <strong><?= e(__('ui.game_hashtags.title')) ?></strong>
+                <small class="muted block"><?= e($A('hashtags_hint')) ?></small>
+                <small class="muted block"><?= e(count($tagless) === 1 ? $A('games_count_one') : sprintf($A('games_count'), StatsView::num(count($tagless)))) ?></small>
+            </div>
+            <button type="button" class="btn" data-modal-form="#add-hashtags" data-modal-title="<?= e(__('ui.game_hashtags.title')) ?>"<?= $tagless === [] ? ' disabled' : '' ?>><?= e($A('open')) ?></button>
+        </div>
+    </div>
+    <div class="followers-progress" data-game-action-progress hidden>
+        <div class="followers-progress-track"><div class="followers-progress-fill" data-game-action-fill></div></div>
+        <p class="small" data-game-action-text aria-live="polite"></p>
+        <div class="game-action-result small" data-game-action-result></div>
+    </div>
+</section>
+
 <section class="card">
     <div class="card-head">
         <h2><?= e(__('ui.nav.games')) ?> (<?= count($games) ?>)</h2>
@@ -22,25 +63,6 @@
                 <a class="btn<?= $manualOnly ? ' primary' : '' ?>" href="<?= e(url($manualOnly ? '/admin/games' : '/admin/games?source=manual')) ?>">
                     <?= e(sprintf(__('ui.action.show_manual_games'), $manual)) ?>
                 </a>
-            <?php endif; ?>
-            <?php if ($steamReady && $manual > 0): ?>
-                <form method="post" action="<?= e(url('/admin/games/convert')) ?>">
-                    <?= Csrf::field() ?>
-                    <button type="submit" class="btn" title="<?= e(__('ui.message.convert_games_hint')) ?>"
-                            data-confirm="<?= e(__('ui.message.convert_games_confirm')) ?>"><?= e(sprintf(__('ui.action.convert_games'), $manual)) ?></button>
-                </form>
-            <?php endif; ?>
-            <?php if ($twitchReady && $missing > 0): ?>
-                <form method="post" action="<?= e(url('/admin/games/categories')) ?>">
-                    <?= Csrf::field() ?>
-                    <button type="submit" class="btn" title="<?= e(__('ui.message.twitch_categories_hint')) ?>">
-                        <?= e(sprintf(__('ui.action.find_twitch_categories'), $missing)) ?>
-                    </button>
-                </form>
-            <?php endif; ?>
-            <?php if ($tagless !== []): ?>
-                <button type="button" class="btn" data-modal-form="#add-hashtags"
-                        data-modal-title="<?= e(__('ui.game_hashtags.title')) ?>"><?= icon_label('hash', sprintf(__('ui.game_hashtags.button'), count($tagless))) ?></button>
             <?php endif; ?>
             <button type="button" class="btn primary" data-modal-form="#add-game"
                     data-modal-title="<?= e(__('ui.action.create')) ?>"><?= e(__('ui.action.create')) ?></button>

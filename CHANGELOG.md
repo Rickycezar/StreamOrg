@@ -5,6 +5,43 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.18.9 — 2026-12-21
+
+### Added
+- Custom prizes: prizes that are not keys, in a new Custom prizes tab of
+  the vault. Each has a name, an optional description and a picture (one
+  of 24 icons or an uploaded image), and gives the winner a secret (a
+  gift card code, a link), instructions, or a question to answer (an
+  address for shipping, say). Templates to reuse them; a template of a
+  secret never keeps the secret.
+- Custom prizes in giveaways: "New custom prize" on a giveaway, or "Add
+  prizes". Winners see their picture and kind on the claim page, then
+  the secret, the instructions or the question with a box to answer, and
+  keep them in "My prizes". The public prize page shows the picture,
+  kind and description, never the text.
+- Answers come back to the streamer, kept encrypted: on the giveaway
+  page and in Given keys, with a copy button, blurred in streamer mode.
+  The bell tells when one arrives; the answer itself never goes into a
+  notification or an e-mail.
+- Give sends a custom prize to one person too, without a giveaway.
+- A Delisted badge on Steam keys whose game the Steam store no longer
+  lists. StreamOrg never swaps the game for another.
+- Administration → Games: an Actions menu, and a game picked for a key
+  or content is quietly refreshed in the background.
+
+### Changed
+- The key pickers (giveaway prizes, Give, transfers, bundles) have tabs
+  for game keys, StreamOrg looks and custom prizes, and quick filters
+  for games with more than one key and for sealed keys. Custom prizes
+  are never offered for transfers.
+- The Give form uses the same picker; the vault's Give button opens it
+  with that key chosen.
+- In dialogs, the submit buttons stay at the bottom while the form
+  scrolls.
+- Given keys → By person counts custom prizes apart from keys.
+- The Keys and Giveaways guides explain custom prizes, the picker tabs
+  and filters, the Delisted badge and answers.
+
 ## 0.18.8 — 2026-12-21
 
 ### Added

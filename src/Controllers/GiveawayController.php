@@ -57,12 +57,11 @@ final class GiveawayController
         $pdo = Database::connection();
 
         $stmt = $pdo->prepare(
-            'SELECT p.id, p.claimed_at, p.winner_id, k.id AS key_id, (g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')) AS game_title, gp.code AS platform_code,
+            'SELECT p.id, p.claimed_at, p.winner_id, k.id AS key_id, coalesce((g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')), c.title) AS game_title, gp.code AS platform_code,
                     k.expires_at, w.twitch_login AS winner_login, (p.sealed_code IS NOT NULL) AS ready,
-                    art.path AS art_path, art.updated_at AS art_version
+                    art.path AS art_path, art.updated_at AS art_version, ' . Giveaways::CUSTOM_COLUMNS . '
                FROM giveaway_prizes p
-               JOIN game_keys k ON k.id = p.game_key_id
-               JOIN games g ON g.id = k.game_id
+          ' . Giveaways::PRIZE_JOINS . '
           LEFT JOIN game_platforms gp ON gp.id = k.game_platform_id
           LEFT JOIN giveaway_winners w ON w.id = p.winner_id
           ' . GameImages::artJoin('k.game_id') . '
@@ -75,17 +74,17 @@ final class GiveawayController
         $available = Giveaways::giftableKeys($userId);
 
         $stmt = $pdo->prepare(
-            'SELECT w.*, p.id AS prize_id, g.title AS prize_title
+            'SELECT w.*, p.id AS prize_id, coalesce(g.title, c.title) AS prize_title, c.kind AS prize_kind, p.answer, p.answered_at
                FROM giveaway_winners w
           LEFT JOIN giveaway_prizes p ON p.winner_id = w.id
-          LEFT JOIN game_keys k ON k.id = p.game_key_id
-          LEFT JOIN games g ON g.id = k.game_id
+          ' . Giveaways::PRIZE_JOINS . '
               WHERE w.giveaway_id = ?
            ORDER BY w.created_at DESC'
         );
         $stmt->execute([$giveaway['id']]);
         $locale  = (string) (Auth::user()['locale'] ?? '');
-        $winners = array_map(static function (array $w) use ($locale): array {
+        $winners = array_map(static function (array $w) use ($locale, $giveaway): array {
+            $w['answer'] = $w['prize_id'] === null ? null : Giveaways::answerOf($giveaway, (int) $w['prize_id'], $w['answer']);
             $token     = Giveaways::tokenOf($w);
             $w['link'] = $token !== null ? Giveaways::claimUrl($token, $locale) : null;
             $w['state'] = PrizeRemovals::stateOf($w);
@@ -97,6 +96,8 @@ final class GiveawayController
         $stmt = $pdo->prepare('SELECT twitch_login, display_name, entered_at FROM giveaway_entries WHERE giveaway_id = ? ORDER BY entered_at DESC LIMIT 200');
         $stmt->execute([$giveaway['id']]);
         $entries = $stmt->fetchAll();
+
+        Notifications::markReadFor($userId, '/giveaways/show?id=' . (int) $giveaway['id']);
 
         $commands = ChatBot::commandsFor($userId);
         $public   = !($giveaway['is_surprise'] && $giveaway['status'] === 'planned') && $giveaway['status'] !== 'cancelled';
@@ -111,6 +112,8 @@ final class GiveawayController
             'prizes'      => $prizes,
             'available'   => $available,
             'pickRows'    => KeyPicker::rows($userId, 'prize'),
+            'customFree'  => CustomPrizes::available($userId),
+            'templates'   => CustomPrizes::templates($userId),
             'winners'     => $winners,
             'entries'     => $entries,
             'content'     => self::contentOptions(),
@@ -297,14 +300,16 @@ final class GiveawayController
         $giveaway = self::posted();
         $back     = '/giveaways/show?id=' . (int) $giveaway['id'];
         $keyIds   = array_filter(array_map('intval', (array) ($_POST['keys'] ?? [])));
+        $custom   = array_filter(array_map('intval', (array) ($_POST['custom'] ?? [])));
 
-        if ($keyIds === []) {
+        if ($keyIds === [] && $custom === []) {
             flash('error', __('ui.message.giveaway_pick_keys'));
             redirect($back);
         }
 
         try {
-            $result = Giveaways::addPrizes((int) Auth::id(), (int) $giveaway['id'], $keyIds);
+            $result = $keyIds === [] ? ['added' => 0, 'skipped' => []] : Giveaways::addPrizes((int) Auth::id(), (int) $giveaway['id'], $keyIds);
+            $result['added'] += $custom === [] ? 0 : Giveaways::addCustomPrizes((int) Auth::id(), (int) $giveaway['id'], $custom);
         } catch (UserError $e) {
             flash('error', $e->getMessage());
             redirect($back);

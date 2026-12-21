@@ -141,16 +141,16 @@ final class TwitchCategories
     /**
      * Looks up the next batch of games that only have the stand-in, those
      * never checked (or checked longest ago) first; with $skipRecent, not
-     * those looked up within the last hour.
+     * those looked up within the last hour. At most $limit games.
      *
      * @return array{checked:int, found:int, left:int}
      */
-    public static function fillMissing(PDO $pdo, bool $skipRecent = false): array
+    public static function fillMissing(PDO $pdo, bool $skipRecent = false, int $limit = self::BATCH): array
     {
         $recent = $skipRecent ? "AND (twitch_category_checked_at IS NULL OR twitch_category_checked_at < now() - interval '1 hour')" : '';
         $ids    = $pdo->query(
             "SELECT id FROM games WHERE twitch_category_source = 'default' {$recent}
-              ORDER BY twitch_category_checked_at NULLS FIRST, id LIMIT " . self::BATCH
+              ORDER BY twitch_category_checked_at NULLS FIRST, id LIMIT " . max(1, $limit)
         )->fetchAll(PDO::FETCH_COLUMN);
 
         $found = 0;

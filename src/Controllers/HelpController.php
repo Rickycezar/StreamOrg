@@ -14,10 +14,10 @@ final class HelpController
     /** Page => its sections, each drawn with the illustration of the same name (views/help/art.php). */
     public const PAGES = [
         'dashboard' => ['today', 'pick', 'shortcuts', 'attention', 'week', 'schedule'],
-        'keys'      => ['vault', 'add', 'hidden', 'status', 'dates', 'content', 'giveaways', 'transfers'],
+        'keys'      => ['vault', 'add', 'hidden', 'status', 'dates', 'content', 'giveaways', 'custom', 'transfers'],
         'content'   => ['what', 'calendar', 'resize', 'statuses', 'title', 'warnings', 'twitch'],
         'defaults'  => ['schedule', 'length', 'prefixes', 'counters', 'numbers', 'limit'],
-        'giveaways' => ['setup', 'prizes', 'chat', 'page', 'winners', 'battle', 'claim', 'private', 'finish'],
+        'giveaways' => ['setup', 'prizes', 'custom', 'chat', 'page', 'winners', 'battle', 'claim', 'private', 'finish'],
         'embargoes' => ['what', 'kinds', 'several', 'release', 'warnings', 'uncovered'],
         'collabs'   => ['streamers', 'idea', 'cast', 'plan', 'together', 'title'],
         'together'  => ['invite', 'join', 'own', 'time', 'agree', 'leave'],

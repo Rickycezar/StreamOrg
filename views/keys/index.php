@@ -1,9 +1,9 @@
 <?php
 /** @var array $keys @var array $counts @var array $filters @var array $statuses @var array $listStatuses
  *  @var array $platforms @var array $sources @var int $transfersWaiting
- *  @var bool $vaultLocked @var list<array> $giftable @var bool $twitchReady
+ *  @var bool $vaultLocked @var list<array> $giveRows @var list<array> $giveCustom what the give form offers @var bool $twitchReady
  *  @var array<int, array> $cosmetic Cosmetics::keyStates() of the cosmetic keys listed
- *  @var string $kind games or looks: game keys and StreamOrg look keys are listed apart @var array{games:int, looks:int} $kinds */
+ *  @var string $kind games or looks: game keys and StreamOrg look keys are listed apart @var array{games:int, looks:int, custom:int} $kinds */
 $kindQuery = $kind === 'looks' ? '&kind=looks' : '';
 $activatable = static fn (array $key): bool => Giveaways::redeemStore($key['game_platform_code']) !== null && $key['game_platform_code'] !== 'streamorg'
     && in_array($key['status'], ['available', 'reserved', 'for_giveaway'], true)
@@ -27,12 +27,7 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
     </div>
 <?php endif; ?>
 
-<?php if ($kinds['looks'] > 0 || $kind === 'looks'): ?>
-<nav class="segmented vault-kinds" aria-label="<?= e(__('ui.label.vault_kind')) ?>">
-    <a href="<?= e(url('/keys?status[]=available')) ?>" class="<?= $kind === 'games' ? 'active' : '' ?>"<?= $kind === 'games' ? ' aria-current="page"' : '' ?>><?= e(__('ui.label.vault_kind_games')) ?> <small class="muted">(<?= (int) $kinds['games'] ?>)</small></a>
-    <a href="<?= e(url('/keys?kind=looks&all=1')) ?>" class="<?= $kind === 'looks' ? 'active' : '' ?>"<?= $kind === 'looks' ? ' aria-current="page"' : '' ?>><?= e(__('ui.label.vault_kind_looks')) ?> <small class="muted">(<?= (int) $kinds['looks'] ?>)</small></a>
-</nav>
-<?php endif; ?>
+<?php require __DIR__ . '/_kinds.php'; ?>
 
 <section class="tiles compact">
     <?php foreach ($listStatuses as $status): ?>
@@ -87,7 +82,7 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
         <div class="grid">
             <label>
                 <span><?= e(__('ui.field.game')) ?></span>
-                <select name="game_id" id="key-game" required data-picker="games">
+                <select name="game_id" id="key-game" required data-picker="games" data-game-touch>
                     <option value=""></option>
                 </select>
             </label>
@@ -228,6 +223,9 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
                                 <?= e(__('ui.label.embargoed_short')) ?> <?= e(fmt_date($key['embargo_until'])) ?>
                             </span>
                         <?php endif; ?>
+                        <?php if (!empty($key['delisted'])): ?>
+                            <span class="badge warn" title="<?= e(__('ui.label.delisted_hint')) ?>"><?= e(__('ui.label.delisted')) ?></span>
+                        <?php endif; ?>
                         <?php if ($key['playable_early']): ?>
                             <span class="badge early" title="<?= e(__('ui.label.playable_early_hint')) ?>">
                                 <?= e(__('ui.label.pre_release')) ?>
@@ -347,5 +345,5 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
 </section>
 
 <?php if ($twitchReady): ?>
-    <?= View::partial('keys/_give_form', ['giftable' => $giftable]) ?>
+    <?= View::partial('keys/_give_form', ['rows' => $giveRows, 'custom' => $giveCustom]) ?>
 <?php endif; ?>

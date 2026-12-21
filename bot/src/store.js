@@ -574,7 +574,8 @@ export class Store {
      * planned ones that are not a surprise. Never direct gifts.
      *
      * With each, the games of its prizes as its public page lists them
-     * (the ones still to win first) and how many prizes it has.
+     * (the ones still to win first; a custom prize by its name) and how
+     * many prizes it has.
      *
      * @returns {Promise<Array<{id: number, title: string, status: string, keyword: ?string, entryMethod: string,
      *          startsAt: ?Date, endsAt: ?Date, publicCode: string, games: string[], prizeCount: number}>>}
@@ -582,10 +583,11 @@ export class Store {
     async giveaways(userId) {
         const { rows } = await this.pool.query(
             `SELECT gw.id, gw.title, gw.status, gw.keyword, gw.entry_method, gw.starts_at, gw.ends_at, gw.public_code,
-                    coalesce((SELECT array_agg(gm.title ORDER BY (w.id IS NOT NULL), p.position, p.id)
+                    coalesce((SELECT array_agg(coalesce(gm.title, c.title) ORDER BY (w.id IS NOT NULL), p.position, p.id)
                                 FROM giveaway_prizes p
-                                JOIN game_keys k ON k.id = p.game_key_id
-                                JOIN games gm ON gm.id = k.game_id
+                           LEFT JOIN game_keys k ON k.id = p.game_key_id
+                           LEFT JOIN games gm ON gm.id = k.game_id
+                           LEFT JOIN custom_prizes c ON c.id = p.custom_prize_id
                            LEFT JOIN giveaway_winners w ON w.id = p.winner_id AND w.cancelled_at IS NULL
                                WHERE p.giveaway_id = gw.id), '{}') AS games
                FROM giveaways gw

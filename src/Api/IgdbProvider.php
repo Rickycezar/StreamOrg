@@ -154,6 +154,36 @@ final class IgdbProvider extends Provider
 
         return null;
     }
+    /**
+     * A quick look at many games in one call: each one's name, first release
+     * date and cover image id. Games IGDB does not know are left out.
+     *
+     * @param list<string> $ids
+     * @return array<string, array{title:string, release_date:?string, cover:?string}>
+     */
+    public function glance(array $ids): array
+    {
+        $ids = array_values(array_filter($ids, static fn (string $id): bool => ctype_digit($id)));
+
+        if ($ids === [] || !$this->isConfigured()) {
+            return [];
+        }
+
+        $out = [];
+
+        foreach ($this->query('fields name, first_release_date, cover.image_id; where id = (' . implode(',', $ids) . '); limit 500;') as $game) {
+            if (isset($game['id'])) {
+                $out[(string) $game['id']] = [
+                    'title'        => (string) ($game['name'] ?? ''),
+                    'release_date' => isset($game['first_release_date']) ? date('Y-m-d', (int) $game['first_release_date']) : null,
+                    'cover'        => isset($game['cover']['image_id']) ? (string) $game['cover']['image_id'] : null,
+                ];
+            }
+        }
+
+        return $out;
+    }
+
     /** @return list<array<string,mixed>> */
     private function query(string $apicalypse): array
     {

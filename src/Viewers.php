@@ -227,12 +227,17 @@ final class Viewers
 
     /**
      * Deletes a viewer profile. Streamers keep the record that a prize was
-     * given, without the person: the winner rows lose name and account, and
-     * links not yet used are cancelled. The channel events naming them go.
+     * given, without the person: the winner rows lose name and account,
+     * links not yet used are cancelled, and their answers to custom prizes'
+     * questions are erased. The channel events naming them go.
      */
     public static function delete(array $viewer): void
     {
         Database::transaction(static function (PDO $pdo) use ($viewer): void {
+        $pdo->prepare(
+            'UPDATE giveaway_prizes SET answer = NULL, answered_at = NULL
+              WHERE answer IS NOT NULL AND winner_id IN (SELECT id FROM giveaway_winners WHERE twitch_user_id = ?)'
+        )->execute([$viewer['twitch_user_id']]);
         $pdo->prepare(
             "UPDATE giveaway_winners
                 SET cancelled_at = CASE WHEN claimed_at IS NULL THEN coalesce(cancelled_at, now()) ELSE cancelled_at END,

@@ -8,6 +8,7 @@
  * @var array{waiting:int, locked:int} $waitingWinners @var bool $nudge @var bool $takeBackWarn
  * @var ?string $joinCommand what viewers type to enter, null while the join command is hidden @var bool $canPost whether the bot can post it in chat
  * @var ?string $publicUrl the public prize page, when the giveaway is visible
+ * @var list<array> $customFree custom prizes that can join (CustomPrizes::available) @var list<array> $templates
  */
 $g       = $giveaway;
 $id      = (int) $g['id'];
@@ -136,8 +137,13 @@ $orderable = $open && count($prizes) > 1;
 <section class="card" id="prizes">
     <div class="card-head">
         <h2><?= e(__('ui.label.prizes')) ?> (<?= count($prizes) ?>)</h2>
-        <?php if ($open && $available !== []): ?>
-            <button type="button" class="btn small" data-modal-form="#add-prizes" data-modal-title="<?= e(__('ui.action.add_prizes')) ?>">+ <?= e(__('ui.action.add_prizes')) ?></button>
+        <?php if ($open): ?>
+            <div class="card-actions">
+                <?php if ($available !== [] || $customFree !== []): ?>
+                    <button type="button" class="btn small" data-modal-form="#add-prizes" data-modal-title="<?= e(__('ui.action.add_prizes')) ?>">+ <?= e(__('ui.action.add_prizes')) ?></button>
+                <?php endif; ?>
+                <button type="button" class="btn small" data-modal-form="#custom-prize" data-cp-fill="{}" data-modal-title="<?= e(__('ui.custom_prize.new')) ?>">+ <?= e(__('ui.custom_prize.new')) ?></button>
+            </div>
         <?php endif; ?>
     </div>
 
@@ -184,7 +190,7 @@ $orderable = $open && count($prizes) > 1;
         <?= Csrf::field() ?>
         <input type="hidden" name="id" value="<?= $id ?>">
         <p class="muted small"><?= e(__('ui.message.giveaway_prizes_explain')) ?></p>
-        <?= View::partial('partials/key_pick', ['rows' => $pickRows, 'name' => 'keys[]']) ?>
+        <?= View::partial('partials/key_pick', ['rows' => $pickRows, 'name' => 'keys[]', 'custom' => $customFree]) ?>
         <div class="card-actions">
             <button type="submit" class="btn primary"><?= e(__('ui.action.add_prizes')) ?></button>
             <button type="button" class="btn row-cancel"><?= e(__('ui.action.cancel')) ?></button>
@@ -192,7 +198,7 @@ $orderable = $open && count($prizes) > 1;
     </form>
 
     <?php if ($prizes === []): ?>
-        <p class="empty"><?= e($available === [] ? __('ui.message.giveaway_no_keys_for_giveaway') : __('ui.message.giveaway_no_prizes')) ?></p>
+        <p class="empty"><?= e($available === [] && $customFree === [] ? __('ui.message.giveaway_no_keys_for_giveaway') : __('ui.message.giveaway_no_prizes')) ?></p>
     <?php else: ?>
         <?php if ($g['winner_mode'] === 'assigned' && ($orderable || $rounds)): ?>
             <p class="muted small prize-order-hint"><?= e(__($rounds ? 'ui.label.prize_order_round_hint' : 'ui.label.prize_order_hint')) ?></p>
@@ -240,11 +246,15 @@ $orderable = $open && count($prizes) > 1;
                             <?php endif; ?>
                         </td>
                         <td data-card-title data-label="<?= e(__('ui.field.game')) ?>">
-                            <img class="card-cover" loading="lazy" alt=""
-                                 src="<?= e($p['art_path'] ? GameImages::publicUrl($p['art_path'], (string) $p['art_version']) : url('/assets/game-missing.svg')) ?>">
+                            <?php if ($p['custom_id'] !== null): ?>
+                                <?= View::partial('keys/_custom_look', CustomPrizes::look($p) + ['class' => 'card-cover']) ?>
+                            <?php else: ?>
+                                <img class="card-cover" loading="lazy" alt=""
+                                     src="<?= e($p['art_path'] ? GameImages::publicUrl($p['art_path'], (string) $p['art_version']) : url('/assets/game-missing.svg')) ?>">
+                            <?php endif; ?>
                             <?= game_name($p['game_title']) ?>
                         </td>
-                        <td data-label="<?= e(__('ui.field.platform')) ?>"><?= e(code_label('game_platform', $p['platform_code'])) ?></td>
+                        <td data-label="<?= e(__('ui.field.platform')) ?>"><?= e($p['custom_id'] !== null ? __('ui.custom_prize.kind_' . $p['custom_kind']) : code_label('game_platform', $p['platform_code'])) ?></td>
                         <td class="nowrap" data-sort="<?= e(sort_key($p['expires_at'])) ?>" data-label="<?= e(__('ui.field.redeem_by')) ?>"><?= e($p['expires_at'] ? fmt_date($p['expires_at']) : '—') ?></td>
                         <td data-label="<?= e(__('ui.field.status')) ?>">
                             <?php if ($p['claimed_at']): ?>
@@ -349,6 +359,17 @@ $orderable = $open && count($prizes) > 1;
                             <small class="muted"><?= e(sprintf(__('ui.label.until_date'), fmt_datetime($w['expires_at'], 'd/m H:i'))) ?></small>
                         <?php endif; ?>
                         <?php if ($w['prize_title']): ?><small class="muted"><?= e($w['prize_title']) ?></small><?php endif; ?>
+                        <?php if ($w['prize_kind'] === 'answer' && $w['state'] === 'claimed'): ?>
+                            <?php if ($w['answer'] !== null): ?>
+                                <div class="winner-answer">
+                                    <small class="muted"><?= e(sprintf(__('ui.custom_prize.answered_on'), fmt_datetime($w['answered_at'], 'd/m H:i'))) ?></small>
+                                    <textarea class="copy-field pii" id="answer-<?= (int) $w['id'] ?>" rows="2" readonly aria-label="<?= e(__('ui.custom_prize.answer')) ?>"><?= e($w['answer']) ?></textarea>
+                                    <button type="button" class="btn small" data-copy="#answer-<?= (int) $w['id'] ?>"><?= e(__('ui.action.copy')) ?></button>
+                                </div>
+                            <?php else: ?>
+                                <span class="badge warn"><?= e(__('ui.custom_prize.answer_waiting')) ?></span>
+                            <?php endif; ?>
+                        <?php endif; ?>
                         <?php if ($w['state'] === 'removed' && $w['removed_reason']): ?><small class="muted winner-removed-reason"><?= e($w['removed_reason']) ?></small><?php endif; ?>
                     </div>
                     <?php if (in_array($w['state'], ['waiting', 'expired'], true) && $w['link']): ?>
@@ -407,4 +428,7 @@ $orderable = $open && count($prizes) > 1;
     <input type="hidden" name="id" value="<?= $id ?>">
     <button type="submit" class="btn small danger-btn" data-confirm="<?= e(__('ui.message.giveaway_delete_confirm')) ?>"><?= e(__('ui.action.delete_giveaway')) ?></button>
 </form>
+<?php endif; ?>
+<?php if ($open): ?>
+    <?= View::partial('keys/_custom_prize_form', ['templates' => $templates, 'giveawayId' => $id]) ?>
 <?php endif; ?>

@@ -366,42 +366,6 @@ final class GameCatalog
     }
 
     /**
-     * Links every game added by hand that has a sure Steam match (see
-     * steamFor) to it and fills it in, one game at a time.
-     *
-     * @return array{checked:int, converted:list<string>, missing:list<string>, failed:list<string>}
-     */
-    public static function convertManual(PDO $pdo): array
-    {
-        $steam  = Providers::get('steam');
-        $games  = $pdo->query('SELECT id, title FROM games WHERE source_provider IS NULL ORDER BY title')->fetchAll();
-        $result = ['checked' => count($games), 'converted' => [], 'missing' => [], 'failed' => []];
-
-        if ($steam === null || !$steam->isAvailable()) {
-            return $result;
-        }
-
-        foreach ($games as $game) {
-            $appId = self::steamFor($pdo, (int) $game['id']);
-
-            if ($appId === null) {
-                $result['missing'][] = (string) $game['title'];
-                continue;
-            }
-
-            try {
-                $done = Database::transaction(static fn (PDO $tx): array => self::attach($tx, (int) $game['id'], $steam, $appId));
-                $result['converted'][] = $done['title'];
-            } catch (Throwable $e) {
-                ErrorLog::note("convert game #{$game['id']} to Steam {$appId}: " . $e->getMessage());
-                $result['failed'][] = $game['title'] . ($e instanceof UserError ? ' (' . $e->getMessage() . ')' : '');
-            }
-        }
-
-        return $result;
-    }
-
-    /**
      * Adds a game found on Steam: the one already there for that app, or a
      * game added by hand with exactly that name (which gets the details),
      * or a new one; its Twitch category is looked up by name.

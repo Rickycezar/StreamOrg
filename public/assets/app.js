@@ -115,6 +115,18 @@
             + '</span></div>';
     }
 
+    /**
+     * A game picked for a key or content asks the server to bring it up to
+     * date in the background (only when it is due): silent, never waited
+     * on, and any failure ignored here (the server logs it).
+     */
+    function touchGame(value) {
+        if (!/^\d+$/.test(String(value))) return;
+
+        const body = new URLSearchParams({ game_id: String(value), _token: csrf() });
+        fetch(url('/catalog/touch'), { method: 'POST', headers: { 'X-CSRF-Token': csrf() }, body: body, keepalive: true }).catch(function () {});
+    }
+
     function initPicker(select) {
         if (select.tomselect || !window.TomSelect) return;
 
@@ -171,6 +183,7 @@
             },
             onItemAdd: function (value) {
                 if (external && String(value).indexOf('ext:') === 0 && !(this.options[value] || {}).deferred) addExternalGame(this, value);
+                if (kind === 'games' && select.dataset.gameTouch !== undefined) touchGame(value);
             },
             render: {
                 option: function (item, escape) { return pickerOption(kind, item, escape); },
@@ -2728,6 +2741,204 @@
     });
 
     /**
+     * The custom prize form (vault tab and giveaway page): the button that
+     * opens it fills it from data-cp-fill (a new prize, a template, an
+     * edit; never the secret), the kind chosen switches the text's label
+     * and example, and the preview follows the name, description and
+     * picture. An uploaded picture is shown before it is sent.
+     */
+    function cpForm() {
+        return document.getElementById('custom-prize');
+    }
+
+    function cpSetKind(form, kind) {
+        form.dataset.kind = kind;
+        const payload = form.querySelector('[data-cp-payload]');
+        payload.placeholder = form.dataset.editing === '1' ? payload.dataset.phKeep : (payload.dataset['ph' + kind.charAt(0).toUpperCase() + kind.slice(1)] || '');
+        payload.required = form.dataset.editing !== '1' && !(form.dataset.template === '1' && kind === 'reveal');
+    }
+
+    function cpPreview(form) {
+        const title = form.querySelector('[data-cp-title]').value.trim();
+        const out = form.querySelector('[data-cp-preview-title]');
+        out.textContent = title || out.dataset.empty;
+        form.querySelector('[data-cp-preview-description]').textContent = form.querySelector('[data-cp-description]').value.trim();
+
+        const look = form.querySelector('[data-cp-preview-look]');
+        const checked = form.querySelector('input[name="icon"]:checked');
+        const thumb = form.querySelector('[data-cp-image-thumb]');
+
+        if (checked && checked.value === 'image' && thumb.getAttribute('src')) {
+            const img = document.createElement('img');
+            img.src = thumb.getAttribute('src');
+            img.alt = '';
+            look.replaceChildren(img);
+        } else if (checked) {
+            const svg = checked.parentNode.querySelector('svg');
+            look.replaceChildren(svg ? svg.cloneNode(true) : '');
+        }
+    }
+
+    function cpFill(form, fill) {
+        form.reset();
+        form.querySelectorAll('.form-error').forEach(function (box) { box.remove(); });
+        form.querySelector('[name="id"]').value = fill.id || '';
+        form.querySelector('[name="template"]').value = fill.template === '1' ? '1' : '0';
+        form.querySelector('[name="from_template"]').value = fill.from_template || '';
+        form.querySelector('[data-cp-title]').value = fill.title || '';
+        form.querySelector('[data-cp-description]').value = fill.description || '';
+        form.querySelector('[data-cp-payload]').value = fill.payload || '';
+        form.dataset.editing = fill.edit ? '1' : '0';
+        form.dataset.template = fill.template === '1' ? '1' : '0';
+
+        const kind = form.querySelector('input[name="kind"][value="' + (fill.kind || 'reveal') + '"]');
+        if (kind) kind.checked = true;
+
+        const thumb = form.querySelector('[data-cp-image-thumb]');
+        const imageChoice = form.querySelector('[data-cp-image-choice]');
+
+        if (fill.image) {
+            thumb.src = fill.image;
+            thumb.hidden = false;
+            imageChoice.checked = true;
+        } else {
+            thumb.removeAttribute('src');
+            thumb.hidden = true;
+            const icon = form.querySelector('input[name="icon"][value="' + (fill.icon || '') + '"]') || form.querySelector('input[name="icon"]');
+            icon.checked = true;
+        }
+
+        form.querySelectorAll('[data-cp-new-only]').forEach(function (el) { el.hidden = !!fill.edit; });
+        form.querySelectorAll('[data-cp-not-template]').forEach(function (el) { el.hidden = !!fill.edit || fill.template === '1'; });
+
+        const submit = form.querySelector('[data-cp-submit]');
+        submit.textContent = fill.edit ? submit.dataset.labelEdit : submit.dataset.labelNew;
+
+        cpSetKind(form, fill.kind || 'reveal');
+        cpPreview(form);
+    }
+
+    document.addEventListener('click', function (event) {
+        const trigger = event.target.closest('[data-cp-fill]');
+        if (!trigger || trigger.tagName === 'OPTION') return;
+
+        const form = cpForm();
+        if (form) cpFill(form, JSON.parse(trigger.dataset.cpFill || '{}'));
+    }, true);
+
+    document.addEventListener('change', function (event) {
+        const form = event.target.closest('[data-custom-prize]');
+        if (!form) return;
+
+        if (event.target.matches('[data-cp-template]')) {
+            const option = event.target.selectedOptions[0];
+            cpFill(form, option && option.dataset.cpFill ? JSON.parse(option.dataset.cpFill) : {});
+            event.target.value = option ? option.value : '';
+            return;
+        }
+
+        if (event.target.name === 'kind') cpSetKind(form, event.target.value);
+
+        if (event.target.matches('[data-cp-file]')) {
+            const file = event.target.files[0];
+            const thumb = form.querySelector('[data-cp-image-thumb]');
+
+            if (file) {
+                thumb.src = URL.createObjectURL(file);
+                thumb.hidden = false;
+                form.querySelector('[data-cp-image-choice]').checked = true;
+            }
+        }
+
+        cpPreview(form);
+    });
+
+    document.addEventListener('input', function (event) {
+        const form = event.target.closest('[data-custom-prize]');
+        if (form && event.target.matches('[data-cp-title], [data-cp-description]')) cpPreview(form);
+    });
+
+    /** Vault → Custom prizes: "Show text" asks for the prize's text (the vault must be open) and shows it under its name. */
+    document.addEventListener('click', async function (event) {
+        const button = event.target.closest('[data-cp-text]');
+        if (!button) return;
+
+        const out = button.closest('tr').querySelector('[data-cp-text-out]');
+
+        if (!out.hidden) {
+            out.hidden = true;
+            out.textContent = '';
+            return;
+        }
+
+        button.disabled = true;
+        const data = await postJson('/keys/custom/text', { id: button.dataset.cpText }).catch(function () { return { ok: false }; });
+        button.disabled = false;
+
+        out.textContent = data.ok ? data.code : (data.error || '…');
+        out.hidden = false;
+    });
+
+    /**
+     * Administration → Games → Actions: "Run" works through the action in
+     * steps (each a short request), moving the bar, then shows what
+     * changed, what failed and what its store no longer lists. Only one
+     * action runs at a time.
+     */
+    document.addEventListener('click', async function (event) {
+        const button = event.target.closest('[data-game-action]');
+        if (!button) return;
+
+        const card = button.closest('[data-game-actions]');
+        const box = card.querySelector('[data-game-action-progress]');
+        const fill = card.querySelector('[data-game-action-fill]');
+        const text = card.querySelector('[data-game-action-text]');
+        const result = card.querySelector('[data-game-action-result]');
+        const buttons = [...card.querySelectorAll('[data-game-action]')];
+        const enabled = buttons.filter(function (b) { return !b.disabled; });
+        let data = null;
+
+        enabled.forEach(function (b) { b.disabled = true; });
+        setBusy(button, true);
+        box.hidden = false;
+        fill.style.width = '0%';
+        result.replaceChildren();
+        text.textContent = '…';
+
+        for (let first = true; ; first = false) {
+            data = await postJson('/admin/games/actions/step', { action: button.dataset.gameAction, start: first ? '1' : '0' })
+                .catch(function () { return { ok: false }; });
+
+            if (!data.ok) break;
+            fill.style.width = (data.progress * 100).toFixed(1) + '%';
+            text.textContent = data.done ? data.summary : data.status;
+            if (data.done) break;
+        }
+
+        if (!data || !data.ok) {
+            text.textContent = (data && data.error) || (window.STREAMORG_L || {}).form_failed || '…';
+        } else {
+            [['changed', card.dataset.changedLabel], ['failed', card.dataset.failedLabel], ['gone', card.dataset.goneLabel]].forEach(function (pair) {
+                const list = data[pair[0]] || [];
+                if (!list.length) return;
+
+                const title = document.createElement('p');
+                const items = document.createElement('ul');
+                title.textContent = pair[1] + ' (' + list.length + ')';
+                list.forEach(function (line) {
+                    const item = document.createElement('li');
+                    item.textContent = line;
+                    items.append(item);
+                });
+                result.append(title, items);
+            });
+        }
+
+        setBusy(button, false);
+        enabled.forEach(function (b) { b.disabled = false; });
+    });
+
+    /**
      * Chat bot → Shoutouts: a suggestion adds its channel to the list (a
      * second click takes it out again), "Add all" adds every one not added
      * yet. Nothing is kept until the form is saved.
@@ -3362,41 +3573,68 @@
 
     /**
      * Key pickers ([data-key-pick], views/partials/key_pick.php): the
-     * search (accents and case ignored, every word must match), the
-     * filters, "only chosen", "all" per game, "clear" and the count.
+     * kind tabs (game keys, looks, custom prizes), the search (accents and
+     * case ignored, every word must match), the filters and quick filters
+     * (several keys, sealed), "only chosen", "all" per game, "clear" and
+     * the count. A single-choice picker (data-single) keeps one choice
+     * across keys and custom prizes, whose radios have different names.
      */
     function pickText(text) {
         return String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
     }
 
+    const PICK_INPUT = '[data-key-pick-item] input:is([type="checkbox"], [type="radio"])';
+
     function refreshKeyPick(box) {
         const words = pickText(box.querySelector('[data-key-pick-search]').value).split(' ').filter(Boolean);
-        const only = box.querySelector('[data-key-pick-only]').checked;
+        const onlyBox = box.querySelector('[data-key-pick-only]');
+        const only = onlyBox ? onlyBox.checked : false;
+        const kind = box.dataset.kind || 'games';
         const filters = Array.prototype.slice.call(box.querySelectorAll('[data-key-pick-filter]'))
             .filter(function (f) { return f.value; })
             .map(function (f) { return [f.dataset.keyPickFilter, f.value]; });
+        const flags = Array.prototype.slice.call(box.querySelectorAll('[data-key-pick-flag]:checked'))
+            .map(function (f) { return f.dataset.keyPickFlag; });
         let shown = 0;
 
-        box.querySelectorAll('[data-key-pick-item]').forEach(function (item) {
-            item.dataset.plain = item.dataset.plain || pickText(item.dataset.search);
-            const checked = item.querySelector('input[type="checkbox"]').checked;
-            const match = (!only || checked)
-                && words.every(function (w) { return item.dataset.plain.indexOf(w) !== -1; })
-                && filters.every(function (f) { return (' ' + (item.getAttribute('data-' + f[0]) || '') + ' ').indexOf(' ' + f[1] + ' ') !== -1; });
-            item.hidden = !match;
-            if (match) shown++;
-        });
-
         box.querySelectorAll('[data-key-pick-group]').forEach(function (group) {
+            const inKind = (group.dataset.kind || 'games') === kind;
+
+            group.querySelectorAll('[data-key-pick-item]').forEach(function (item) {
+                item.dataset.plain = item.dataset.plain || pickText(item.dataset.search);
+                const checked = item.querySelector('input').checked;
+                const match = inKind && (!only || checked)
+                    && words.every(function (w) { return item.dataset.plain.indexOf(w) !== -1; })
+                    && flags.every(function (f) { return item.hasAttribute('data-' + f); })
+                    && filters.every(function (f) { return (' ' + (item.getAttribute('data-' + f[0]) || '') + ' ').indexOf(' ' + f[1] + ' ') !== -1; });
+                item.hidden = !match;
+                if (match) shown++;
+            });
+
             group.hidden = !group.querySelector('[data-key-pick-item]:not([hidden])');
         });
 
         box.querySelector('[data-key-pick-none]').hidden = shown > 0;
 
+        box.querySelectorAll('[data-key-pick-tab]').forEach(function (tab) {
+            tab.setAttribute('aria-checked', tab.dataset.keyPickTab === kind ? 'true' : 'false');
+        });
+
         const count = box.querySelector('[data-key-pick-count]');
-        const picked = box.querySelectorAll('[data-key-pick-item] input[type="checkbox"]:checked').length;
+        const picked = box.querySelectorAll(PICK_INPUT + ':checked').length;
         count.textContent = count.dataset.template.replace('%d', picked);
+        count.hidden = box.hasAttribute('data-single');
         box.querySelector('[data-key-pick-clear]').hidden = picked === 0;
+    }
+
+    /** Chooses one key or custom prize in a single-choice picker (the give form), showing its tab. */
+    function keyPickChoose(box, name, value) {
+        box.querySelectorAll(PICK_INPUT).forEach(function (i) { i.checked = i.name === name && i.value === String(value); });
+        const chosen = box.querySelector(PICK_INPUT + ':checked');
+        const group = chosen ? chosen.closest('[data-key-pick-group]') : null;
+        if (group) box.dataset.kind = group.dataset.kind || 'games';
+        refreshKeyPick(box);
+        if (chosen) chosen.closest('[data-key-pick-item]').scrollIntoView({ block: 'nearest' });
     }
 
     onPage(function () {
@@ -3407,9 +3645,21 @@
                 if (event.key === 'Enter') event.preventDefault();
             });
 
+            box.addEventListener('change', function (event) {
+                if (!box.hasAttribute('data-single') || !event.target.matches(PICK_INPUT)) return;
+                box.querySelectorAll(PICK_INPUT).forEach(function (i) { if (i !== event.target) i.checked = false; });
+                refreshKeyPick(box);
+            });
+
             box.addEventListener('click', function (event) {
                 const all = event.target.closest('[data-key-pick-all]');
                 const clear = event.target.closest('[data-key-pick-clear]');
+                const tab = event.target.closest('[data-key-pick-tab]');
+
+                if (tab) {
+                    box.dataset.kind = tab.dataset.keyPickTab;
+                    refreshKeyPick(box);
+                }
 
                 if (all) {
                     const inputs = all.closest('[data-key-pick-group]').querySelectorAll('[data-key-pick-item]:not([hidden]) input[type="checkbox"]');
@@ -3420,7 +3670,7 @@
                 }
 
                 if (clear) {
-                    box.querySelectorAll('[data-key-pick-item] input[type="checkbox"]').forEach(function (i) { i.checked = false; });
+                    box.querySelectorAll(PICK_INPUT).forEach(function (i) { i.checked = false; });
                     refreshKeyPick(box);
                     box.dispatchEvent(new Event('change', { bubbles: true }));
                 }
@@ -7978,71 +8228,15 @@
         }, 300);
     });
 
-    /**
-     * The give form's key choice: the game is searched for, then the key
-     * list shows only that game's keys (chosen at once when there is one).
-     */
-    function giveKeyOptions(form) {
-        if (!form.giveKeyOptions) {
-            form.giveKeyOptions = Array.from(form.querySelectorAll('[data-give-key-select] option[data-game]'));
-        }
-        return form.giveKeyOptions;
-    }
-
-    function showGiveKeys(form, gameId, keyId) {
-        const select = form.querySelector('[data-give-key-select]');
-        const options = giveKeyOptions(form).filter(function (o) { return o.dataset.game === String(gameId); });
-
-        select.replaceChildren(new Option('', ''), ...options);
-        select.disabled = options.length === 0;
-        select.value = keyId ? String(keyId) : (options.length === 1 ? options[0].value : '');
-    }
-
-    function initGiveGame(form) {
-        const game = form.querySelector('[data-give-game]');
-        if (!game || game.tomselect || !window.TomSelect) return;
-
-        const L = window.STREAMORG_L || {};
-
-        new window.TomSelect(game, {
-            maxOptions: 200,
-            allowEmptyOption: false,
-            placeholder: game.dataset.placeholder || '',
-            setFirstOptionActive: true,
-            lockOptgroupOrder: true,
-            render: { no_results: function () { return '<div class="no-results">' + (L.picker_none || '') + '</div>'; } }
-        });
-    }
-
-    document.addEventListener('change', function (event) {
-        const game = event.target.closest('[data-give-game]');
-        if (game) showGiveKeys(game.form, game.value);
-    });
-
-    /** Opening the give form: the vault's Give button brings its key (and game) already chosen. */
+    /** Opening the give form: the vault's Give button brings its key already chosen; otherwise nothing is. */
     document.addEventListener('click', function (event) {
         const button = event.target.closest('[data-modal-form="#give-key"]');
         if (!button) return;
 
-        const form = document.querySelector('#give-key');
-        if (!form) return;
+        const box = document.querySelector('#give-key [data-key-pick]');
+        if (!box) return;
 
-        const game = form.querySelector('[data-give-game]');
-        const keyId = button.dataset.giveKey;
-        const option = keyId ? giveKeyOptions(form).find(function (o) { return o.value === keyId; }) : null;
-        const gameId = option ? option.dataset.game : '';
-
-        if (game.tomselect) {
-            game.tomselect.setValue(gameId, true);
-        } else {
-            game.value = gameId;
-        }
-        showGiveKeys(form, gameId, keyId);
-
-        setTimeout(function () {
-            initGiveGame(form);
-            if (!gameId && game.tomselect) game.tomselect.focus();
-        });
+        setTimeout(function () { keyPickChoose(box, 'key_id', button.dataset.giveKey || ''); });
     }, true);
 
     document.addEventListener('click', function (event) {

@@ -217,7 +217,7 @@ final class AdminController
         View::render('admin/games', [
             'twitchReady' => Twitch::isConfigured(),
             'steamReady'  => $steam !== null && $steam->isAvailable(),
-            'missing'     => TwitchCategories::defaults($pdo),
+            'actions'     => GameUpkeep::counts($pdo),
             'manual'      => (int) $pdo->query('SELECT count(*) FROM games WHERE source_provider IS NULL')->fetchColumn(),
             'manualOnly'  => $manualOnly,
             'tagless'     => self::gamesWithoutHashtag($pdo),
@@ -542,22 +542,24 @@ final class AdminController
         redirect('/admin/games');
     }
 
-    /** Looks up the next batch of games that only have the Just Chatting stand-in. */
-    public static function findCategories(): void
+    /**
+     * POST /admin/games/actions/step — one step of a bulk action on the
+     * catalogue (GameUpkeep), as JSON for the page's progress bar.
+     */
+    public static function gameActionStep(): void
     {
         Auth::requireAdmin();
-        Csrf::verify();
+        Csrf::verify(json: true);
+        set_time_limit(60);
 
-        if (!Twitch::isConfigured()) {
-            flash('error', __('ui.message.twitch_not_configured'));
-            redirect('/admin/games');
+        try {
+            json_response(GameUpkeep::step(Database::connection(), (string) ($_POST['action'] ?? ''), ($_POST['start'] ?? '') === '1'));
+        } catch (UserError $e) {
+            json_response(['ok' => false, 'error' => $e->getMessage()], 400);
+        } catch (Throwable $e) {
+            ErrorLog::note('game action: ' . $e->getMessage());
+            json_response(['ok' => false, 'error' => __('ui.message.server_error')], 500);
         }
-
-        $result = TwitchCategories::fillMissing(Database::connection());
-
-        flash('success', sprintf(__('ui.message.twitch_categories_filled'), $result['found'], $result['checked'])
-            . ($result['left'] > 0 ? ' ' . sprintf(__('ui.message.twitch_categories_left'), $result['left']) : ''));
-        redirect('/admin/games');
     }
 
     /** GET /admin/games/steam-search?q=… — Steam games for the by-hand converter's picker. */
@@ -606,26 +608,6 @@ final class AdminController
         } catch (Throwable $e) {
             ErrorLog::note("attach game #{$gameId} to Steam {$ref}: " . $e->getMessage());
             flash('error', __('ui.message.provider_error'));
-        }
-
-        redirect('/admin/games?source=manual');
-    }
-
-    /** POST /admin/games/convert — every game added by hand that has a sure Steam match gets it. */
-    public static function convertGames(): void
-    {
-        Auth::requireAdmin();
-        Csrf::verify();
-
-        set_time_limit(600);
-
-        $result = GameCatalog::convertManual(Database::connection());
-
-        flash('success', sprintf(__('ui.message.games_converted'), count($result['converted']), $result['checked'])
-            . ($result['missing'] !== [] ? ' ' . sprintf(__('ui.message.games_not_found'), implode(', ', array_slice($result['missing'], 0, 20))) : ''));
-
-        if ($result['failed'] !== []) {
-            flash('error', sprintf(__('ui.message.games_convert_failed'), implode(', ', array_slice($result['failed'], 0, 20))));
         }
 
         redirect('/admin/games?source=manual');

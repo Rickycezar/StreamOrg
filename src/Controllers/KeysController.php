@@ -209,6 +209,7 @@ final class KeysController
                        emb.lifts_at AS embargo_until,
                        (emb.lifts_at IS NOT NULL AND emb.lifts_at > now()) AS under_embargo,
                        k.game_id, g.title AS game_title, g.release_date,
+                       (g.store_delisted_at IS NOT NULL AND g.source_provider = 'steam' AND gp.code = 'pc_steam') AS delisted,
                        gp.code AS game_platform_code, gp.family AS game_platform_family,
                        kp.code AS key_platform_code,
                        (k.key_type IN ('review', 'playtest') AND g.release_date IS NOT NULL
@@ -273,6 +274,12 @@ final class KeysController
             'q'            => trim((string) ($_GET['q'] ?? '')),
         ];
 
+        if (($_GET['kind'] ?? '') === 'custom') {
+            CustomPrizesController::index();
+
+            return;
+        }
+
         $looks = ($_GET['kind'] ?? '') === 'looks';
         $sql   = self::listSql() . ($looks ? ' AND k.cosmetic_code_id IS NOT NULL' : ' AND k.cosmetic_code_id IS NULL');
 
@@ -300,9 +307,7 @@ final class KeysController
         $stmt->execute([$userId, $looks ? 'true' : 'false']);
         $counts = array_column($stmt->fetchAll(), 'total', 'status');
 
-        $stmt = $pdo->prepare('SELECT count(*) FILTER (WHERE cosmetic_code_id IS NULL) AS games, count(*) FILTER (WHERE cosmetic_code_id IS NOT NULL) AS looks FROM game_keys WHERE user_id = ?');
-        $stmt->execute([$userId]);
-        $kinds = array_map('intval', $stmt->fetch());
+        $kinds = self::kinds((int) $userId);
 
         View::render('keys/index', [
             'keys'      => $keys,
@@ -317,10 +322,25 @@ final class KeysController
             'sources'   => $pdo->query('SELECT code FROM key_platforms ORDER BY sort_order')->fetchAll(PDO::FETCH_COLUMN),
             'gamePlatforms' => $pdo->query('SELECT code FROM game_platforms ORDER BY sort_order')->fetchAll(PDO::FETCH_COLUMN),
             'vaultLocked' => !Vault::isUnlocked($userId),
-            'giftable'    => Giveaways::giftableKeys((int) $userId),
+            'giveRows'    => Twitch::isConfigured() ? KeyPicker::rows((int) $userId, 'prize') : [],
+            'giveCustom'  => Twitch::isConfigured() ? CustomPrizes::available((int) $userId) : [],
             'twitchReady' => Twitch::isConfigured(),
             'transfersWaiting' => KeyTransfers::waitingFor((int) $userId),
         ], __('ui.nav.keys'));
+    }
+
+    /**
+     * How many entries each vault tab holds: game keys, StreamOrg looks and
+     * custom prizes.
+     *
+     * @return array{games:int, looks:int, custom:int}
+     */
+    public static function kinds(int $userId): array
+    {
+        $stmt = Database::connection()->prepare('SELECT count(*) FILTER (WHERE cosmetic_code_id IS NULL) AS games, count(*) FILTER (WHERE cosmetic_code_id IS NOT NULL) AS looks FROM game_keys WHERE user_id = ?');
+        $stmt->execute([$userId]);
+
+        return array_map('intval', $stmt->fetch()) + ['custom' => CustomPrizes::count($userId)];
     }
 
     /**
@@ -341,7 +361,16 @@ final class KeysController
             $token        = Giveaways::tokenOf($row);
             $row['state'] = PrizeRemovals::stateOf($row);
             $row['link']  = $row['state'] === 'waiting' && $token !== null ? Giveaways::claimUrl($token, $locale) : null;
-            unset($row['claim_token'], $row['claim_token_hash']);
+
+            try {
+                $row['answer'] = $row['answer'] === null || $row['state'] !== 'claimed' ? null
+                    : Giveaways::answerOf(['id' => $row['giveaway_id'], 'lock_key' => $row['lock_key']], (int) $row['prize_id'], (string) $row['answer']);
+            } catch (Throwable $e) {
+                ErrorLog::note('given page, answer of prize #' . $row['prize_id'] . ': ' . $e->getMessage());
+                $row['answer'] = null;
+            }
+
+            unset($row['claim_token'], $row['claim_token_hash'], $row['lock_key']);
 
             return $row;
         }, Giveaways::given($userId));
@@ -359,7 +388,8 @@ final class KeysController
             'people'      => self::givenPeople($rows),
             'q'           => $q,
             'view'        => $view,
-            'giftable'    => Giveaways::giftableKeys($userId),
+            'giveRows'    => KeyPicker::rows($userId, 'prize'),
+            'giveCustom'  => CustomPrizes::available($userId),
             'twitchReady' => Twitch::isConfigured(),
             'fresh'       => filter_input(INPUT_GET, 'new', FILTER_VALIDATE_INT) ?: null,
         ], __('ui.nav.given_keys'));
@@ -367,11 +397,12 @@ final class KeysController
 
     /**
      * Given keys by person: the keys each one took, as direct gifts and as
-     * giveaway prizes, the keys still waiting for them, and when they were
-     * last given one; most keys first.
+     * giveaway prizes, the custom prizes they took (counted apart, not as
+     * keys), the prizes still waiting for them, and when they were last
+     * given one; most keys first.
      *
      * @param list<array<string, mixed>> $rows Giveaways::given() with their state
-     * @return list<array{login:string, name:string, direct:int, prizes:int, total:int, waiting:int, last:string}>
+     * @return list<array{login:string, name:string, direct:int, prizes:int, custom:int, total:int, waiting:int, last:string}>
      */
     public static function givenPeople(array $rows): array
     {
@@ -379,10 +410,11 @@ final class KeysController
 
         foreach ($rows as $r) {
             $id = (string) ($r['twitch_user_id'] ?: $r['twitch_login']);
-            $people[$id] ??= ['login' => (string) $r['twitch_login'], 'name' => (string) ($r['display_name'] ?: $r['twitch_login']), 'direct' => 0, 'prizes' => 0, 'total' => 0, 'waiting' => 0, 'last' => (string) $r['sent_at']];
+            $people[$id] ??= ['login' => (string) $r['twitch_login'], 'name' => (string) ($r['display_name'] ?: $r['twitch_login']), 'direct' => 0, 'prizes' => 0, 'custom' => 0, 'total' => 0, 'waiting' => 0, 'last' => (string) $r['sent_at']];
             $keys = (int) $r['keys'];
 
             if ($r['state'] === 'claimed') {
+                $people[$id]['custom'] += (int) ($r['custom'] ?? 0);
                 $people[$id][$r['is_direct'] ? 'direct' : 'prizes'] += $keys;
                 $people[$id]['total'] += $keys;
             } elseif ($r['state'] === 'waiting') {
@@ -400,20 +432,24 @@ final class KeysController
         return $people;
     }
 
-    /** POST /keys/give — one key straight to one Twitch account (a direct gift). */
+    /** POST /keys/give — one key (or one custom prize, custom_id) straight to one Twitch account (a direct gift). */
     public static function give(): void
     {
         Auth::requireLogin();
         Csrf::verify();
 
+        $customId = filter_input(INPUT_POST, 'custom_id', FILTER_VALIDATE_INT) ?: 0;
+
+        if ($customId === 0 && !(filter_input(INPUT_POST, 'key_id', FILTER_VALIDATE_INT) ?: 0)) {
+            flash('error', __('ui.message.gift_pick_one'));
+            redirect('/keys/given');
+        }
+        $who      = [(string) ($_POST['login'] ?? ''), trim((string) ($_POST['twitch_id'] ?? '')) ?: null, filter_input(INPUT_POST, 'claim_days', FILTER_VALIDATE_INT) ?: 30];
+
         try {
-            $gift = Giveaways::giveDirect(
-                (int) Auth::id(),
-                filter_input(INPUT_POST, 'key_id', FILTER_VALIDATE_INT) ?: 0,
-                (string) ($_POST['login'] ?? ''),
-                trim((string) ($_POST['twitch_id'] ?? '')) ?: null,
-                filter_input(INPUT_POST, 'claim_days', FILTER_VALIDATE_INT) ?: 30
-            );
+            $gift = $customId > 0
+                ? Giveaways::giveCustom((int) Auth::id(), $customId, ...$who)
+                : Giveaways::giveDirect((int) Auth::id(), filter_input(INPUT_POST, 'key_id', FILTER_VALIDATE_INT) ?: 0, ...$who);
         } catch (VaultLocked) {
             flash('error', __('ui.message.gift_vault_locked'));
             redirect('/keys');

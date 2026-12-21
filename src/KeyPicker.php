@@ -6,7 +6,8 @@ declare(strict_types=1);
  * wherever keys are chosen: giveaway prizes, transfers to another
  * creator and new bundles. No codes, only what helps to find a key:
  * game (with its picture), platform, source, type, content, status,
- * redeem-by date and the bundle it belongs to. A bundle is offered as
+ * redeem-by date, whether it is still sealed, whether it is a StreamOrg
+ * look (shown on a tab of their own) and the bundle it belongs to. A bundle is offered as
  * one item for prizes and transfers (only when every key of it can go),
  * and its keys not at all for a new bundle.
  */
@@ -27,7 +28,7 @@ final class KeyPicker
         };
 
         $stmt = Database::connection()->prepare(
-            "SELECT k.id, k.status, k.key_type, k.content_type, k.expires_at, k.code_seen, k.bundle_id,
+            "SELECT k.id, k.status, k.key_type, k.content_type, k.expires_at, k.code_seen, k.bundle_id, k.cosmetic_code_id,
                     g.id AS game_id, g.title, gp.code AS platform_code, kp.code AS source_code,
                     b.title AS bundle_title, t.path AS thumb_path, t.updated_at AS thumb_version,
                     (SELECT count(*) FROM game_keys bk WHERE bk.bundle_id = k.bundle_id) AS bundle_size
@@ -95,6 +96,7 @@ final class KeyPicker
             'status'       => (string) $row['status'],
             'expires_at'   => $row['expires_at'],
             'sealed'       => !$row['code_seen'],
+            'look'         => $row['cosmetic_code_id'] !== null,
             'thumb'        => $row['thumb_path'] !== null ? GameImages::publicUrl((string) $row['thumb_path'], (string) $row['thumb_version']) : null,
         ];
     }

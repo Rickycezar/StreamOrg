@@ -34,7 +34,7 @@ final class PrizeRemovals
 
         if ($query !== '') {
             $where[] = "(w.twitch_login ILIKE :q OR w.display_name ILIKE :q OR u.username ILIKE :q OR u.display_name ILIKE :q
-                         OR gv.title ILIKE :q OR g.title ILIKE :q OR w.twitch_user_id = :exact)";
+                         OR gv.title ILIKE :q OR g.title ILIKE :q OR c.title ILIKE :q OR w.twitch_user_id = :exact)";
             $params['q']     = '%' . strtr(ltrim($query, '@'), ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']) . '%';
             $params['exact'] = $query;
         }
@@ -51,7 +51,7 @@ final class PrizeRemovals
                     w.cancelled_at, w.removed_at, w.removed_reason, w.created_at,
                     gv.id AS giveaway_id, gv.title AS giveaway_title, gv.status AS giveaway_status,
                     coalesce(u.display_name, u.username) AS streamer, u.username AS streamer_username,
-                    p.id AS prize_id, g.title AS game_title, gp.code AS platform_code,
+                    p.id AS prize_id, coalesce(g.title, c.title) AS game_title, gp.code AS platform_code,
                     r.game_title AS removed_game, r.platform_code AS removed_platform, r.key_outcome, coalesce(a.display_name, a.username) AS removed_by_name
                FROM giveaway_winners w
                JOIN giveaways gv ON gv.id = w.giveaway_id
@@ -59,6 +59,7 @@ final class PrizeRemovals
           LEFT JOIN giveaway_prizes p ON p.winner_id = w.id
           LEFT JOIN game_keys k ON k.id = p.game_key_id
           LEFT JOIN games g ON g.id = k.game_id
+          LEFT JOIN custom_prizes c ON c.id = p.custom_prize_id
           LEFT JOIN game_platforms gp ON gp.id = k.game_platform_id
           LEFT JOIN LATERAL (SELECT game_title, platform_code, key_outcome FROM prize_removals WHERE winner_id = w.id ORDER BY id DESC LIMIT 1) r ON true
           LEFT JOIN users a ON a.id = w.removed_by
@@ -119,10 +120,9 @@ final class PrizeRemovals
             }
 
             $stmt = $pdo->prepare(
-                'SELECT p.*, g.title AS game_title, gp.code AS platform_code
+                'SELECT p.*, coalesce(g.title, c.title) AS game_title, gp.code AS platform_code
                    FROM giveaway_prizes p
-                   JOIN game_keys k ON k.id = p.game_key_id
-                   JOIN games g ON g.id = k.game_id
+                   ' . Giveaways::PRIZE_JOINS . '
               LEFT JOIN game_platforms gp ON gp.id = k.game_platform_id
                   WHERE p.winner_id = ? FOR UPDATE OF p'
             );
@@ -140,12 +140,16 @@ final class PrizeRemovals
 
                 if ($outcome === 'returned' && !$ended) {
                     $keepCopy = Giveaways::needsCopies((int) $winner['streamer_id']);
-                    $pdo->prepare('UPDATE giveaway_prizes SET winner_id = NULL, claimed_at = NULL, updated_at = now()'
+                    $pdo->prepare('UPDATE giveaway_prizes SET winner_id = NULL, claimed_at = NULL, answer = NULL, answered_at = NULL, updated_at = now()'
                                   . ($keepCopy ? '' : ', sealed_code = NULL') . ' WHERE id = ?')
                         ->execute([$prize['id']]);
 
                     if (!$keepCopy) {
                         $pdo->prepare('UPDATE giveaway_prize_extras SET sealed_code = NULL WHERE prize_id = ?')->execute([$prize['id']]);
+                    }
+
+                    if ($prize['custom_prize_id'] !== null) {
+                        $pdo->prepare('UPDATE custom_prizes SET given_at = NULL WHERE id = ?')->execute([$prize['custom_prize_id']]);
                     }
                 } else {
                     $pdo->prepare('DELETE FROM giveaway_prizes WHERE id = ?')->execute([$prize['id']]);
@@ -164,10 +168,10 @@ final class PrizeRemovals
             )->execute([$adminId, $reason, $winnerId]);
 
             $pdo->prepare(
-                'INSERT INTO prize_removals (winner_id, giveaway_id, game_key_id, game_title, platform_code, was_claimed, key_outcome, reason, removed_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO prize_removals (winner_id, giveaway_id, game_key_id, custom_prize_id, game_title, platform_code, was_claimed, key_outcome, reason, removed_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             )->execute([
-                $winnerId, $winner['giveaway_id'], $prize['game_key_id'] ?? null, $prize['game_title'] ?? null,
+                $winnerId, $winner['giveaway_id'], $prize['game_key_id'] ?? null, $prize['custom_prize_id'] ?? null, $prize['game_title'] ?? null,
                 $prize['platform_code'] ?? null, $claimed ? 'true' : 'false', $outcome, $reason, $adminId,
             ]);
 

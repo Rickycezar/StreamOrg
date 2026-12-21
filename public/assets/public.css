@@ -597,3 +597,22 @@ body.public .lp-btn.viewer:hover { transform: translateY(-1px); text-decoration:
 .vk-clip-channels { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: .5rem; }
 .vk-clip-channels a { display: inline-block; padding: .35rem .75rem; border: 1px solid var(--lp-border); border-radius: 999px; }
 .lp-btn[disabled] { opacity: .55; cursor: not-allowed; transform: none; }
+.is-custom-icon { display: grid; place-items: center; color: #fff; background: linear-gradient(160deg, var(--lp-blue), var(--lp-violet) 65%, var(--lp-pink)); }
+.is-custom-icon .icon { width: 46%; height: auto; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .35)); }
+.pub-prize-about { display: block; color: var(--lp-muted); font-size: .78rem; line-height: 1.4; }
+.vk-card-icon { color: #fff; background: linear-gradient(160deg, var(--lp-blue), var(--lp-violet) 65%, var(--lp-pink)); }
+.vk-card-icon .icon { width: 3.2rem; height: 3.2rem; }
+.vk-custom { display: grid; gap: .8rem; margin-top: .4rem; }
+.vk-custom-about { margin: 0; color: var(--lp-muted); line-height: 1.55; }
+.vk-custom-text { display: grid; gap: .45rem; padding: .85rem 1rem; border: 1px solid var(--lp-border-strong); border-radius: 12px; background: var(--lp-raised); text-align: left; }
+.vk-custom-text p { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+.vk-answer label { display: grid; gap: .45rem; }
+.vk-question { font-size: 1rem; line-height: 1.45; }
+.vk-answer textarea { width: 100%; min-height: 4.5rem; padding: .6rem .7rem; border: 1px solid var(--lp-border-strong); border-radius: 10px; background: rgba(6, 10, 24, .6); color: var(--lp-text); font: inherit; resize: vertical; }
+.vk-answer textarea:focus { outline: 2px solid var(--lp-blue); outline-offset: 1px; }
+.vk-answer .lp-btn { justify-self: start; }
+.vk-answer .pub-note { margin: 0; }
+.vk-answer-sent { color: var(--lp-green); font-size: .8rem; }
+.gw-custom { display: grid; place-items: center; overflow: hidden; aspect-ratio: 1; height: auto; color: #fff; background: linear-gradient(160deg, var(--lp-blue), var(--lp-violet) 65%, var(--lp-pink)); }
+.gw-custom img { width: 100%; height: 100%; object-fit: cover; }
+.gw-custom .icon { width: 50%; height: 50%; }

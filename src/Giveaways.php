@@ -23,6 +23,11 @@ declare(strict_types=1);
  * The prize keeps pointing at its key in the vault: claiming marks the
  * prize claimed and the key given away in one transaction.
  *
+ * A prize is a vault key or a custom prize (CustomPrizes): its text is
+ * encrypted with the vault like a code, so it is sealed, claimed and
+ * shown the same way, but never goes to a winner's vault, has no embargo,
+ * and a question's answer (sealAnswer) comes back to the streamer.
+ *
  * A direct gift (giveDirect) is a hidden giveaway (is_direct) with one key
  * assigned to one person: same link, same claim, never on the giveaways
  * page; claimed, it is finished, and cancelled, its key is free again.
@@ -41,6 +46,18 @@ final class Giveaways
     public const ENTRY_METHODS = ['chat', 'external', 'manual'];
 
     private const CIPHER = 'aes-256-gcm';
+
+    /** The longest answer a winner can give to a custom prize's question. */
+    public const ANSWER_MAX = 500;
+
+    /** SQL: a prize (alias p) with its key and game, or its custom prize. */
+    public const PRIZE_JOINS = 'LEFT JOIN game_keys k ON k.id = p.game_key_id
+                                LEFT JOIN games g ON g.id = k.game_id
+                                LEFT JOIN custom_prizes c ON c.id = p.custom_prize_id';
+
+    /** SQL: a custom prize's columns (alias c), named as CustomPrizes::look reads them. */
+    public const CUSTOM_COLUMNS = 'c.id AS custom_id, c.kind AS custom_kind, c.icon AS custom_icon, c.image_path AS custom_image,
+                                   c.image_updated_at AS custom_image_at, c.description AS custom_description';
 
     /**
      * Whether viewers can enter giveaways by chat. Off while the chat bot's
@@ -184,6 +201,47 @@ final class Giveaways
         }
 
         return ['added' => $added, 'skipped' => $skipped];
+    }
+
+    /**
+     * Adds custom prizes from the vault to the giveaway: each must be this
+     * user's, not a template, never given and in no giveaway.
+     *
+     * @param list<int> $customIds
+     * @return int how many were added
+     */
+    public static function addCustomPrizes(int $userId, int $giveawayId, array $customIds): int
+    {
+        $giveaway = self::find($userId, $giveawayId);
+
+        if ($giveaway === null || in_array($giveaway['status'], self::ENDED, true)) {
+            throw new UserError(__('ui.message.giveaway_not_editable'));
+        }
+
+        return Database::transaction(static function (PDO $pdo) use ($userId, $giveawayId, $customIds): int {
+            $free = $pdo->prepare(
+                'SELECT c.id FROM custom_prizes c
+                  WHERE c.id = ? AND c.user_id = ? AND NOT c.is_template AND c.given_at IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM giveaway_prizes p WHERE p.custom_prize_id = c.id)
+                    FOR UPDATE'
+            );
+            $insert = $pdo->prepare(
+                'INSERT INTO giveaway_prizes (giveaway_id, custom_prize_id, position)
+                 VALUES (?, ?, (SELECT coalesce(max(position), 0) + 1 FROM giveaway_prizes WHERE giveaway_id = ?))'
+            );
+            $added = 0;
+
+            foreach (array_unique(array_map('intval', $customIds)) as $customId) {
+                $free->execute([$customId, $userId]);
+
+                if ($free->fetchColumn() !== false) {
+                    $insert->execute([$giveawayId, $customId, $giveawayId]);
+                    $added++;
+                }
+            }
+
+            return $added;
+        });
     }
 
     /**
@@ -383,7 +441,7 @@ final class Giveaways
         }
 
         $stmt = Database::connection()->prepare(
-            'SELECT p.id, k.key_code FROM giveaway_prizes p JOIN game_keys k ON k.id = p.game_key_id
+            'SELECT p.id, coalesce(k.key_code, c.payload) AS key_code FROM giveaway_prizes p ' . self::PRIZE_JOINS . '
               WHERE p.giveaway_id = ? AND p.claimed_at IS NULL AND p.sealed_code IS NULL'
         );
         $stmt->execute([$giveawayId]);
@@ -463,7 +521,8 @@ final class Giveaways
     /**
      * Concludes a giveaway: links not yet used stop working, unclaimed keys
      * return to the vault (still marked "for giveaway", ready for the next
-     * one), their copies are deleted, and the chat entries go.
+     * one) and so do unclaimed custom prizes, their copies are deleted, and
+     * the chat entries go.
      *
      * @return int how many keys returned to the vault
      */
@@ -480,12 +539,12 @@ final class Giveaways
             $pdo->prepare('UPDATE giveaway_winners SET cancelled_at = now() WHERE giveaway_id = ? AND claimed_at IS NULL AND cancelled_at IS NULL')
                 ->execute([$giveawayId]);
 
-            $stmt = $pdo->prepare('DELETE FROM giveaway_prizes WHERE giveaway_id = ? AND claimed_at IS NULL');
+            $stmt = $pdo->prepare('DELETE FROM giveaway_prizes WHERE giveaway_id = ? AND claimed_at IS NULL RETURNING game_key_id');
             $stmt->execute([$giveawayId]);
 
             self::clearEntries($giveawayId);
 
-            return $stmt->rowCount();
+            return count(array_filter($stmt->fetchAll(PDO::FETCH_COLUMN), static fn (mixed $id): bool => $id !== null));
         });
     }
 
@@ -529,6 +588,22 @@ final class Giveaways
         if ($row !== false) {
             Database::connection()->prepare('UPDATE giveaway_prize_extras SET sealed_code = ? WHERE id = ?')
                 ->execute([self::sealExtra(self::lock($row), (int) $row['id'], (int) $row['prize_id'], $keyId, $plain), $row['extra_id']]);
+        }
+    }
+
+    /** Re-seals the copy of a custom prize waiting in a giveaway, if it has one, after its text was edited. */
+    public static function refreshCustom(int $userId, int $customId, string $plain): void
+    {
+        $stmt = Database::connection()->prepare(
+            'SELECT p.id AS prize_id, g.* FROM giveaway_prizes p JOIN giveaways g ON g.id = p.giveaway_id
+              WHERE p.custom_prize_id = ? AND g.user_id = ? AND p.claimed_at IS NULL AND p.sealed_code IS NOT NULL'
+        );
+        $stmt->execute([$customId, $userId]);
+        $row = $stmt->fetch();
+
+        if ($row !== false) {
+            Database::connection()->prepare('UPDATE giveaway_prizes SET sealed_code = ? WHERE id = ?')
+                ->execute([self::seal(self::lock($row), (int) $row['id'], (int) $row['prize_id'], $plain), $row['prize_id']]);
         }
     }
 
@@ -728,9 +803,60 @@ final class Giveaways
     }
 
     /**
+     * A custom prize straight to one person, as giveDirect does for a key:
+     * a hidden giveaway with only that prize and its winner. Only a prize
+     * free now (not a template, not given, in no giveaway) can go.
+     *
+     * @return array{giveaway_id:int, winner_id:int, token:string, login:string}
+     */
+    public static function giveCustom(int $userId, int $customId, string $login, ?string $twitchId, int $claimDays = 30): array
+    {
+        if (self::needsCopies($userId) && !Vault::isUnlocked($userId)) {
+            throw new VaultLocked();
+        }
+
+        $account   = self::account($login, $twitchId);
+        $claimDays = max(1, min(365, $claimDays));
+
+        $gift = Database::transaction(static function (PDO $pdo) use ($userId, $customId, $claimDays, $account): array {
+            $stmt = $pdo->prepare(
+                'SELECT c.title FROM custom_prizes c
+                  WHERE c.id = ? AND c.user_id = ? AND NOT c.is_template AND c.given_at IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM giveaway_prizes p WHERE p.custom_prize_id = c.id)
+                    FOR UPDATE'
+            );
+            $stmt->execute([$customId, $userId]);
+            $title = $stmt->fetchColumn();
+
+            if ($title === false) {
+                throw new UserError(__('ui.message.gift_key_unavailable'));
+            }
+
+            $stmt = $pdo->prepare(
+                "INSERT INTO giveaways (user_id, title, status, winner_mode, entry_method, claim_days, is_direct)
+                 VALUES (?, ?, 'open', 'assigned', 'manual', ?, true) RETURNING *"
+            );
+            $stmt->execute([$userId, mb_substr((string) $title, 0, 200), $claimDays]);
+            $giveaway = $stmt->fetch();
+
+            $pdo->prepare('INSERT INTO giveaway_prizes (giveaway_id, custom_prize_id) VALUES (?, ?)')->execute([$giveaway['id'], $customId]);
+
+            $token  = self::recordWinner($giveaway, $account['ref'], $account['login'], $account['name'], 'manual', null);
+            $winner = $pdo->prepare('SELECT id FROM giveaway_winners WHERE giveaway_id = ? ORDER BY id DESC LIMIT 1');
+            $winner->execute([$giveaway['id']]);
+
+            return ['giveaway_id' => (int) $giveaway['id'], 'winner_id' => (int) $winner->fetchColumn(), 'token' => $token];
+        });
+
+        return $gift + ['login' => $account['login']];
+    }
+
+    /**
      * Every key given or promised by this streamer, newest first: one row
      * per winner (of a giveaway or a direct gift), with their key when it
-     * is decided, when the link was made and when the key was taken.
+     * is decided, when the link was made and when the key was taken. A
+     * custom prize's answer comes still sealed, with the giveaway's lock
+     * (see answerOf); the caller opens it and drops the lock.
      *
      * @return list<array<string, mixed>>
      */
@@ -741,13 +867,15 @@ final class Giveaways
                     w.claimed_at, w.expires_at, w.cancelled_at, w.removed_at, w.claim_token, w.claim_token_hash,
                     gw.id AS giveaway_id, gw.title AS giveaway_title, gw.is_direct, gw.winner_mode,
                     CASE WHEN k.id IS NULL THEN 0 ELSE 1 + (SELECT count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id) END AS keys,
-                    k.id AS key_id, (g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')) AS game_title, gp.code AS platform_code, kp.code AS key_site,
+                    CASE WHEN c.id IS NULL THEN 0 ELSE 1 END AS custom, p.id AS prize_id, p.answer, p.answered_at, gw.lock_key, ' . self::CUSTOM_COLUMNS . ',
+                    k.id AS key_id, coalesce((g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')), c.title) AS game_title, gp.code AS platform_code, kp.code AS key_site,
                     art.path AS art_path, art.updated_at AS art_version
                FROM giveaway_winners w
                JOIN giveaways gw ON gw.id = w.giveaway_id
           LEFT JOIN giveaway_prizes p ON p.winner_id = w.id
           LEFT JOIN game_keys k ON k.id = p.game_key_id
           LEFT JOIN games g ON g.id = k.game_id
+          LEFT JOIN custom_prizes c ON c.id = p.custom_prize_id
           LEFT JOIN game_platforms gp ON gp.id = k.game_platform_id
           LEFT JOIN key_platforms kp ON kp.id = k.key_platform_id
           ' . GameImages::artJoin('k.game_id') . '
@@ -879,13 +1007,15 @@ final class Giveaways
         }
 
         $stmt = $pdo->prepare(
-            "SELECT p.id, k.game_id, (g.title || coalesce((SELECT ' + ' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), '')) AS game_title, gp.code AS platform_code, p.claimed_at,
-                    g.title AS base_title, g.description, g.release_date, d.name AS developer,
+            "SELECT p.id, k.game_id, coalesce((g.title || coalesce((SELECT ' + ' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), '')), c.title) AS game_title, gp.code AS platform_code, p.claimed_at,
+                    coalesce(g.title, c.title) AS base_title, coalesce(g.description, c.description) AS description, g.release_date, d.name AS developer,
+                    c.id AS custom_id, c.kind AS custom_kind, c.icon AS custom_icon, c.image_path AS custom_image, c.image_updated_at AS custom_image_at,
                     CASE WHEN w.id IS NULL OR w.removed_at IS NOT NULL THEN NULL
                          ELSE coalesce(nullif(w.display_name, ''), w.twitch_login) END AS winner_name
                FROM giveaway_prizes p
-               JOIN game_keys k            ON k.id = p.game_key_id
-               JOIN games g                ON g.id = k.game_id
+          LEFT JOIN game_keys k            ON k.id = p.game_key_id
+          LEFT JOIN games g                ON g.id = k.game_id
+          LEFT JOIN custom_prizes c        ON c.id = p.custom_prize_id
           LEFT JOIN developers d           ON d.id = g.developer_id
           LEFT JOIN game_platforms gp      ON gp.id = k.game_platform_id
           LEFT JOIN giveaway_winners w     ON w.id = p.winner_id AND w.cancelled_at IS NULL
@@ -914,7 +1044,10 @@ final class Giveaways
 
         foreach ($prizes as $i => $prize) {
             $prizes[$i]['extras'] = $extras[(int) $prize['id']] ?? [];
-            $gameIds[] = (int) $prize['game_id'];
+
+            if ($prize['game_id'] !== null) {
+                $gameIds[] = (int) $prize['game_id'];
+            }
 
             foreach ($prizes[$i]['extras'] as $extra) {
                 $gameIds[] = $extra['game_id'];
@@ -1060,16 +1193,15 @@ final class Giveaways
      */
     public static function claimablePrizes(array $giveaway, array $winner): array
     {
-        $sql = 'SELECT p.id, (g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')) AS title, g.id AS game_id, gp.code AS platform_code, k.expires_at, k.content_type,
-                       (p.sealed_code IS NOT NULL) AS ready
+        $sql = 'SELECT p.id, coalesce((g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')), c.title) AS title, g.id AS game_id, gp.code AS platform_code, k.expires_at, k.content_type,
+                       (p.sealed_code IS NOT NULL) AS ready, ' . self::CUSTOM_COLUMNS . '
                   FROM giveaway_prizes p
-                  JOIN game_keys k ON k.id = p.game_key_id
-                  JOIN games g ON g.id = k.game_id
+             ' . self::PRIZE_JOINS . '
              LEFT JOIN game_platforms gp ON gp.id = k.game_platform_id
                  WHERE p.giveaway_id = ? AND p.claimed_at IS NULL';
 
         $sql .= $giveaway['winner_mode'] === 'assigned' ? ' AND p.winner_id = ?' : ' AND p.winner_id IS NULL';
-        $sql .= ' ORDER BY g.title, p.id';
+        $sql .= ' ORDER BY coalesce(g.title, c.title), p.id';
 
         $stmt = Database::connection()->prepare($sql);
         $stmt->execute($giveaway['winner_mode'] === 'assigned' ? [$giveaway['id'], $winner['id']] : [$giveaway['id']]);
@@ -1112,8 +1244,8 @@ final class Giveaways
             $stmt->execute([$winner['giveaway_id']]);
             $giveaway = $stmt->fetch();
 
-            $base = 'SELECT p.*, k.user_id, k.game_id, k.game_platform_id, k.key_code
-                       FROM giveaway_prizes p JOIN game_keys k ON k.id = p.game_key_id
+            $base = 'SELECT p.*, coalesce(k.user_id, c.user_id) AS user_id, k.game_id, k.game_platform_id, coalesce(k.key_code, c.payload) AS key_code
+                       FROM giveaway_prizes p ' . self::PRIZE_JOINS . '
                       WHERE p.giveaway_id = ? AND p.claimed_at IS NULL';
 
             $stmt = $pdo->prepare($base . ' AND p.winner_id = ? LIMIT 1 FOR UPDATE OF p');
@@ -1135,6 +1267,12 @@ final class Giveaways
 
             if ($prize === false) {
                 throw new UserError(__('ui.message.claim_prize_gone'));
+            }
+
+            $custom = $prize['custom_prize_id'] !== null;
+
+            if ($custom && $vaultUserId !== null) {
+                throw new UserError(__('ui.custom_prize.not_to_vault'));
             }
 
             $lock   = self::lock($giveaway);
@@ -1164,7 +1302,7 @@ final class Giveaways
                 return null;
             }
 
-            foreach ([$prize, ...$extras] as $part) {
+            foreach ($custom ? [] : [$prize, ...$extras] as $part) {
                 $embargo = self::embargoOf((int) $giveaway['user_id'], (int) $part['game_id'], (int) $part['game_platform_id']);
 
                 if ($embargo !== null) {
@@ -1193,6 +1331,17 @@ final class Giveaways
                 ->execute([$winner['id'], $prize['sealed_code'] ?? self::seal($lock, (int) $giveaway['id'], (int) $prize['id'], $code), $prize['id']]);
             $pdo->prepare('UPDATE giveaway_winners SET claimed_at = now(), viewer_id = ? WHERE id = ?')
                 ->execute([$viewer['id'], $winner['id']]);
+
+            if ($custom) {
+                $pdo->prepare('UPDATE custom_prizes SET given_at = now(), updated_at = now() WHERE id = ?')->execute([$prize['custom_prize_id']]);
+
+                if (!empty($giveaway['is_direct'])) {
+                    $pdo->prepare("UPDATE giveaways SET status = 'finished', updated_at = now() WHERE id = ?")->execute([$giveaway['id']]);
+                }
+
+                return $code;
+            }
+
             $pdo->prepare("UPDATE game_keys SET status = 'given_away', updated_at = now() WHERE id = ?")
                 ->execute([$prize['game_key_id']]);
             KeyTransfers::logClaim((int) $prize['game_key_id'], (string) ($viewer['twitch_login'] ?? $winner['twitch_login']));
@@ -1223,10 +1372,10 @@ final class Giveaways
     public static function reservedPrize(array $giveaway, array $winner): ?array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT p.id, (g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')) AS title, g.id AS game_id, gp.code AS platform_code, (p.sealed_code IS NOT NULL) AS has_copy
+            'SELECT p.id, coalesce((g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')), c.title) AS title, g.id AS game_id, gp.code AS platform_code, (p.sealed_code IS NOT NULL) AS has_copy,
+                    ' . self::CUSTOM_COLUMNS . '
                FROM giveaway_prizes p
-               JOIN game_keys k ON k.id = p.game_key_id
-               JOIN games g ON g.id = k.game_id
+          ' . self::PRIZE_JOINS . '
           LEFT JOIN game_platforms gp ON gp.id = k.game_platform_id
               WHERE p.winner_id = ? AND p.claimed_at IS NULL'
         );
@@ -1273,15 +1422,18 @@ final class Giveaways
     public static function prizesOf(array $viewer): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT p.id AS prize_id, p.game_key_id AS key_id, p.sealed_code, p.claimed_at, p.sent_to_vault_at, g.*, (gv.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')) AS game_title, gv.title AS key_title, gv.id AS game_id,
+            'SELECT p.id AS prize_id, p.game_key_id AS key_id, p.sealed_code, p.claimed_at, p.sent_to_vault_at, p.answer, p.answered_at, w.claim_token, g.*,
+                    coalesce((gv.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')), c.title) AS game_title,
+                    coalesce(gv.title, c.title) AS key_title, gv.id AS game_id, ' . self::CUSTOM_COLUMNS . ',
                     gp.code AS platform_code, k.expires_at AS redeem_by,
                     ' . KeyTransfers::handleSql('u') . ' AS streamer_name, u.username AS streamer_username, u.channel_handle
                FROM giveaway_winners w
                JOIN giveaway_prizes p ON p.winner_id = w.id AND p.claimed_at IS NOT NULL
                JOIN giveaways g ON g.id = w.giveaway_id
                JOIN users u ON u.id = g.user_id
-               JOIN game_keys k ON k.id = p.game_key_id
-               JOIN games gv ON gv.id = k.game_id
+          LEFT JOIN game_keys k ON k.id = p.game_key_id
+          LEFT JOIN games gv ON gv.id = k.game_id
+          LEFT JOIN custom_prizes c ON c.id = p.custom_prize_id
           LEFT JOIN game_platforms gp ON gp.id = k.game_platform_id
               WHERE w.twitch_user_id = ? AND w.removed_at IS NULL
            ORDER BY p.claimed_at DESC'
@@ -1292,7 +1444,9 @@ final class Giveaways
             $lock          = self::lock($row);
             $row['code']   = $row['sealed_code'] === null ? null : self::open($lock, (int) $row['id'], (int) $row['prize_id'], (string) $row['sealed_code']);
             $row['extras'] = self::claimedExtras($lock, (int) $row['id'], (int) $row['prize_id']);
-            unset($row['sealed_code'], $row['lock_key']);
+            $row['answer'] = $row['answer'] === null ? null : self::openAnswer($lock, (int) $row['id'], (int) $row['prize_id'], (string) $row['answer']);
+            $row['token']  = self::tokenOf($row);
+            unset($row['sealed_code'], $row['lock_key'], $row['claim_token']);
 
             return $row;
         }, $stmt->fetchAll());
@@ -1306,12 +1460,12 @@ final class Giveaways
     public static function claimedPrize(array $winner): ?array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT p.id, p.sealed_code, p.sent_to_vault_at, gv.id AS giveaway_id, gv.lock_key,
-                    (g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')) AS title, g.title AS key_title, g.id AS game_id, gp.code AS platform_code, k.expires_at
+            'SELECT p.id, p.sealed_code, p.sent_to_vault_at, p.answer, p.answered_at, gv.id AS giveaway_id, gv.lock_key,
+                    coalesce((g.title || coalesce((SELECT \' + \' || count(*) FROM giveaway_prize_extras x WHERE x.prize_id = p.id HAVING count(*) > 0), \'\')), c.title) AS title, coalesce(g.title, c.title) AS key_title, g.id AS game_id, gp.code AS platform_code, k.expires_at,
+                    ' . self::CUSTOM_COLUMNS . '
                FROM giveaway_prizes p
                JOIN giveaways gv ON gv.id = p.giveaway_id
-               JOIN game_keys k ON k.id = p.game_key_id
-               JOIN games g ON g.id = k.game_id
+          ' . self::PRIZE_JOINS . '
           LEFT JOIN game_platforms gp ON gp.id = k.game_platform_id
               WHERE p.winner_id = ? AND p.claimed_at IS NOT NULL'
         );
@@ -1325,6 +1479,7 @@ final class Giveaways
         $lock = self::lock(['id' => $row['giveaway_id'], 'lock_key' => $row['lock_key']]);
         $row['code']   = $row['sealed_code'] === null ? null : self::open($lock, (int) $row['giveaway_id'], (int) $row['id'], (string) $row['sealed_code']);
         $row['extras'] = self::claimedExtras($lock, (int) $row['giveaway_id'], (int) $row['id']);
+        $row['answer'] = $row['answer'] === null ? null : self::openAnswer($lock, (int) $row['giveaway_id'], (int) $row['id'], (string) $row['answer']);
         unset($row['sealed_code'], $row['lock_key']);
 
         return $row;
@@ -1365,13 +1520,16 @@ final class Giveaways
                JOIN users u ON u.id = g.user_id
           LEFT JOIN LATERAL (
                     SELECT gp.code AS platform_code,
-                           json_build_array(json_build_object(\'game_id\', k.game_id, \'title\', gm.title))::jsonb
+                           json_build_array(json_build_object(\'game_id\', k.game_id, \'title\', coalesce(gm.title, c.title),
+                                                              \'custom_icon\', c.icon, \'custom_image\', c.image_path, \'custom_image_at\', c.image_updated_at,
+                                                              \'custom\', c.id IS NOT NULL))::jsonb
                            || coalesce((SELECT jsonb_agg(jsonb_build_object(\'game_id\', k2.game_id, \'title\', g2.title) ORDER BY x.id)
                                           FROM giveaway_prize_extras x JOIN game_keys k2 ON k2.id = x.game_key_id JOIN games g2 ON g2.id = k2.game_id
                                          WHERE x.prize_id = p.id), \'[]\'::jsonb) AS games
                       FROM giveaway_prizes p
-                      JOIN game_keys k ON k.id = p.game_key_id
-                      JOIN games gm ON gm.id = k.game_id
+                 LEFT JOIN game_keys k ON k.id = p.game_key_id
+                 LEFT JOIN games gm ON gm.id = k.game_id
+                 LEFT JOIN custom_prizes c ON c.id = p.custom_prize_id
                  LEFT JOIN game_platforms gp ON gp.id = k.game_platform_id
                      WHERE p.winner_id = w.id
                      LIMIT 1
@@ -1382,6 +1540,69 @@ final class Giveaways
         $stmt->execute([$viewer['twitch_user_id']]);
 
         return array_map(static fn (array $w): array => ['games' => $w['games'] === null ? [] : json_decode((string) $w['games'], true), 'token' => self::tokenOf($w)] + $w, $stmt->fetchAll());
+    }
+
+    /**
+     * Keeps a winner's answer to their custom prize's question, sealed with
+     * the giveaway's lock; they may change it later. The streamer is told
+     * (never with the answer: notifications and e-mails keep plain text).
+     * Works after the claim link expired, never once the prize was removed.
+     *
+     * @return array{giveaway_id:int, user_id:int, title:string, giveaway:string, is_direct:bool, login:string} what the notification needs
+     * @throws UserError when it is empty, too long, or not this viewer's question
+     */
+    public static function answer(string $token, array $viewer, string $text): array
+    {
+        $text = trim((string) preg_replace('/[^\P{C}\n]/u', '', str_replace("\r\n", "\n", $text)));
+
+        if ($text === '' || mb_strlen($text) > self::ANSWER_MAX) {
+            throw new UserError(sprintf(__('ui.custom_prize.answer_invalid'), self::ANSWER_MAX));
+        }
+
+        return Database::transaction(static function (PDO $pdo) use ($token, $viewer, $text): array {
+            $stmt = $pdo->prepare('SELECT * FROM giveaway_winners WHERE claim_token_hash = ? FOR UPDATE');
+            $stmt->execute([hash('sha256', $token)]);
+            $winner = $stmt->fetch();
+
+            if ($winner === false || $winner['removed_at'] !== null || $winner['claimed_at'] === null) {
+                throw new UserError(__('ui.message.claim_not_found'));
+            }
+
+            if ((string) $winner['twitch_user_id'] !== (string) $viewer['twitch_user_id']) {
+                throw new UserError(__('ui.message.claim_not_yours'));
+            }
+
+            $stmt = $pdo->prepare(
+                "SELECT p.id AS prize_id, c.title AS prize_title, g.* FROM giveaway_prizes p
+                   JOIN custom_prizes c ON c.id = p.custom_prize_id AND c.kind = 'answer'
+                   JOIN giveaways g ON g.id = p.giveaway_id
+                  WHERE p.winner_id = ? AND p.claimed_at IS NOT NULL FOR UPDATE OF p"
+            );
+            $stmt->execute([$winner['id']]);
+            $prize = $stmt->fetch();
+
+            if ($prize === false) {
+                throw new UserError(__('ui.message.claim_not_found'));
+            }
+
+            $pdo->prepare('UPDATE giveaway_prizes SET answer = ?, answered_at = now(), updated_at = now() WHERE id = ?')
+                ->execute([self::sealAnswer(self::lock($prize), (int) $prize['id'], (int) $prize['prize_id'], $text), $prize['prize_id']]);
+
+            return [
+                'giveaway_id' => (int) $prize['id'],
+                'user_id'     => (int) $prize['user_id'],
+                'title'       => (string) $prize['prize_title'],
+                'giveaway'    => (string) $prize['title'],
+                'is_direct'   => (bool) $prize['is_direct'],
+                'login'       => (string) $winner['twitch_login'],
+            ];
+        });
+    }
+
+    /** A sealed answer opened, for the streamer's pages (the giveaway's lock needed). */
+    public static function answerOf(array $giveaway, int $prizeId, ?string $sealed): ?string
+    {
+        return $sealed === null ? null : self::openAnswer(self::lock($giveaway), (int) $giveaway['id'], $prizeId, $sealed);
     }
 
     /** Deletes the entries of a finished giveaway: they are not kept after the draw. */
@@ -1470,7 +1691,7 @@ final class Giveaways
         }
 
         $stmt = Database::connection()->prepare(
-            'SELECT p.id, k.key_code FROM giveaway_prizes p JOIN game_keys k ON k.id = p.game_key_id
+            'SELECT p.id, coalesce(k.key_code, c.payload) AS key_code FROM giveaway_prizes p ' . self::PRIZE_JOINS . '
               WHERE p.winner_id = ? AND p.sealed_code IS NULL'
         );
         $stmt->execute([$winnerId]);
@@ -1604,6 +1825,33 @@ final class Giveaways
         }
 
         $plain = openssl_decrypt(substr($raw, 28), self::CIPHER, $lock, OPENSSL_RAW_DATA, substr($raw, 0, 12), substr($raw, 12, 16), "giveaway:{$giveawayId}:prize:{$prizeId}:key:{$keyId}");
+
+        return $plain === false ? null : $plain;
+    }
+
+    /** Seals a winner's answer, bound to the giveaway and the prize. */
+    private static function sealAnswer(string $lock, int $giveawayId, int $prizeId, string $plain): string
+    {
+        $iv     = random_bytes(12);
+        $tag    = '';
+        $cipher = openssl_encrypt($plain, self::CIPHER, $lock, OPENSSL_RAW_DATA, $iv, $tag, "giveaway:{$giveawayId}:prize:{$prizeId}:answer");
+
+        if ($cipher === false) {
+            throw new RuntimeException('Sealing failed.');
+        }
+
+        return base64_encode($iv . $tag . $cipher);
+    }
+
+    private static function openAnswer(string $lock, int $giveawayId, int $prizeId, string $sealed): ?string
+    {
+        $raw = base64_decode($sealed, true);
+
+        if ($raw === false || strlen($raw) < 29) {
+            return null;
+        }
+
+        $plain = openssl_decrypt(substr($raw, 28), self::CIPHER, $lock, OPENSSL_RAW_DATA, substr($raw, 0, 12), substr($raw, 12, 16), "giveaway:{$giveawayId}:prize:{$prizeId}:answer");
 
         return $plain === false ? null : $plain;
     }

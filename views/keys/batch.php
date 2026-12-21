@@ -60,7 +60,7 @@ $select = static function (string $name, array $options, string $selected, strin
                 <span class="batch-num" data-batch-num></span>
                 <label class="batch-game">
                     <span><?= e(__('ui.field.game')) ?></span>
-                    <select name="rows[__I__][game_id]" data-picker="games" data-batch-game data-placeholder="<?= e(__('ui.batch.game_placeholder')) ?>">
+                    <select name="rows[__I__][game_id]" data-picker="games" data-game-touch data-batch-game data-placeholder="<?= e(__('ui.batch.game_placeholder')) ?>">
                         <option value=""></option>
                     </select>
                 </label>

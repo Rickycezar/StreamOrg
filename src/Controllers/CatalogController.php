@@ -354,6 +354,37 @@ final class CatalogController
     }
 
     /**
+     * POST /catalog/touch — a game was picked for a key or content: when it
+     * is due (GameUpkeep::touchDue), its quiet update starts as a separate
+     * low-priority process (bin/touch_game.php) and this answers at once,
+     * with the session already released, so the page never waits on it.
+     * Nothing is ever reported to the user; failures go to the error log.
+     */
+    public static function touch(): void
+    {
+        Auth::requireLogin();
+        Csrf::verify(json: true);
+        session_write_close();
+
+        $gameId = filter_input(INPUT_POST, 'game_id', FILTER_VALIDATE_INT);
+
+        try {
+            if (is_int($gameId) && $gameId > 0 && GameUpkeep::touchDue(Database::connection(), $gameId)) {
+                exec(sprintf(
+                    'nice -n 15 %s %s %d > /dev/null 2>&1 &',
+                    escapeshellarg(PHP_BINDIR . '/php'),
+                    escapeshellarg(dirname(__DIR__, 2) . '/bin/touch_game.php'),
+                    $gameId
+                ));
+            }
+        } catch (Throwable $e) {
+            ErrorLog::note("game #{$gameId} quiet update not started: " . $e->getMessage());
+        }
+
+        json_response(['ok' => true]);
+    }
+
+    /**
      * AJAX: ask the provider for fresh data on a game already in the
      * catalogue. Any signed-in user may request this — it updates shared
      * data from an external source rather than asserting anything new.

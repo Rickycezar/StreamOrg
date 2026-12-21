@@ -123,6 +123,22 @@ $arts = [
         . $r(156, 34, 70, 34, 'ha-warnbg', 8) . $path('M170 44l6 10h-12z', 'ha-warn-fill') . $bar(184, 47, 34, 'ha-warn')
         . $r(156, 80, 70, 34, 'ha-dangerbg', 8) . $dot(171, 97, 7, 'ha-danger-ring') . $path('M171 93v4l3 2', 'ha-stroke-danger') . $bar(184, 94, 34, 'ha-danger'),
 
+    'keys.custom' =>
+        implode('', array_map(static fn (int $x): string => sprintf('<rect x="%d" y="16" width="68" height="84" rx="8" class="ha-panel"/><circle cx="%d" cy="35" r="10" class="ha-soft"/>', $x, $x + 34), [12, 86, 160]))
+        . $r(41, 34, 10, 8, 'ha-accent', 2) . $path('M43 34v-3a3 3 0 0 1 6 0v3', 'ha-stroke-accent')
+        . $r(20, 54, 52, 16, 'ha-bg', 4)
+        . implode('', array_map(static fn (int $i): string => sprintf('<circle cx="%d" cy="62" r="2.5" class="ha-text"/>', 28 + $i * 7), range(0, 3)))
+        . $bar(55, 59.5, 12, 'ha-accent') . $bar(20, 80, 44, 'ha-text') . $bar(20, 89, 30)
+        . $path('M115 32h10M115 36h10M115 40h6', 'ha-stroke-accent')
+        . implode('', array_map(static fn (int $i): string => sprintf('<circle cx="98" cy="%d" r="3" class="ha-accent"/><rect x="105" y="%s" width="%d" height="5" rx="2.5" class="ha-text"/>', 60 + $i * 12, 57.5 + $i * 12, [36, 30, 38][$i]), range(0, 2)))
+        . $path('M190.5 33.5a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.2-1.5 2.3M194 42.5h.01', 'ha-stroke-accent')
+        . $bar(168, 54, 50, 'ha-text') . $bar(168, 63, 36)
+        . $r(168, 72, 52, 20, 'ha-okbg', 5) . $bar(174, 79.5, 30, 'ha-ok')
+        . implode('', array_map(static fn (int $i): string => sprintf(
+            '<rect x="%d" y="112" width="20" height="20" rx="5" class="%s"/><circle cx="%d" cy="122" r="4" class="%s"/>',
+            12 + $i * 28, $i === 2 ? 'ha-accent' : 'ha-bg', 22 + $i * 28, $i === 2 ? 'ha-white-fill' : 'ha-line'
+        ), range(0, 6)))
+        . $r(208, 112, 20, 20, 'ha-soft', 5) . $path('M218 127v-9M214 122l4-4 4 4', 'ha-stroke-accent'),
     'keys.transfers' =>
         $r(14, 38, 82, 70, 'ha-panel', 8) . $key(24, 52) . $bar(24, 84, 52, 'ha-text')
         . $path('M100 73h44', 'ha-stroke-accent-dash') . $path('M138 66l8 7-8 7', 'ha-stroke-accent')
@@ -260,6 +276,17 @@ $arts = [
         . $path('M108 75h24', 'ha-stroke-accent') . $path('M126 69l7 6-7 6', 'ha-stroke-accent')
         . $r(150, 56, 76, 60, 'ha-accent', 6) . $r(142, 44, 92, 18, 'ha-accent-dark', 5) . $r(182, 44, 12, 72, 'ha-white-fill', 0),
 
+    'giveaways.custom' =>
+        $r(14, 26, 84, 98, 'ha-panel', 10)
+        . $dot(56, 58, 18, 'ha-soft') . $path('M44 50h24v6h-24zM46 56h20v14h-20zM56 50v20M56 50c-4-8-12-6-9-1 1 2 6 1 9 1zM56 50c4-8 12-6 9-1-1 2-6 1-9 1z', 'ha-stroke-accent')
+        . $bar(32, 88, 48, 'ha-text') . $bar(38, 100, 36)
+        . $path('M102 75h14', 'ha-stroke-accent') . $path('M110 69l7 6-7 6', 'ha-stroke-accent')
+        . $r(124, 24, 102, 30, 'ha-bg', 6) . $r(132, 37, 12, 10, 'ha-accent', 2) . $path('M134 37v-3a4 4 0 0 1 8 0v3', 'ha-stroke-accent')
+        . implode('', array_map(static fn (int $i): string => sprintf('<circle cx="%d" cy="42" r="2.5" class="ha-text"/>', 154 + $i * 8), range(0, 4)))
+        . $path('M202 42c4-5 12-5 16 0-4 5-12 5-16 0z', 'ha-stroke-accent') . $dot(210, 42, 2.5, 'ha-accent')
+        . $r(124, 60, 102, 30, 'ha-bg', 6) . $dot(134, 69, 2.5, 'ha-accent') . $bar(140, 66.5, 60, 'ha-text') . $dot(134, 81, 2.5, 'ha-accent') . $bar(140, 78.5, 44)
+        . $r(124, 96, 102, 30, 'ha-bg', 6) . $r(132, 101, 54, 10, 'ha-soft', 5) . $bar(136, 103.5, 40, 'ha-accent')
+        . $r(144, 114, 74, 9, 'ha-panel', 4) . $bar(148, 116, 36, 'ha-text'),
     'giveaways.chat' =>
         $r(14, 20, 132, 110, 'ha-panel', 8)
         . $dot(30, 40, 7, 'ha-twitchbg') . $r(42, 34, 74, 12, 'ha-soft', 5) . $bar(48, 37.5, 52, 'ha-accent')

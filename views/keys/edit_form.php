@@ -74,7 +74,7 @@
         </label>
         <label class="grow">
             <span><?= e(__('ui.field.game')) ?></span>
-            <select name="game_id" data-picker="games">
+            <select name="game_id" data-picker="games" data-game-touch>
                 <option value="<?= (int) $key['game_id'] ?>" selected><?= e(game_name_text($key['game_title'])) ?></option>
             </select>
         </label>

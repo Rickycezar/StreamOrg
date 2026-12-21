@@ -340,6 +340,7 @@ final class UserAdminController
             $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
         });
         Avatars::forget($target['avatar_path'] ?? null);
+        CustomPrizeImages::forget($id);
 
         flash('success', sprintf(__('ui.message.user_deleted'), $target['username']));
         redirect('/admin/users');
