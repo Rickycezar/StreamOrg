@@ -10,6 +10,14 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
+## 0.7.6 — 2026-12-21
+
+Needs migration 092 (StreamOrg 0.18.9, already released).
+
+### Changed
+- `!prizes` names custom prizes (prizes that are not keys) by their name,
+  next to the games, in a giveaway's list of prizes.
+
 ## 0.7.5 — 2026-12-21
 
 Needs migration 090 (StreamOrg 0.18.8 is released first).
