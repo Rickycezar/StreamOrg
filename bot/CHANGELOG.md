@@ -10,6 +10,22 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
+## 0.7.5 — 2026-12-21
+
+Needs migration 090 (StreamOrg 0.18.8 is released first).
+
+### Added
+- Streams are recorded minute by minute: Twitch's viewer count, the
+  people in the chat, messages and people chatting, and the category,
+  each minute; and for each person, the minutes they were in the chat
+  and when they chatted.
+- A raid is kept with the category the raider was streaming and the one
+  the channel was streaming at that moment.
+
+### Changed
+- Raids are kept 12 months, like the statistics (other events still 90
+  days).
+
 ## 0.7.4 — 2026-12-16
 
 Needs migration 086 (StreamOrg 0.18.4 is released first).
