@@ -17,6 +17,10 @@ final class ViewerClips
 {
     public const SCOPE = 'clips:edit';
     public const BLOCKED_MAX = 500;
+
+    public const SECONDS_MIN = 5;
+    public const SECONDS_MAX = 60;
+    public const SECONDS_DEFAULT = 30;
     private const STATE = 'streamorg_clip_state';
 
     /** Whether the viewer area shows the clips page. */
@@ -222,6 +226,48 @@ final class ViewerClips
                 $add->execute([$userId, $login]);
             }
         });
+
+        ChatBot::notify();
+    }
+
+    /**
+     * A streamer's !clip settings: the clip's length in seconds, and
+     * whether the bot's own account clips for viewers who have not allowed
+     * clips.
+     *
+     * @return array{seconds: int, bot_fallback: bool}
+     */
+    public static function settings(int $userId): array
+    {
+        $stmt = Database::connection()->prepare('SELECT seconds, bot_fallback FROM bot_clip_settings WHERE user_id = ?');
+        $stmt->execute([$userId]);
+        $row = $stmt->fetch();
+
+        return [
+            'seconds'      => $row === false ? self::SECONDS_DEFAULT : (int) $row['seconds'],
+            'bot_fallback' => $row !== false && (bool) $row['bot_fallback'],
+        ];
+    }
+
+    /**
+     * Stores the !clip settings as posted (seconds, bot_fallback) and tells
+     * the bot.
+     *
+     * @param array<string,mixed> $posted
+     * @throws UserError
+     */
+    public static function saveSettings(int $userId, array $posted): void
+    {
+        $seconds = filter_var($posted['seconds'] ?? self::SECONDS_DEFAULT, FILTER_VALIDATE_INT);
+
+        if ($seconds === false || $seconds < self::SECONDS_MIN || $seconds > self::SECONDS_MAX) {
+            throw new UserError(sprintf(__('ui.viewer_clips.error_seconds'), self::SECONDS_MIN, self::SECONDS_MAX));
+        }
+
+        Database::connection()->prepare(
+            'INSERT INTO bot_clip_settings (user_id, seconds, bot_fallback) VALUES (?, ?, ?)
+             ON CONFLICT (user_id) DO UPDATE SET seconds = EXCLUDED.seconds, bot_fallback = EXCLUDED.bot_fallback, updated_at = now()'
+        )->execute([$userId, $seconds, !empty($posted['bot_fallback']) ? 'true' : 'false']);
 
         ChatBot::notify();
     }

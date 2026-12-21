@@ -139,6 +139,7 @@ final class DashboardController
 
         View::render('dashboard', [
             'missingScopes' => TwitchUser::missingScopes($userId),
+            'scopePopup'    => str_replace('.', '_', AppVersion::current()),
             'greeting'   => $hour < 5 ? 'evening' : ($hour < 12 ? 'morning' : ($hour < 18 ? 'afternoon' : 'evening')),
             'name'       => (string) (Auth::user()['display_name'] ?: Auth::user()['username']),
             'today'      => $today,

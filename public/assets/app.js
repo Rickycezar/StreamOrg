@@ -1682,6 +1682,32 @@
         if (planner) planner.calendar.refetchEvents();
     });
 
+    /**
+     * The home page's missing-permissions notice also comes up as a popup,
+     * once per version: showing it stores the version (notice.scopes), so
+     * it waits for the next release; the notice itself stays on the page
+     * until the permissions are given.
+     */
+    onPage(function () {
+        const notice = document.querySelector('[data-scope-popup]');
+        if (!notice) return;
+
+        const version = notice.dataset.scopePopup;
+        notice.removeAttribute('data-scope-popup');
+
+        const copy = notice.cloneNode(true);
+        const title = copy.querySelector('h2');
+        const body = openModal(title ? title.textContent : '', false);
+        if (!body) return;
+        if (title) title.remove();
+        copy.classList.remove('card');
+        copy.classList.add('scope-popup');
+        body.append(copy);
+
+        postJson('/preferences', { key: 'notice.scopes', value: JSON.stringify([version]) });
+        if (window.STREAMORG_PREFS) window.STREAMORG_PREFS['notice.scopes'] = [version];
+    });
+
     onPage(async function () {
         const root = document.querySelector('[data-planner]');
         if (!root) return;

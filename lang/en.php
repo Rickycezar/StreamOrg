@@ -473,6 +473,7 @@ return [
             'scope_clips_edit' => 'Clips from chat',
             'scope_moderator_manage_chat_messages' => 'Pinning fixed messages in chat',
             'scope_moderator_manage_shoutouts' => 'Twitch\'s /shoutout and automatic shoutouts',
+            'scopes_later' => 'Later',
         ],
 
         'weekday' => [
@@ -3369,7 +3370,7 @@ Variables: --viewers-accent, --viewers-text, --viewers-size',
             'given_people_hint' => 'Keys each person took: given directly, or won in a giveaway (a prize with extra keys counts each key). Waiting: links not used yet. Click a name to see their keys.',
             'gift_pick_one' => 'Choose a key or a custom prize to give.',
             'answer_locked' => 'This prize was already answered, and an answer cannot be changed.',
-            'bot_reconnect_for_scopes' => 'Connect the bot account again to give it the permissions it is missing: seeing follows and reading follower lists, Twitch\'s /shoutout and pinning fixed messages, in channels where it is a moderator.',
+            'bot_reconnect_for_scopes' => 'Connect the bot account again to give it the permissions it is missing: seeing follows and reading follower lists, Twitch\'s /shoutout and pinning fixed messages, in channels where it is a moderator, and making clips for viewers who have not allowed !clip.',
             'bot_timer_at_start_hint' => 'The first message goes out as soon as the bot sees you live (within a minute or so), without waiting for the interval or the chat messages. After that, it follows the interval as usual.',
         ],
         'channel_event' => [
@@ -4613,6 +4614,13 @@ Sonic Lost World GGGGG-HHHHH-IIIII',
             'blocked_label' => 'Twitch logins, one per line',
             'error_login' => '"%s" is not a Twitch login.',
             'error_many' => 'At most %d people.',
+            'settings_title' => '!clip',
+            'seconds' => 'Clip length (seconds)',
+            'seconds_help' => 'From %d to %d seconds; Twitch\'s own default is 30.',
+            'bot_fallback' => 'Clip with the bot\'s account for viewers who have not allowed clips',
+            'bot_fallback_help' => 'Without this, a viewer who never allowed clips on their clips page gets the link to do it. With it, the bot\'s account makes the clip instead, and Twitch shows the bot as the one who clipped. Your channel\'s clip settings on Twitch still apply to the bot.',
+            'bot_fallback_scope' => 'The bot\'s Twitch account does not allow making clips yet: an administrator must connect it again. Until then, viewers are asked for their permission as before.',
+            'error_seconds' => 'The clip length must be from %d to %d seconds.',
         ],
 
         'viewer_like' => [

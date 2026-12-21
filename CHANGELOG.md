@@ -5,6 +5,18 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.19.2 — 2026-12-21
+
+### Added
+- !clip settings on the Commands tab: the clip's length (5 to 60
+  seconds, 30 by default), and an option to clip with the bot's account
+  for viewers who have not allowed clips (Twitch then shows the bot as
+  the clipper). The bot account must be connected again on the admin
+  page for it.
+- The home page's missing-permissions notice also comes up as a popup,
+  once per version; "Later" keeps it away until the next one, while the
+  notice stays on the page until the permissions are given.
+
 ## 0.19.1 — 2026-12-21
 
 ### Added
