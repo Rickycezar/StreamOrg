@@ -576,6 +576,45 @@ test('!clip: asks for the permission with the clips page, makes the clip as the 
     await bot.stop();
 });
 
+test('!clip: the bot\'s account clips for who has not allowed it, when the streamer lets it, with the streamer\'s seconds', async () => {
+    const { bot, helix, store } = await started();
+    const recorded = [];
+    const tokens = [];
+    const clip = { userId: null, code: 'clip', trigger: 'clip', response: '🎬 @{user}: {link}', enabled: true, permission: 'everyone', cooldown: 0,
+        messages: { making: '', permission: '@{user} allow: {link}', denied: '', blocked: '@{user} blocked', offline: '@{user} offline' } };
+    const commands = await store.commands();
+
+    store.commands = async () => [...commands, clip];
+    store.account = async () => ({ ...(await modAccount()), scopes: ['moderator:manage:shoutouts', 'clips:edit'] });
+    store.clipPageUrls = async () => ({ en: 'https://streamorg.com/me/clips' });
+    store.clipSettings = async () => new Map([[9, { seconds: 45, botFallback: true }]]);
+    store.clipToken = async (twitchId, refused) => (twitchId === 'fan' && !refused ? 'stale' : null);
+    store.recordClip = async (userId, twitchId, login, outcome, clipId = null) => { recorded.push([login, outcome, clipId]); };
+    bot.helix.user = async (token, method, path, options) => {
+        if (path !== 'clips') return { status: 204, data: null };
+        tokens.push([token, options.query.duration]);
+        return token === 'stale' ? { status: 401, data: null } : { status: 202, data: { data: [{ id: 'BotClip' }] } };
+    };
+    helix.app = ((app) => async (method, path, options = {}) => (path === 'clips'
+        ? { status: 200, data: { data: [{ id: options.query.id, url: 'https://clips.twitch.tv/' + options.query.id }] } }
+        : app(method, path, options)))(helix.app);
+    await bot.load();
+    bot.clipChecks = [0];
+    const botToken = await bot.botToken();
+
+    await bot.onChat(chat('200', '!clip', [], 'Viewer', 'v1'));
+    await bot.onChat(chat('200', '!clip', [], 'Fan', 'fan'));
+
+    assert.deepEqual(tokens, [[botToken, 45], ['stale', 45], [botToken, 45]], 'No permission, or one Twitch no longer takes: the bot clips.');
+    assert.deepEqual(recorded, [['viewer', 'made', 'BotClip'], ['fan', 'made', 'BotClip']]);
+    assert.ok(store.logs.some((l) => /with the bot's account/.test(l.message)));
+
+    bot.clipSettings = new Map([[9, { seconds: 45, botFallback: false }]]);
+    await bot.onChat(chat('200', '!clip', [], 'Other', 'v2'));
+    assert.deepEqual(recorded.at(-1), ['other', 'permission', null], 'Switched off: the viewer is asked for the permission.');
+    await bot.stop();
+});
+
 test('badges: lead_moderator also reads as moderator', () => {
     assert.deepEqual(badgesOf({ badges: [{ set_id: 'lead_moderator', id: '1' }] }), { lead_moderator: '1', moderator: '1' });
 });

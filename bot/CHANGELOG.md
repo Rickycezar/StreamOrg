@@ -10,6 +10,16 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
+## 0.8.2 — 2026-12-21
+
+Needs migration 096 (StreamOrg 0.19.2, released first).
+
+### Added
+- !clip lasts the streamer's chosen seconds (5 to 60, 30 by default).
+- !clip can clip with the bot's account for viewers who have not allowed
+  clips, or whose permission Twitch no longer takes, when the streamer
+  switches it on and the bot's account allows clips.
+
 ## 0.8.1 — 2026-12-21
 
 Needs migration 095, like 0.8.0 (no new one).

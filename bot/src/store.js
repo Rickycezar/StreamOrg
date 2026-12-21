@@ -296,6 +296,18 @@ export class Store {
     }
 
     /** @returns {Promise<Map<number, Set<string>>>} per streamer, the logins kept from using !clip */
+    /**
+     * Each streamer's !clip settings: the clip's length and whether the
+     * bot's account clips for viewers who have not allowed it.
+     *
+     * @returns {Promise<Map<number, {seconds: number, botFallback: boolean}>>}
+     */
+    async clipSettings() {
+        const { rows } = await this.pool.query('SELECT user_id, seconds, bot_fallback FROM bot_clip_settings');
+
+        return new Map(rows.map((row) => [Number(row.user_id), { seconds: Number(row.seconds), botFallback: Boolean(row.bot_fallback) }]));
+    }
+
     async clipBlocked() {
         const { rows } = await this.pool.query('SELECT user_id, login FROM bot_clip_blocked');
         const out = new Map();

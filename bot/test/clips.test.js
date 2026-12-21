@@ -28,14 +28,14 @@ test('a clip is made with the caller\'s token and its title, and comes back once
     const result = await makeClip({ helix: h, token: async () => 'tok', broadcasterId: '200', title: 'Que jogada', checks: [0, 0], wait: noWait });
 
     assert.deepEqual(result, { outcome: 'made', clipId: 'Abc', url: 'https://clips.twitch.tv/Abc' });
-    assert.deepEqual(h.calls[0].query, { broadcaster_id: '200', title: 'Que jogada' });
+    assert.deepEqual(h.calls[0].query, { broadcaster_id: '200', duration: 30, title: 'Que jogada' });
     assert.equal(h.calls[0].token, 'tok');
 });
 
 test('a title Twitch refuses is dropped; an expired token is renewed once; no token asks for the permission', async () => {
     const refusedTitle = helix((n) => (n === 1 ? { status: 400, data: { message: 'bad title' } } : { status: 202, data: { data: [{ id: 'B' }] } }));
     assert.equal((await makeClip({ helix: refusedTitle, token: async () => 't', broadcasterId: '1', title: 'x', checks: [0], wait: noWait })).outcome, 'made');
-    assert.deepEqual(refusedTitle.calls[1].query, { broadcaster_id: '1' });
+    assert.deepEqual(refusedTitle.calls[1].query, { broadcaster_id: '1', duration: 30 });
 
     const asked = [];
     const expired = helix((n, o, token) => (token === 'old' ? { status: 401, data: null } : { status: 202, data: { data: [{ id: 'C' }] } }));
@@ -54,4 +54,14 @@ test('each refusal is told apart: offline, blocked by the channel, too many, and
     assert.equal(await outcome({ status: 429, data: null }), 'busy');
     assert.equal(await outcome({ status: 503, data: null }), 'failed');
     assert.equal(await outcome({ status: 202, data: { data: [{ id: 'D' }] } }, false), 'failed');
+});
+
+test('the clip lasts the streamer\'s seconds, kept within Twitch\'s 5 to 60', async () => {
+    const lengths = [];
+    for (const seconds of [45, 90, 2, undefined]) {
+        const h = helix(() => ({ status: 202, data: { data: [{ id: 'D' }] } }));
+        await makeClip({ helix: h, token: async () => 't', broadcasterId: '1', title: '', seconds, checks: [0], wait: noWait });
+        lengths.push(h.calls[0].query.duration);
+    }
+    assert.deepEqual(lengths, [45, 60, 5, 30]);
 });

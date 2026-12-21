@@ -36,7 +36,7 @@ import { FollowerCheck, FOLLOWERS_SCOPE } from './followers.js';
 import { ChatQueue } from './queue.js';
 import { OverlayReplies } from './overlays.js';
 import { AutoShoutouts, ready } from './shoutouts.js';
-import { makeClip, clipTitle } from './clips.js';
+import { makeClip, clipTitle, SECONDS_DEFAULT } from './clips.js';
 import { Helix } from './helix.js';
 import { Timers } from './timers.js';
 import { Tracker } from './tracker.js';
@@ -62,6 +62,7 @@ const CHAT = 'channel.chat.message';
 const NOTICES = 'channel.chat.notification';
 const FOLLOWS = 'channel.follow';
 const SHOUTOUTS = 'channel.shoutout.create';
+const CLIPS_SCOPE = 'clips:edit';
 const SHOUTOUT_READ_SCOPES = ['moderator:read:shoutouts', 'moderator:manage:shoutouts'];
 const RAID_SHOUTOUT_AFTER = 5_000;
 const WAIT_LOG_EVERY = 10 * 60_000;
@@ -136,6 +137,7 @@ export class Bot {
         this.setupUrls = {};
         this.clipUrls = {};
         this.clipBlocked = new Map();
+        this.clipSettings = new Map();
         this.clipping = new Set();
         this.clipChecks = null;
         this.droppedAt = new Map();
@@ -275,6 +277,7 @@ export class Bot {
         this.setupUrls = await this.store.profileSetupUrls?.() || {};
         this.clipUrls = await this.store.clipPageUrls?.() || {};
         this.clipBlocked = await this.store.clipBlocked?.() || new Map();
+        this.clipSettings = await this.store.clipSettings?.() || new Map();
 
         const channels = await this.store.channels();
         this.channels = new Map(channels.map((c) => [c.twitchId, { ...c, locale: c.locale || 'en', timezone: validTimezone(c.timezone || 'UTC') }]));
@@ -836,7 +839,10 @@ export class Bot {
      * clips.js), its link posted by the bot. Who never allowed clips gets
      * the link to their clips page; who is on the streamer's block list
      * gets the "denied" message, if any; Twitch saying no gets the reason.
-     * One clip at a time per person per channel.
+     * When the streamer allows it, the bot's own account clips instead for
+     * who never allowed clips (or whose permission Twitch no longer
+     * takes). The clip lasts the streamer's chosen seconds. One clip at a
+     * time per person per channel.
      */
     async clip(channel, command, user, text, id, locale) {
         const login = String(user.login || '').toLowerCase();
@@ -857,10 +863,20 @@ export class Bot {
         this.clipping.add(busyKey);
 
         try {
+            const settings = this.clipSettings.get(channel.userId) || { seconds: SECONDS_DEFAULT, botFallback: false };
+            const byBot = settings.botFallback && (this.account?.scopes || []).includes(CLIPS_SCOPE);
             const first = await this.store.clipToken(user.id, null, this.fetch).catch(() => null);
             const page = this.clipUrls[locale] || this.clipUrls.en || Object.values(this.clipUrls)[0] || '';
+            const options = {
+                helix: this.helix,
+                broadcasterId: channel.twitchId,
+                title: clipTitle(text),
+                seconds: settings.seconds,
+                ...(this.clipChecks ? { checks: this.clipChecks, wait: async () => {} } : {}),
+            };
+            const botClip = () => makeClip({ ...options, token: (refused) => (refused ? Promise.resolve(null) : this.botToken()) });
 
-            if (!first) {
+            if (!first && !byBot) {
                 await this.store.recordClip(channel.userId, user.id, login, 'permission').catch(() => {});
                 await tell(messages.permission, { link: page });
                 return;
@@ -868,19 +884,21 @@ export class Bot {
 
             tell(messages.making);
 
-            const result = await makeClip({
-                helix: this.helix,
-                token: (refused) => (refused ? this.store.clipToken(user.id, refused, this.fetch) : Promise.resolve(first)),
-                broadcasterId: channel.twitchId,
-                title: clipTitle(text),
-                ...(this.clipChecks ? { checks: this.clipChecks, wait: async () => {} } : {}),
-            });
+            let result = first
+                ? await makeClip({ ...options, token: (refused) => (refused ? this.store.clipToken(user.id, refused, this.fetch) : Promise.resolve(first)) })
+                : await botClip();
+            let viaBot = !first;
+
+            if (result.outcome === 'permission' && first && byBot) {
+                result = await botClip();
+                viaBot = true;
+            }
 
             await this.store.recordClip(channel.userId, user.id, login, result.outcome, result.clipId).catch(() => {});
 
             if (result.outcome === 'made') {
                 await tell(command.response, { link: result.url });
-                await this.store.log(channel.userId, 'info', 'Made a clip with !clip');
+                await this.store.log(channel.userId, 'info', viaBot ? 'Made a clip with !clip, with the bot\'s account' : 'Made a clip with !clip');
                 return;
             }
 

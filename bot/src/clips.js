@@ -3,7 +3,10 @@
  * viewer's, given on their StreamOrg clips page, or a streamer's channel
  * connection), so Twitch credits them as the clip's author. The words
  * after the command become the clip's title (Twitch takes the stream's
- * title when there are none, or when it refuses the one given).
+ * title when there are none, or when it refuses the one given). The
+ * streamer picks the length (5 to 60 seconds; Twitch's default is 30).
+ * A streamer can let the bot's own account clip for a viewer who has not
+ * allowed it; Twitch then credits the bot.
  *
  * Twitch answers at once with the clip's id, then needs about 15 seconds
  * to finish it: the clip is only real once Twitch lists it. Every way
@@ -11,6 +14,10 @@
  */
 
 export const TITLE_MAX = 100;
+
+export const SECONDS_MIN = 5;
+export const SECONDS_MAX = 60;
+export const SECONDS_DEFAULT = 30;
 
 /** How long to wait before each check that the clip exists (Twitch: about 15 seconds). */
 export const CLIP_CHECKS = [8000, 5000, 5000, 7000];
@@ -28,15 +35,16 @@ export function clipTitle(text) {
  * Creates a clip of the channel's live with the caller's token.
  *
  * @param {{helix: object, token: (refused: ?string) => Promise<?string>, broadcasterId: string, title: string,
- *          checks?: number[], wait?: (ms: number) => Promise<void>}} options
+ *          seconds?: number, checks?: number[], wait?: (ms: number) => Promise<void>}} options
  * @returns {Promise<{outcome: 'made'|'permission'|'offline'|'blocked'|'busy'|'failed', clipId: ?string, url: ?string}>}
  */
-export async function makeClip({ helix, token, broadcasterId, title, checks = CLIP_CHECKS, wait = sleep }) {
+export async function makeClip({ helix, token, broadcasterId, title, seconds = SECONDS_DEFAULT, checks = CLIP_CHECKS, wait = sleep }) {
+    const duration = Math.min(SECONDS_MAX, Math.max(SECONDS_MIN, Math.round(Number(seconds) || SECONDS_DEFAULT)));
     let current = await token(null).catch(() => null);
     if (!current) return { outcome: 'permission', clipId: null, url: null };
 
     const create = (withTitle) => helix.user(current, 'POST', 'clips', {
-        query: { broadcaster_id: broadcasterId, ...(withTitle && title ? { title } : {}) },
+        query: { broadcaster_id: broadcasterId, duration, ...(withTitle && title ? { title } : {}) },
     });
 
     let result = await create(true);
