@@ -10,6 +10,26 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
+## 0.8.0 — 2026-12-21
+
+Needs migration 095 (StreamOrg 0.19.0, released first).
+
+### Added
+- Fixed messages: posts a content's fixed message and pins it while the
+  content is live (as a moderator, or with the streamer's permission),
+  unpins it when it is over; the site wakes it right after "Send to
+  Twitch".
+- Automatic shoutouts wait for the stream's minimum time and viewers, or
+  the maximum wait, and only answer the channel's own chat message.
+- "Wait for Twitch's /shoutout" for automatic shoutouts.
+- Follows the /shoutouts given on Twitch (channel.shoutout.create) so an
+  automatic shoutout never repeats one.
+- Auto messages can post their first message when the stream starts.
+
+### Changed
+- Raids are shouted out every time, about 5 seconds after the raid alert
+  ends; manual and raid shoutouts count as given for the automatic one.
+
 ## 0.7.6 — 2026-12-21
 
 Needs migration 092 (StreamOrg 0.18.9, already released).
