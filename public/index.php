@@ -313,7 +313,6 @@ $routes = [
         '/me/game/public'    => [ViewerAccountController::class, 'publicProfile'],
         '/me/public/background' => [ViewerAccountController::class, 'background'],
         '/me/clips/revoke'   => [ViewerAccountController::class, 'clipsRevoke'],
-        '/bot/clip-blocked'  => [BotController::class, 'saveClipBlocked'],
         '/admin/cosmetics/item' => [CosmeticsAdminController::class, 'item'],
         '/admin/cosmetics/grant' => [CosmeticsAdminController::class, 'grant'],
         '/admin/cosmetics/revoke' => [CosmeticsAdminController::class, 'revoke'],

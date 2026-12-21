@@ -10,6 +10,15 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
+## 0.8.3 — 2026-12-21
+
+Needs migration 097 (StreamOrg 0.19.3, released first).
+
+### Added
+- After a clip made with the bot's account, the viewer also gets the
+  link to allow clips under their own name, unless the streamer turned
+  it off.
+
 ## 0.8.2 — 2026-12-21
 
 Needs migration 096 (StreamOrg 0.19.2, released first).

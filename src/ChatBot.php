@@ -387,6 +387,39 @@ final class ChatBot
     }
 
     /**
+     * Whether a command as posted differs from how it works in the channel
+     * now, so a form that also carries other settings (!clip's) only makes
+     * the streamer's own version when the command itself was changed.
+     *
+     * @param array<string,mixed> $command as commandFromInput() reads it
+     */
+    public static function commandChanged(int $userId, string $code, array $command): bool
+    {
+        $current = self::commandsFor($userId)[$code] ?? null;
+
+        if ($current === null) {
+            return true;
+        }
+
+        foreach ($command as $key => $value) {
+            $was = $current[$key] ?? null;
+
+            if ($key === 'messages') {
+                $value = array_filter((array) $value, static fn ($v): bool => $v !== '');
+                $was = array_filter((array) $was, static fn ($v): bool => $v !== '');
+                ksort($value);
+                ksort($was);
+            }
+
+            if ($value != $was) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Reads a command form, with the built-in's further messages.
      *
      * @return array{trigger:string, response:string, is_enabled:bool, permission:string, cooldown_seconds:int, messages:array<string,string>}

@@ -7,10 +7,11 @@
  * @var bool $personal whether a streamer's own version exists (offers "back to default")
  * @var bool $streamer whether this is the streamer's form (not the admin's defaults)
  * @var ?string $locale the language of the default being edited (admin only)
+ * @var ?array $clip !clip's own settings and block list (the streamer's !clip only)
  */
 $placeholders = implode(' ', array_map(static fn (string $p): string => '{' . $p . '}', ChatBot::CODES[$code]));
 ?>
-<form method="post" action="<?= e(url($action)) ?>" class="card bot-command">
+<form method="post" action="<?= e(url($action)) ?>" class="card bot-command" <?= !empty($clip) ? 'id="command-clip"' : '' ?>>
     <?= Csrf::field() ?>
     <input type="hidden" name="code" value="<?= e($code) ?>">
     <?php if (!empty($locale)): ?><input type="hidden" name="locale" value="<?= e($locale) ?>"><?php endif; ?>
@@ -68,6 +69,9 @@ $placeholders = implode(' ', array_map(static fn (string $p): string => '{' . $p
                 </label>
             <?php endforeach; ?>
         </details>
+    <?php endif; ?>
+    <?php if (!empty($clip)): ?>
+        <?= View::partial('bot/clip_options', ['settings' => $clip['settings'], 'blocked' => $clip['blocked'], 'prefix' => $prefix]) ?>
     <?php endif; ?>
     <label class="inline">
         <input type="checkbox" name="is_enabled" value="1" <?= $command['is_enabled'] ? 'checked' : '' ?>>
