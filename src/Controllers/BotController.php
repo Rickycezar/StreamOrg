@@ -179,6 +179,7 @@ final class BotController
             'commands'    => ChatBot::commandsFor($userId),
             'custom'      => ChatBot::customCommands($userId),
             'clipBlocked' => ViewerClips::blocked($userId),
+            'clipSettings' => ViewerClips::settings($userId),
         ]);
     }
 
@@ -225,14 +226,17 @@ final class BotController
         redirect('/bot/shoutouts');
     }
 
-    /** POST /bot/clip-blocked — the viewers kept from using !clip in the streamer's channel. */
+    /** POST /bot/clip-blocked — the !clip settings and the viewers kept from using it in the streamer's channel. */
     public static function saveClipBlocked(): void
     {
         Auth::requireLogin();
         Csrf::verify();
 
         try {
-            ViewerClips::saveBlocked((int) Auth::id(), (string) ($_POST['logins'] ?? ''));
+            Database::transaction(static function (): void {
+                ViewerClips::saveSettings((int) Auth::id(), $_POST);
+                ViewerClips::saveBlocked((int) Auth::id(), (string) ($_POST['logins'] ?? ''));
+            });
             flash('success', __('ui.message.saved'));
         } catch (UserError $e) {
             flash('error', $e->getMessage());

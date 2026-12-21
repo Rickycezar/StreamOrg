@@ -4593,3 +4593,6 @@ form.is-locked .shoutout-body { opacity: .55; }
 .scope-nudge h2 { margin: 0 0 .3rem; font-size: 1rem; }
 .scope-nudge p { margin: 0 0 .3rem; }
 .scope-nudge ul { margin: 0; padding-left: 1.2rem; }
+.scope-nudge-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.scope-nudge:not(.scope-popup) [data-close-modal] { display: none; }
+.scope-popup { display: grid; gap: 1rem; border: 0; padding: 0; margin: 0; }

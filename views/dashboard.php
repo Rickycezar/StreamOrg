@@ -2,7 +2,9 @@
 /** @var string $greeting @var string $name @var DateTimeImmutable $today @var array $todayItems
  *  @var ?array $streamDay @var bool $hasSchedule @var string $pickStart @var array $backlog
  *  @var array $upcoming @var array $attention @var ?string $twitchLogin @var ?array $onAir
- *  @var list<string> $missingScopes Twitch permissions the site asks for that the streamer's connection lacks */
+ *  @var list<string> $missingScopes Twitch permissions the site asks for that the streamer's connection lacks
+ *  @var string $scopePopup this version, as stored once its missing-permissions popup was shown */
+$scopeSeen = (PreferenceController::all()['notice.scopes'][0] ?? null) === ($scopePopup ?? '');
 
 $zone  = new DateTimeZone(date_default_timezone_get());
 $local = static fn (string $at): DateTimeImmutable => (new DateTimeImmutable($at))->setTimezone($zone);
@@ -38,7 +40,7 @@ $kindLabel = [
 </header>
 
 <?php if (($missingScopes ?? []) !== []): ?>
-    <section class="card scope-nudge">
+    <section class="card scope-nudge" <?= $scopeSeen ? '' : 'data-scope-popup="' . e($scopePopup) . '"' ?>>
         <div>
             <h2><?= e(__('ui.dashboard.scopes_title')) ?></h2>
             <p class="muted small"><?= e(__('ui.dashboard.scopes_text')) ?></p>
@@ -48,7 +50,10 @@ $kindLabel = [
                 <?php endforeach; ?>
             </ul>
         </div>
-        <a class="btn primary" href="<?= e(url('/profile/twitch/connect')) ?>" data-turbo="false"><?= e(__('ui.auto_shoutout.locked_permission_fix')) ?></a>
+        <div class="scope-nudge-actions">
+            <a class="btn primary" href="<?= e(url('/profile/twitch/connect')) ?>" data-turbo="false"><?= e(__('ui.auto_shoutout.locked_permission_fix')) ?></a>
+            <button type="button" class="btn" data-close-modal><?= e(__('ui.dashboard.scopes_later')) ?></button>
+        </div>
     </section>
 <?php endif; ?>
 

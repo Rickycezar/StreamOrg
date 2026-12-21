@@ -4,7 +4,8 @@ declare(strict_types=1);
 /**
  * Per-user interface preferences: which table columns are hidden on which
  * screen (columns.<table>), their order (columns.<table>.order), and
- * whether lists show as a table or as cards (view.mode).
+ * whether lists show as a table or as cards (view.mode), and the version
+ * whose missing-permissions popup was already shown (notice.scopes).
  */
 final class PreferenceController
 {
@@ -70,10 +71,10 @@ final class PreferenceController
         json_response(['ok' => true]);
     }
 
-    /** columns.<table> or columns.<table>.order, for a table that has a column chooser, or view.mode. */
+    /** columns.<table> or columns.<table>.order, for a table that has a column chooser, view.mode or notice.scopes. */
     public static function allowed(string $key): bool
     {
-        return $key === 'view.mode' || (bool) preg_match('/^columns\.(' . implode('|', self::TABLES) . ')(\.order)?$/', $key);
+        return $key === 'view.mode' || $key === 'notice.scopes' || (bool) preg_match('/^columns\.(' . implode('|', self::TABLES) . ')(\.order)?$/', $key);
     }
 
     /**

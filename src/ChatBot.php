@@ -24,10 +24,13 @@ final class ChatBot
      * where the streamer made it a moderator, the chatter list, the
      * followers and Twitch's own /shoutout.
      */
-    public const SCOPES = 'user:read:chat user:write:chat user:bot moderator:read:chatters moderator:read:followers moderator:manage:shoutouts moderator:manage:chat_messages';
+    public const SCOPES = 'user:read:chat user:write:chat user:bot moderator:read:chatters moderator:read:followers moderator:manage:shoutouts moderator:manage:chat_messages clips:edit';
 
     /** The scope Twitch's /shoutout needs on the bot's account. */
     public const SHOUTOUT_SCOPE = 'moderator:manage:shoutouts';
+
+    /** Lets the bot's own account clip for viewers who have not allowed !clip, where the streamer lets it. */
+    public const CLIPS_SCOPE = 'clips:edit';
 
     /** Most channels on a streamer's automatic shoutout list. */
     public const AUTO_SHOUTOUT_MAX = 200;
@@ -858,6 +861,11 @@ final class ChatBot
     }
 
     /** Whether the bot's Twitch account allows Twitch's /shoutout (connected with its scope). */
+    public static function canClip(): bool
+    {
+        return in_array(self::CLIPS_SCOPE, preg_split('/\s+/', (string) (self::account()['scopes'] ?? '')) ?: [], true);
+    }
+
     public static function canTwitchShoutout(): bool
     {
         return in_array(self::SHOUTOUT_SCOPE, preg_split('/\s+/', (string) (self::account()['scopes'] ?? '')) ?: [], true);

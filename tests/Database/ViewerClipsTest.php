@@ -4,7 +4,8 @@ declare(strict_types=1);
 /**
  * !clip on the site: a streamer's block list (cleaned up, replaced as a
  * whole), the channels a viewer can clip in (the bot there, the command
- * on, not blocked), and the permission as the clips page sees it.
+ * on, not blocked), the permission as the clips page sees it, and the
+ * clip's length and bot fallback settings.
  */
 final class ViewerClipsTest extends DatabaseTestCase
 {
@@ -30,6 +31,28 @@ final class ViewerClipsTest extends DatabaseTestCase
 
         $this->expectException(UserError::class);
         ViewerClips::saveBlocked($streamer, 'not-a-login!');
+    }
+
+    public function testTheClipSettingsStartAtTwitchsDefaultAndStayWithinItsRange(): void
+    {
+        $streamer = $this->createUser('phpunit_clip_settings');
+
+        self::assertSame(['seconds' => 30, 'bot_fallback' => false], ViewerClips::settings($streamer));
+
+        ViewerClips::saveSettings($streamer, ['seconds' => '45', 'bot_fallback' => '1']);
+        self::assertSame(['seconds' => 45, 'bot_fallback' => true], ViewerClips::settings($streamer));
+
+        ViewerClips::saveSettings($streamer, ['seconds' => '60']);
+        self::assertSame(['seconds' => 60, 'bot_fallback' => false], ViewerClips::settings($streamer), 'An unticked box turns it off.');
+
+        foreach (['4', '61', 'x'] as $wrong) {
+            try {
+                ViewerClips::saveSettings($streamer, ['seconds' => $wrong]);
+                self::fail($wrong . ' was taken');
+            } catch (UserError) {
+                self::assertSame(60, ViewerClips::settings($streamer)['seconds']);
+            }
+        }
     }
 
     public function testThePermissionAsTheClipsPageSeesIt(): void
