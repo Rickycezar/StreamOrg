@@ -53,6 +53,12 @@ export class Tracker {
         return this.live.get(twitchId)?.at.broadcastId ?? null;
     }
 
+    /** @returns {?{startedAt: number, viewers: ?number}} when the live began and Twitch's viewer count at the last check, or null when not live */
+    liveInfo(twitchId) {
+        const live = this.live.get(twitchId);
+        return live ? { startedAt: live.startedAt, viewers: live.viewers } : null;
+    }
+
     /** Whether a channel is being recorded right now (live, as of the last check). */
     isLive(twitchId) {
         return this.live.has(twitchId);
@@ -136,7 +142,12 @@ export class Tracker {
         const sameBroadcast = previous && previous.at.broadcastId === broadcastId;
         const seconds = sameBroadcast ? Math.min(now - previous.sampledAt, 2 * this.intervalMs) / 1000 : this.intervalMs / 1000;
 
-        this.live.set(channel.twitchId, { at, sampledAt: now });
+        this.live.set(channel.twitchId, {
+            at,
+            sampledAt: now,
+            startedAt: Date.parse(stream.started_at),
+            viewers: Number.isFinite(Number(stream.viewer_count)) ? Number(stream.viewer_count) : null,
+        });
 
         const counted = this.messages.get(channel.twitchId) || new Map();
         this.messages.delete(channel.twitchId);

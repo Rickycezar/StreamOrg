@@ -22,12 +22,48 @@ declare(strict_types=1);
  * the end of the current day, in the user's time zone, so a stream that
  * crosses midnight still finds the evening's plans.
  *
+ * A content that starts this way and was never sent to Twitch through
+ * StreamOrg gets its title and tags sent on its own, and the chat bot is
+ * woken to pin its fixed message.
+ *
  * Every action is written to twitch_live_log.
  */
 final class LiveTracker
 {
     /** Twitch's own "Just Chatting" category: matches content without games. */
     public const JUST_CHATTING = '509658';
+
+    /** @var list<array{int, int, DateTimeImmutable}> content started in the current transaction, for afterCommit() */
+    private static array $started = [];
+
+    /**
+     * What waits for the transaction to be committed, so Twitch is never
+     * called while the connection is locked: content that started and
+     * was never sent to Twitch gets its title and tags sent, and the chat
+     * bot is woken to pin its fixed message. Call it after the commit.
+     */
+    public static function afterCommit(): void
+    {
+        $started      = self::$started;
+        self::$started = [];
+
+        foreach ($started as [$userId, $streamId, $at]) {
+            self::sendUnsent($userId, $streamId, $at);
+            ChatBot::wakePins($userId);
+        }
+    }
+
+    /** Whether afterCommit() has anything to do. */
+    public static function hasPending(): bool
+    {
+        return self::$started !== [];
+    }
+
+    /** Forgets what afterCommit() would do (the transaction was rolled back). */
+    public static function discard(): void
+    {
+        self::$started = [];
+    }
 
     public static function online(int $userId, DateTimeImmutable $at, ?string $categoryId = null, ?string $categoryName = null): void
     {
@@ -231,6 +267,7 @@ final class LiveTracker
             )->execute([$at->format(DATE_ATOM), $stream['id'], $userId]);
 
             self::log($userId, 'started', (int) $stream['id'], $stream['title'], $at);
+            self::$started[] = [$userId, (int) $stream['id'], $at];
 
             return;
         }
@@ -344,6 +381,33 @@ final class LiveTracker
         $row = $stmt->fetch();
 
         return $row === false ? null : $row;
+    }
+
+    /**
+     * A content that starts without its title and tags having been sent to
+     * Twitch through StreamOrg gets them sent now, the category left as
+     * the channel has it (it is what started the content). A refusal (a
+     * title too long, Twitch not answering) is only logged.
+     */
+    private static function sendUnsent(int $userId, int $streamId, DateTimeImmutable $at): void
+    {
+        $stmt = Database::connection()->prepare('SELECT title, twitch_pushed_at FROM streams WHERE id = ? AND user_id = ?');
+        $stmt->execute([$streamId, $userId]);
+        $row = $stmt->fetch();
+
+        if ($row === false || $row['twitch_pushed_at'] !== null) {
+            return;
+        }
+
+        try {
+            TwitchPush::push($userId, $streamId, 'keep');
+            self::log($userId, 'sent', $streamId, (string) $row['title'], $at);
+        } catch (UserError $e) {
+            self::log($userId, 'send_failed', $streamId, $e->getMessage(), $at);
+        } catch (Throwable $e) {
+            ErrorLog::note('Live tracker send: ' . $e->getMessage());
+            self::log($userId, 'send_failed', $streamId, null, $at);
+        }
     }
 
     private static function log(int $userId, string $kind, ?int $streamId, ?string $detail, DateTimeImmutable $at): void

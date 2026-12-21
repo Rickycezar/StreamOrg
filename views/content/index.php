@@ -319,6 +319,7 @@ $fcLocale = strtolower(Lang::locale()) === 'pt-br' ? 'pt-br' : 'en';
                 <span class="visually-hidden"><?= e(__('ui.field.notes')) ?></span>
                 <textarea name="notes" rows="2"></textarea>
             </label>
+            <?= View::partial('content/pin_field', ['value' => '']) ?>
         </fieldset>
 
         <button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button>
@@ -540,6 +541,7 @@ $fcLocale = strtolower(Lang::locale()) === 'pt-br' ? 'pt-br' : 'en';
                                         <input type="text" name="notes" value="<?= e($row['notes'] ?? '') ?>">
                                     </label>
                                 </div>
+                                <?= View::partial('content/pin_field', ['value' => (string) ($row['pin_message'] ?? '')]) ?>
                             </fieldset>
                             <div class="editrow-actions">
                                 <button type="submit" class="btn primary small"><?= e(__('ui.action.save')) ?></button>

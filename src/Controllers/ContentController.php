@@ -112,7 +112,7 @@ final class ContentController
         $stmt->execute(['user' => $userId]);
         $backlog = $stmt->fetchAll();
 
-        $sql = "SELECT s.id, s.title, s.title_template, s.collab_session_id, s.status, s.scheduled_start, s.deadline, s.ended_at, s.vod_url, s.notes, s.planned_minutes,
+        $sql = "SELECT s.id, s.title, s.title_template, s.collab_session_id, s.status, s.scheduled_start, s.deadline, s.ended_at, s.vod_url, s.notes, s.pin_message, s.planned_minutes,
                        s.category_id, s.category_name, s.created_at,
                        sp.code AS platform_code,
                        count(sg.game_id)                                     AS game_count,
@@ -301,8 +301,8 @@ final class ContentController
         try {
             $stmt = $pdo->prepare(
                 'INSERT INTO streams (user_id, streaming_platform_id, title, title_template, status,
-                                      scheduled_start, deadline, notes, category_id, category_name, planned_minutes)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id'
+                                      scheduled_start, deadline, notes, category_id, category_name, planned_minutes, pin_message)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id'
             );
             $stmt->execute([
                 Auth::id(),
@@ -316,6 +316,7 @@ final class ContentController
                 $category[0],
                 $category[1],
                 ContentDefaults::minutesFromInput((string) ($_POST['planned_minutes'] ?? '')),
+                self::postedPinMessage(),
             ]);
 
             $streamId = (int) $stmt->fetchColumn();
@@ -753,7 +754,8 @@ final class ContentController
                 SET title = :title, streaming_platform_id = :platform, status = :status,
                     scheduled_start = :scheduled, deadline = :deadline,
                     planned_minutes = coalesce(:minutes, planned_minutes),
-                    vod_url = :vod, notes = :notes, title_template = :template
+                    vod_url = :vod, notes = :notes, title_template = :template,
+                    pin_message = CASE WHEN :pin_sent THEN :pin ELSE pin_message END
               WHERE id = :id AND user_id = :user'
         );
 
@@ -767,6 +769,8 @@ final class ContentController
             'minutes'   => $minutes,
             'vod'       => safe_url($_POST['vod_url'] ?? null),
             'notes'     => trim((string) ($_POST['notes'] ?? '')) ?: null,
+            'pin_sent'  => array_key_exists('pin_message', $_POST) ? 'true' : 'false',
+            'pin'       => self::postedPinMessage(),
             'id'        => $id,
             'user'      => Auth::id(),
         ]);
@@ -917,6 +921,7 @@ final class ContentController
 
         try {
             $plan = TwitchPush::push((int) Auth::id(), $id, (string) ($_POST['category'] ?? '') ?: null);
+            ChatBot::wakePins((int) Auth::id());
         } catch (UserError $e) {
             json_response(['ok' => false, 'error' => $e->getMessage()], 400);
         } catch (Throwable $e) {
@@ -1169,5 +1174,21 @@ final class ContentController
             'item'  => self::plannerItem($stmt->fetch()),
             'label' => $when === null ? null : fmt_datetime($when->format(DATE_ATOM)),
         ]);
+    }
+
+    /**
+     * The message to pin in chat while the content is live, as posted:
+     * one line (Twitch posts a single line), at most 500 characters; none
+     * when its checkbox is off (the text is dropped with it).
+     */
+    private static function postedPinMessage(): ?string
+    {
+        if (($_POST['pin_on'] ?? '') !== '1') {
+            return null;
+        }
+
+        $text = trim((string) preg_replace('/\s+/u', ' ', (string) ($_POST['pin_message'] ?? '')));
+
+        return $text === '' ? null : mb_substr($text, 0, 500);
     }
 }

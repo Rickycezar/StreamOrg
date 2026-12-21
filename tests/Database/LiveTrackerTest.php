@@ -10,6 +10,7 @@ final class LiveTrackerTest extends DatabaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        LiveTracker::discard();
 
         $this->user = $this->createUser('phpunit_live');
         $this->pdo->prepare("UPDATE users SET timezone = 'America/Sao_Paulo' WHERE id = ?")->execute([$this->user]);
@@ -72,6 +73,31 @@ final class LiveTrackerTest extends DatabaseTestCase
         self::assertSame(['status' => 'done', 'dated' => true, 'started' => true, 'ended' => true], $this->stateOf($first));
         self::assertSame('live', $this->stateOf($second)['status']);
         self::assertSame('222', $this->pdo->query("SELECT category_id FROM user_twitch_categories WHERE game_id = {$knight}")->fetchColumn());
+    }
+
+    public function testStartedContentWaitsForTheCommitAndIsNotSentTwice(): void
+    {
+        $hades = $this->game('Hades', '111');
+        $run   = $this->content('Hades run', 'planned', '+20 hours', [$hades]);
+        $this->pdo->prepare('UPDATE streams SET twitch_pushed_at = now() WHERE id = ?')->execute([$run]);
+
+        LiveTracker::online($this->user, $this->at('+19 hours 55 minutes'), '111', 'Hades');
+        self::assertTrue(LiveTracker::hasPending());
+
+        LiveTracker::afterCommit();
+        self::assertFalse(LiveTracker::hasPending());
+        self::assertSame(0, (int) $this->pdo->query("SELECT count(*) FROM twitch_live_log WHERE stream_id = {$run} AND kind IN ('sent', 'send_failed')")->fetchColumn());
+    }
+
+    public function testARolledBackEventLeavesNothingToDo(): void
+    {
+        $hades = $this->game('Hades', '111');
+        $this->content('Hades run', 'planned', '+20 hours', [$hades]);
+
+        LiveTracker::online($this->user, $this->at('+19 hours 55 minutes'), '111', 'Hades');
+        LiveTracker::discard();
+
+        self::assertFalse(LiveTracker::hasPending());
     }
 
     public function testNoMatchMeansChattingUntilTheNextChange(): void

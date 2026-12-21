@@ -4438,6 +4438,16 @@ td .delta { margin-left: .35rem; }
 .shoutout-chips .chip { cursor: pointer; font: inherit; font-size: .85rem; }
 .shoutout-chips .chip.active .chip-plus { display: none; }
 .shoutout-chips .chip.active::before { content: '✓ '; }
+.shoutout-summary { margin: .25rem 0 .4rem; padding: .5rem .75rem; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 6px; }
+.shoutout-summary.is-invalid { border-left-color: var(--danger); background: var(--danger-bg); }
+.shoutout-wait { margin: .4rem 0 .2rem 1.6rem; }
+.shoutout-body { border: 0; margin: 0; padding: 0; min-width: 0; }
+.shoutout-lock { border-color: var(--warn-border); }
+.shoutout-lock h2 { margin: 0 0 .3rem; }
+.shoutout-lock-steps { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .6rem; }
+.shoutout-lock-steps li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; padding: .6rem .8rem; border: 1px solid var(--border); border-radius: 8px; }
+.shoutout-lock-steps form { margin: 0; }
+form.is-locked .shoutout-body { opacity: .55; }
 .stats-table th .sort-link { color: inherit; text-decoration: none; white-space: nowrap; }
 .stats-table th.sorted .sort-link { color: var(--accent); }
 .stats-events li { padding: .35rem 0; border-bottom: 1px solid var(--border-soft); }

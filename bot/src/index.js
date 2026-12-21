@@ -19,7 +19,8 @@ pool.on('error', (e) => console.error('database:', e.message));
 /**
  * Keeps a connection LISTENing on streamorg_bot, reconnecting when it
  * drops. A change is passed on once a burst of them settles; a message to
- * post ('outbox') right away.
+ * post ('outbox') and a streamer's fixed message to pin ('pins:<user id>')
+ * right away.
  */
 async function listen(onChange) {
     let timer = null;
@@ -31,7 +32,7 @@ async function listen(onChange) {
     const connect = async () => {
         const client = new pg.Client(config.database);
 
-        client.on('notification', (message) => (message.payload === 'outbox' ? onChange('outbox') : debounced()));
+        client.on('notification', (message) => (message.payload === 'outbox' || message.payload.startsWith('pins:') ? onChange(message.payload) : debounced()));
         client.on('error', () => {});
         client.on('end', () => setTimeout(() => connect().catch(() => {}), 5000));
 

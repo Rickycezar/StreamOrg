@@ -37,6 +37,11 @@ $value = static fn (string $key, mixed $default) => $timer[$key] ?? $default;
         </label>
     </div>
     <label class="inline">
+        <input type="checkbox" name="at_start" value="1" <?= $value('at_start', false) ? 'checked' : '' ?>>
+        <span><?= e(__('ui.field.bot_timer_at_start')) ?></span>
+    </label>
+    <p class="muted small"><?= e(__('ui.message.bot_timer_at_start_hint')) ?></p>
+    <label class="inline">
         <input type="checkbox" name="is_enabled" value="1" <?= $value('is_enabled', true) ? 'checked' : '' ?>>
         <span><?= e(__('ui.field.enabled')) ?></span>
     </label>

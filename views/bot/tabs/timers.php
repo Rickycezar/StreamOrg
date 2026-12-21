@@ -45,7 +45,7 @@
                             <?= e(mb_strimwidth($timer['message'], 0, 90, '…')) ?>
                             <?php if (!$timer['is_enabled']): ?> <span class="badge off"><?= e(__('ui.label.off')) ?></span><?php endif; ?>
                         </td>
-                        <td class="nowrap" data-label="<?= e(__('ui.label.bot_timer_rule')) ?>"><?= e(sprintf(__('ui.label.bot_timer_rule_value'), (int) $timer['interval_minutes'], (int) $timer['min_messages'])) ?></td>
+                        <td class="nowrap" data-label="<?= e(__('ui.label.bot_timer_rule')) ?>"><?= e(sprintf(__('ui.label.bot_timer_rule_value'), (int) $timer['interval_minutes'], (int) $timer['min_messages'])) ?><?php if (!empty($timer['at_start'])): ?> <span class="badge"><?= e(__('ui.label.bot_timer_at_start')) ?></span><?php endif; ?></td>
                         <td data-sort="<?= e(sort_key($timer['last_sent_at'])) ?>" data-label="<?= e(__('ui.label.bot_timer_last')) ?>"><?= $timer['last_sent_at'] ? e(fmt_datetime($timer['last_sent_at'])) : '—' ?></td>
                     </tr>
                 <?php endforeach; ?>

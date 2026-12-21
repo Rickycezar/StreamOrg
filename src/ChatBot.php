@@ -24,13 +24,16 @@ final class ChatBot
      * where the streamer made it a moderator, the chatter list, the
      * followers and Twitch's own /shoutout.
      */
-    public const SCOPES = 'user:read:chat user:write:chat user:bot moderator:read:chatters moderator:read:followers moderator:manage:shoutouts';
+    public const SCOPES = 'user:read:chat user:write:chat user:bot moderator:read:chatters moderator:read:followers moderator:manage:shoutouts moderator:manage:chat_messages';
 
     /** The scope Twitch's /shoutout needs on the bot's account. */
     public const SHOUTOUT_SCOPE = 'moderator:manage:shoutouts';
 
     /** Most channels on a streamer's automatic shoutout list. */
     public const AUTO_SHOUTOUT_MAX = 200;
+
+    /** How long automatic shoutouts wait, until saved otherwise: minutes into the stream, viewers, and the most minutes they wait for viewers. */
+    public const AUTO_SHOUTOUT_LIMITS = ['min_minutes' => 30, 'min_viewers' => 10, 'max_minutes' => 60];
 
     /** Built-in behaviours, and the {placeholders} their reply may use. */
     public const CODES = [
@@ -680,18 +683,24 @@ final class ChatBot
 
     /**
      * A streamer's automatic shoutouts (see 082_auto_shoutouts_stats_ignored.sql),
-     * or the defaults when never saved: off, nobody on the list.
+     * or the defaults when never saved: off, nobody on the list, waiting
+     * 30 minutes with 10 viewers or 60 minutes whatever the count.
      *
-     * @return array{enabled: bool, logins: list<string>, on_raid: bool, twitch_shoutout: bool, message: string}
+     * @return array{enabled: bool, logins: list<string>, on_raid: bool, twitch_shoutout: bool, wait_twitch: bool, message: string,
+     *               min_minutes: int, min_viewers: int, max_minutes: int}
      */
     public static function autoShoutouts(int $userId): array
     {
-        $stmt = Database::connection()->prepare('SELECT is_enabled, array_to_json(logins) AS logins, on_raid, twitch_shoutout, message FROM bot_auto_shoutouts WHERE user_id = ?');
+        $stmt = Database::connection()->prepare(
+            'SELECT is_enabled, array_to_json(logins) AS logins, on_raid, twitch_shoutout, wait_twitch, message, min_minutes, min_viewers, max_minutes
+               FROM bot_auto_shoutouts WHERE user_id = ?'
+        );
         $stmt->execute([$userId]);
         $row = $stmt->fetch();
 
         if ($row === false) {
-            return ['enabled' => false, 'logins' => [], 'on_raid' => false, 'twitch_shoutout' => false, 'message' => __('ui.auto_shoutout.default_message')];
+            return ['enabled' => false, 'logins' => [], 'on_raid' => false, 'twitch_shoutout' => false, 'wait_twitch' => false,
+                    'message' => __('ui.auto_shoutout.default_message')] + self::AUTO_SHOUTOUT_LIMITS;
         }
 
         return [
@@ -699,8 +708,73 @@ final class ChatBot
             'logins'          => array_map('strval', json_decode((string) $row['logins'], true) ?: []),
             'on_raid'         => (bool) $row['on_raid'],
             'twitch_shoutout' => (bool) $row['twitch_shoutout'],
+            'wait_twitch'     => (bool) $row['wait_twitch'],
             'message'         => (string) $row['message'],
+            'min_minutes'     => (int) $row['min_minutes'],
+            'min_viewers'     => (int) $row['min_viewers'],
+            'max_minutes'     => (int) $row['max_minutes'],
         ];
+    }
+
+    /**
+     * What keeps a streamer's automatic shoutouts locked: no shoutout
+     * overlay switched on (the shoutouts show on it), and a Twitch
+     * connection without every permission the site asks for now (signing
+     * in again with Twitch adds them). Empty when nothing does.
+     *
+     * @return array{overlay?: ?int, permission?: list<string>} overlay: the id of a switched-off shoutout overlay, or null when there is none
+     */
+    public static function autoShoutoutLocks(int $userId): array
+    {
+        $locks = [];
+
+        $stmt = Database::connection()->prepare("SELECT id, is_enabled FROM overlays WHERE user_id = ? AND type = 'shoutout' ORDER BY is_enabled DESC, id LIMIT 1");
+        $stmt->execute([$userId]);
+        $overlay = $stmt->fetch();
+
+        if ($overlay === false || !$overlay['is_enabled']) {
+            $locks['overlay'] = $overlay === false ? null : (int) $overlay['id'];
+        }
+
+        $missing = TwitchUser::connection($userId) === null ? explode(' ', TwitchUser::SCOPE) : TwitchUser::missingScopes($userId);
+
+        if ($missing !== []) {
+            $locks['permission'] = $missing;
+        }
+
+        return $locks;
+    }
+
+    /**
+     * Checks the waiting limits of automatic shoutouts as posted: whole
+     * numbers within range, the maximum wait no shorter than the minimum.
+     *
+     * @param array<string,mixed> $posted min_minutes, min_viewers, max_minutes (a missing one takes its default)
+     * @return array{min_minutes:int, min_viewers:int, max_minutes:int}
+     * @throws UserError
+     */
+    public static function autoShoutoutLimits(array $posted): array
+    {
+        $limits = [];
+
+        foreach (self::AUTO_SHOUTOUT_LIMITS as $key => $default) {
+            $value = trim((string) ($posted[$key] ?? ''));
+            $limits[$key] = $value === '' ? $default : filter_var($value, FILTER_VALIDATE_INT);
+        }
+
+        $ranges = ['min_minutes' => [0, 240, 'error_min_minutes'], 'min_viewers' => [0, 100000, 'error_min_viewers'], 'max_minutes' => [0, 480, 'error_max_wait']];
+
+        foreach ($ranges as $key => [$low, $high, $error]) {
+            if ($limits[$key] === false || $limits[$key] < $low || $limits[$key] > $high) {
+                throw new UserError(__('ui.auto_shoutout.' . $error));
+            }
+        }
+
+        if ($limits['max_minutes'] < $limits['min_minutes']) {
+            throw new UserError(sprintf(__('ui.auto_shoutout.error_max_lt_min'), $limits['max_minutes'], $limits['min_minutes']));
+        }
+
+        return $limits;
     }
 
     /**
@@ -710,8 +784,11 @@ final class ChatBot
      *
      * @throws UserError
      */
-    public static function saveAutoShoutouts(int $userId, bool $enabled, string $logins, bool $onRaid, bool $twitchShoutout, string $message): void
+    public static function saveAutoShoutouts(int $userId, bool $enabled, string $logins, bool $onRaid, bool $twitchShoutout, string $message,
+                                             array $limits = self::AUTO_SHOUTOUT_LIMITS, bool $waitTwitch = false): void
     {
+        $limits = self::autoShoutoutLimits($limits);
+
         $list = [];
 
         foreach (preg_split('/[\s,;]+/', strtolower($logins)) ?: [] as $word) {
@@ -739,11 +816,13 @@ final class ChatBot
         }
 
         Database::connection()->prepare(
-            'INSERT INTO bot_auto_shoutouts (user_id, is_enabled, logins, on_raid, twitch_shoutout, message)
-             VALUES (?, ?, CAST(? AS text[]), ?, ?, ?)
+            'INSERT INTO bot_auto_shoutouts (user_id, is_enabled, logins, on_raid, twitch_shoutout, message, min_minutes, min_viewers, max_minutes, wait_twitch)
+             VALUES (?, ?, CAST(? AS text[]), ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (user_id) DO UPDATE SET is_enabled = EXCLUDED.is_enabled, logins = EXCLUDED.logins, on_raid = EXCLUDED.on_raid,
-                    twitch_shoutout = EXCLUDED.twitch_shoutout, message = EXCLUDED.message, updated_at = now()'
-        )->execute([$userId, $enabled ? 'true' : 'false', pg_text_array(array_keys($list)), $onRaid ? 'true' : 'false', $twitchShoutout ? 'true' : 'false', mb_substr($message, 0, 300)]);
+                    twitch_shoutout = EXCLUDED.twitch_shoutout, message = EXCLUDED.message, min_minutes = EXCLUDED.min_minutes,
+                    min_viewers = EXCLUDED.min_viewers, max_minutes = EXCLUDED.max_minutes, wait_twitch = EXCLUDED.wait_twitch, updated_at = now()'
+        )->execute([$userId, $enabled ? 'true' : 'false', pg_text_array(array_keys($list)), $onRaid ? 'true' : 'false', $twitchShoutout ? 'true' : 'false',
+                    mb_substr($message, 0, 300), $limits['min_minutes'], $limits['min_viewers'], $limits['max_minutes'], $waitTwitch ? 'true' : 'false']);
 
         self::notify();
     }
@@ -788,7 +867,7 @@ final class ChatBot
     public static function timers(int $userId): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT id, message, interval_minutes, min_messages, is_enabled, last_sent_at
+            'SELECT id, message, interval_minutes, min_messages, is_enabled, at_start, last_sent_at
                FROM bot_timers WHERE user_id = ? ORDER BY id'
         );
         $stmt->execute([$userId]);
@@ -799,7 +878,7 @@ final class ChatBot
     /**
      * Reads a timed message form.
      *
-     * @return array{message:string, interval_minutes:int, min_messages:int, is_enabled:bool}
+     * @return array{message:string, interval_minutes:int, min_messages:int, is_enabled:bool, at_start:bool}
      * @throws UserError naming what is wrong
      */
     public static function timerFromInput(array $input): array
@@ -816,7 +895,8 @@ final class ChatBot
             throw new UserError(sprintf(__('ui.message.bot_timer_invalid'), self::TIMER_MINUTES_MIN, self::TIMER_MINUTES_MAX, self::TIMER_MESSAGES_MAX));
         }
 
-        return ['message' => $message, 'interval_minutes' => $interval, 'min_messages' => $messages, 'is_enabled' => !empty($input['is_enabled'])];
+        return ['message' => $message, 'interval_minutes' => $interval, 'min_messages' => $messages, 'is_enabled' => !empty($input['is_enabled']),
+                'at_start' => !empty($input['at_start'])];
     }
 
     /** @throws UserError on a full list or someone else's timer */
@@ -829,6 +909,7 @@ final class ChatBot
             'interval' => $timer['interval_minutes'],
             'messages' => $timer['min_messages'],
             'enabled'  => $timer['is_enabled'] ? 'true' : 'false',
+            'start'    => !empty($timer['at_start']) ? 'true' : 'false',
         ];
 
         if ($id === null) {
@@ -837,14 +918,14 @@ final class ChatBot
             }
 
             $pdo->prepare(
-                'INSERT INTO bot_timers (user_id, message, interval_minutes, min_messages, is_enabled)
-                 VALUES (:user, :message, :interval, :messages, :enabled)'
+                'INSERT INTO bot_timers (user_id, message, interval_minutes, min_messages, is_enabled, at_start)
+                 VALUES (:user, :message, :interval, :messages, :enabled, :start)'
             )->execute($data);
         } else {
             $stmt = $pdo->prepare(
                 'UPDATE bot_timers
                     SET message = :message, interval_minutes = :interval, min_messages = :messages,
-                        is_enabled = :enabled, updated_at = now()
+                        is_enabled = :enabled, at_start = :start, updated_at = now()
                   WHERE id = :id AND user_id = :user'
             );
             $stmt->execute($data + ['id' => $id]);
@@ -1034,6 +1115,16 @@ final class ChatBot
 
         Database::connection()->prepare('INSERT INTO bot_outbox (user_id, message) VALUES (?, ?)')->execute([$userId, $message]);
         Database::connection()->exec("NOTIFY streamorg_bot, 'outbox'");
+    }
+
+    /**
+     * Asks the bot to bring a streamer's pinned chat message in line with
+     * their live content now, instead of at its next minute (after "Send
+     * to Twitch", or when a content starts). Sent with the transaction.
+     */
+    public static function wakePins(int $userId): void
+    {
+        Database::connection()->exec("NOTIFY streamorg_bot, 'pins:" . $userId . "'");
     }
 
     /** Whether the bot is in this streamer's channel and able to read and write its chat. */

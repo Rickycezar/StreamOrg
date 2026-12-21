@@ -35,11 +35,12 @@ import { EventSubSocket } from './eventsub.js';
 import { FollowerCheck, FOLLOWERS_SCOPE } from './followers.js';
 import { ChatQueue } from './queue.js';
 import { OverlayReplies } from './overlays.js';
-import { AutoShoutouts } from './shoutouts.js';
+import { AutoShoutouts, ready } from './shoutouts.js';
 import { makeClip, clipTitle } from './clips.js';
 import { Helix } from './helix.js';
 import { Timers } from './timers.js';
 import { Tracker } from './tracker.js';
+import { Pins } from './pins.js';
 import { refreshToken, validateToken } from './twitch.js';
 
 const REPORT_EVERY = 30_000;
@@ -60,6 +61,10 @@ const ALERT_AGAIN_AFTER = 5_000;
 const CHAT = 'channel.chat.message';
 const NOTICES = 'channel.chat.notification';
 const FOLLOWS = 'channel.follow';
+const SHOUTOUTS = 'channel.shoutout.create';
+const SHOUTOUT_READ_SCOPES = ['moderator:read:shoutouts', 'moderator:manage:shoutouts'];
+const RAID_SHOUTOUT_AFTER = 5_000;
+const WAIT_LOG_EVERY = 10 * 60_000;
 
 /**
  * The heartbeat's reply for the streamer and moderators: the bot's version
@@ -120,6 +125,12 @@ export class Bot {
         this.notices = new Map();
         this.follows = new Map();
         this.followsFailed = new Map();
+        this.shoutoutSubs = new Map();
+        this.shoutoutSubsFailed = new Map();
+        this.autoBusy = new Set();
+        this.waitLogged = new Map();
+        this.raidTimers = new Set();
+        this.raidShoutoutAfter = RAID_SHOUTOUT_AFTER;
         this.prizeUrls = {};
         this.profileUrls = {};
         this.setupUrls = {};
@@ -164,13 +175,25 @@ export class Bot {
             botScopes: () => this.account?.scopes || [],
             fetchImpl,
         });
+        this.pins = new Pins({
+            store,
+            helix: this.helix,
+            botToken: () => this.botToken(),
+            botId: () => this.account?.userId ?? null,
+            botScopes: () => this.account?.scopes || [],
+            streamerToken: (userId) => this.store.streamerToken(userId),
+        });
         this.trackEveryMs = trackEveryMs;
         this.wire();
     }
 
     async start() {
         if (this.listen) {
-            await this.listen((payload) => (payload === 'outbox' ? this.drainOutbox() : this.reload()))
+            await this.listen((payload) => {
+                if (payload === 'outbox') return this.drainOutbox();
+                if (payload.startsWith('pins:')) return this.pinNow(Number(payload.slice(5)));
+                return this.reload();
+            })
                 .catch((e) => console.error('listen:', e.message));
         }
 
@@ -188,6 +211,8 @@ export class Bot {
 
     async stop() {
         this.intervals.forEach((t) => { clearInterval(t); clearTimeout(t); });
+        this.raidTimers.forEach((t) => clearTimeout(t));
+        this.raidTimers.clear();
         this.socket.stop();
         this.state = 'stopped';
         this.detail = '';
@@ -259,6 +284,7 @@ export class Bot {
             this.subscriptions.clear();
             this.notices.clear();
             this.follows.clear();
+            this.shoutoutSubs.clear();
         }
 
         if (Date.now() - this.validatedAt > VALIDATE_EVERY) await this.validate();
@@ -355,6 +381,7 @@ export class Bot {
 
         await this.syncNotices(conduitId, fresh);
         await this.syncFollows(conduitId, fresh);
+        await this.syncShoutouts(conduitId, fresh);
         this.followReadable();
         this.setState('connected', this.summary());
     }
@@ -446,6 +473,73 @@ export class Bot {
                 this.followsFailed.set(broadcasterId, Date.now());
             }
         }
+    }
+
+    /**
+     * Who may see the /shoutouts given in a channel on Twitch: the bot, as
+     * a moderator allowed to give them, else the streamer when their
+     * connection allows it; null when nobody may.
+     */
+    shoutoutModerator(channel) {
+        if (channel.access === 'moderator' && (this.account?.scopes || []).includes(SHOUTOUT_SCOPE)) return this.account.userId;
+        if (channel.scopes.some((s) => SHOUTOUT_READ_SCOPES.includes(s))) return channel.twitchId;
+        return null;
+    }
+
+    /**
+     * A channel.shoutout.create subscription in every readable channel
+     * where someone may see them: a /shoutout given on Twitch (by the
+     * streamer, a moderator or the bot) counts as the channel's shoutout
+     * for the live, so the automatic one does not repeat it.
+     */
+    async syncShoutouts(conduitId, fresh) {
+        if (fresh) this.shoutoutSubs = await this.existingSubscriptions(conduitId, SHOUTOUTS);
+
+        const wanted = new Map();
+
+        for (const channel of this.channels.values()) {
+            const moderator = this.subscriptions.has(channel.twitchId) && this.autoShoutouts.rules.has(channel.userId) ? this.shoutoutModerator(channel) : null;
+            if (moderator) wanted.set(channel.twitchId, moderator);
+        }
+
+        for (const [broadcasterId, sub] of [...this.shoutoutSubs]) {
+            if (wanted.get(broadcasterId) !== sub.botId) {
+                await this.helix.app('DELETE', 'eventsub/subscriptions', { query: { id: sub.id } });
+                this.shoutoutSubs.delete(broadcasterId);
+            }
+        }
+
+        for (const [broadcasterId, moderator] of wanted) {
+            if (this.shoutoutSubs.has(broadcasterId)) continue;
+            if (Date.now() - (this.shoutoutSubsFailed.get(broadcasterId) || 0) < RETRY_FOLLOWS_AFTER) continue;
+
+            const result = await this.helix.app('POST', 'eventsub/subscriptions', {
+                body: {
+                    type: SHOUTOUTS,
+                    version: '1',
+                    condition: { broadcaster_user_id: broadcasterId, moderator_user_id: moderator },
+                    transport: { method: 'conduit', conduit_id: conduitId },
+                },
+            });
+
+            if (result.status === 202) {
+                this.shoutoutSubs.set(broadcasterId, { id: result.data.data[0].id, botId: moderator });
+                this.shoutoutSubsFailed.delete(broadcasterId);
+            } else if (result.status === 409) {
+                this.shoutoutSubs = await this.existingSubscriptions(conduitId, SHOUTOUTS);
+            } else {
+                this.shoutoutSubsFailed.set(broadcasterId, Date.now());
+            }
+        }
+    }
+
+    /** A /shoutout given on Twitch: that channel had its shoutout in this live. */
+    async onTwitchShoutout(event) {
+        const channel = this.channels.get(String(event.broadcaster_user_id));
+        const live = channel ? this.tracker.broadcastOf(channel.twitchId) : null;
+        if (!channel || live === null || !event.to_broadcaster_user_login) return;
+
+        await this.store.noteShoutout(channel.userId, live, event.to_broadcaster_user_login, 'twitch');
     }
 
     /** Statistics and timers only concern channels whose chat the bot can read. */
@@ -585,6 +679,7 @@ export class Bot {
             if (type === CHAT) this.onChat(event).catch((e) => console.error('chat:', e.message));
             if (type === NOTICES) this.onNotice(event).catch((e) => console.error('notice:', e.message));
             if (type === FOLLOWS) this.onFollow(event).catch((e) => console.error('follow:', e.message));
+            if (type === SHOUTOUTS) this.onTwitchShoutout(event).catch((e) => console.error('shoutout:', e.message));
         });
 
         this.socket.on('revocation', (subscription) => {
@@ -598,6 +693,12 @@ export class Bot {
             if (subscription.type === FOLLOWS) {
                 this.follows.delete(broadcasterId);
                 this.followsFailed.set(broadcasterId, Date.now());
+                return;
+            }
+
+            if (subscription.type === SHOUTOUTS) {
+                this.shoutoutSubs.delete(broadcasterId);
+                this.shoutoutSubsFailed.set(broadcasterId, Date.now());
                 return;
             }
 
@@ -615,9 +716,23 @@ export class Bot {
         });
     }
 
+    /** The site asked: a streamer's fixed message now, not at the next minute. */
+    async pinNow(userId) {
+        if (!this.account?.enabled) return;
+
+        const channel = [...this.tracker.channels.values()].find((c) => c.userId === userId);
+        if (!channel) return;
+
+        await this.pins.sync(channel, this.tracker.isLive(channel.twitchId), true).catch((e) => console.error(`pins #${channel.login}:`, e.message));
+    }
+
     async track() {
         if (!this.account?.enabled || this.channels.size === 0) return;
         await this.tracker.tick().catch((e) => console.error('tracker:', e.message));
+
+        for (const channel of this.tracker.channels.values()) {
+            await this.pins.sync(channel, this.tracker.isLive(channel.twitchId)).catch((e) => console.error(`pins #${channel.login}:`, e.message));
+        }
     }
 
     /**
@@ -791,10 +906,12 @@ export class Bot {
     }
 
     /**
-     * A shoutout with the shoutout overlay's commands: the reply set on the
-     * overlay, with the channel's name, category and title (once a minute
-     * per channel shouted out), and Twitch's own /shoutout when the overlay
-     * asks for it.
+     * A shoutout with the shoutout overlay's commands (!sh, !so…): the
+     * reply set on the overlay, with the channel's name, category and title
+     * (once a minute per channel shouted out), and Twitch's own /shoutout
+     * when the overlay asks for it, skipped when Twitch refuses. Never
+     * limited to once per live, but it counts as the channel's shoutout,
+     * so the automatic one does not repeat it.
      */
     async shoutout(channel, text, user) {
         const asked = this.replies.shoutout(channel.userId, text, user.badges);
@@ -810,30 +927,108 @@ export class Bot {
         if (now - (this.shoutedAt.get(key) || 0) < SHOUTOUT_AGAIN_AFTER) return;
         this.shoutedAt.set(key, now);
 
-        await this.giveShoutout(channel, asked.target, asked.reply, { by: user.displayName, twitch: asked.twitchShoutout, overlay: false });
+        const given = await this.giveShoutout(channel, asked.target, asked.reply, { by: user.displayName, twitch: asked.twitchShoutout, overlay: false, kind: 'manual' });
+        const live = this.tracker.broadcastOf(channel.twitchId);
+        if (given && live !== null) await this.store.noteShoutout(channel.userId, live, asked.target, 'manual').catch(() => {});
     }
 
     /**
-     * An automatic shoutout (see AutoShoutouts): once per live per channel
-     * shouted out, kept in the database so a restart never repeats it;
-     * nothing while the channel is not live (a raid counts for the day
-     * when the live was not seen yet). It also shows on the shoutout
-     * overlay, which does not see it in chat.
+     * An automatic shoutout for a channel on the streamer's list, answering
+     * its chat message (see AutoShoutouts): only while live, once the
+     * stream is old and big enough (ready), and only if the channel had no
+     * shoutout of any kind in this live yet, kept in the database so a
+     * restart never repeats it. It also shows on the shoutout overlay,
+     * which does not see it in chat.
+     *
+     * With "wait for Twitch's /shoutout", the /shoutout goes first and
+     * nothing else happens unless Twitch takes it; the next message tries
+     * again. Otherwise a refused /shoutout is only skipped.
      */
     async autoShoutout(channel, login, rule, broadcastId) {
-        if (!rule || !login || String(login).toLowerCase() === channel.login.toLowerCase() || broadcastId === null) return;
-        if (!(await this.store.claimAutoShoutout(channel.userId, broadcastId, login).catch(() => false))) return;
+        if (!rule || !login || broadcastId === null) return;
 
-        this.shoutedAt.set(`${channel.userId}:${String(login).toLowerCase()}`, Date.now());
-        await this.giveShoutout(channel, String(login).toLowerCase(), rule.message, { by: channel.login, twitch: rule.twitchShoutout, overlay: true, auto: true });
+        const who = String(login).toLowerCase();
+        if (who === channel.login.toLowerCase()) return;
+
+        const key = `${channel.userId}:${who}`;
+        if (this.autoBusy.has(key)) return;
+        this.autoBusy.add(key);
+
+        try {
+            if (await this.store.shoutedOut(channel.userId, broadcastId, who).catch(() => true)) return;
+
+            const gate = ready(rule, this.tracker.liveInfo(channel.twitchId));
+            if (!gate.ok) {
+                await this.noteWaiting(channel, who, broadcastId, rule, gate);
+                return;
+            }
+
+            this.shoutedAt.set(key, Date.now());
+
+            if (rule.twitchShoutout && rule.waitTwitch && this.canTwitchShoutout(channel)) {
+                const given = await this.giveShoutout(channel, who, rule.message, { by: channel.login, twitch: true, twitchFirst: true, overlay: true, kind: 'auto' });
+                if (given) await this.store.noteShoutout(channel.userId, broadcastId, who, 'auto');
+                return;
+            }
+
+            if (!(await this.store.noteShoutout(channel.userId, broadcastId, who, 'auto').catch(() => false))) return;
+            await this.giveShoutout(channel, who, rule.message, { by: channel.login, twitch: rule.twitchShoutout, overlay: true, kind: 'auto' });
+        } finally {
+            this.autoBusy.delete(key);
+        }
+    }
+
+    /** Whether Twitch's /shoutout can work in a channel at all: the bot's account allows it and the bot is a moderator there. */
+    canTwitchShoutout(channel) {
+        return channel.access === 'moderator' && (this.account?.scopes || []).includes(SHOUTOUT_SCOPE);
+    }
+
+    /** Says once per live, in the activity, why a listed channel's message did not get its shoutout yet. */
+    async noteWaiting(channel, login, broadcastId, rule, gate) {
+        const key = `${channel.userId}:${broadcastId}:${login}`;
+        if (this.waitLogged.has(key)) return;
+        this.waitLogged.set(key, Date.now());
+        if (this.waitLogged.size > 2000) this.waitLogged.delete(this.waitLogged.keys().next().value);
+
+        const now = gate.minutes === null ? 'the live was not seen yet' : `now ${gate.minutes} min${gate.viewers === null ? '' : `, ${gate.viewers} watching`}`;
+        await this.store.log(channel.userId, 'info',
+            `${login} chatted: the automatic shoutout waits for ${rule.minMinutes} min into the stream with ${rule.minViewers} watching, or ${Math.max(rule.maxMinutes, rule.minMinutes)} min (${now}); it goes with their first message after that`);
+    }
+
+    /**
+     * A raid's shoutout: always, whatever the shoutouts already given,
+     * about RAID_SHOUTOUT_AFTER after the raid alert leaves the screen (the
+     * event overlay's time on screen), so the chat sees it after the
+     * alert. Twitch's /shoutout is skipped when refused. It counts as the
+     * raider's shoutout for the automatic one.
+     */
+    raidShoutout(channel, raider, rule) {
+        const run = async () => {
+            const seconds = await this.store.raidAlertSeconds?.(channel.userId).catch(() => 0) || 0;
+            await new Promise((resolve) => {
+                const timer = setTimeout(() => { this.raidTimers.delete(timer); resolve(); }, seconds * 1000 + this.raidShoutoutAfter);
+                this.raidTimers.add(timer);
+            });
+
+            if (!this.channels.has(channel.twitchId)) return;
+
+            const live = this.tracker.broadcastOf(channel.twitchId) ?? `day:${new Date().toISOString().slice(0, 10)}`;
+            const given = await this.giveShoutout(channel, String(raider).toLowerCase(), rule.message, { by: channel.login, twitch: rule.twitchShoutout, overlay: true, kind: 'raid' });
+            if (given) await this.store.noteShoutout(channel.userId, live, raider, 'raid').catch(() => {});
+        };
+
+        return run().catch((e) => console.error(`raid shoutout #${channel.login}:`, e.message));
     }
 
     /**
      * Gives a shoutout: the reply in chat with the channel's name, category
-     * and title, the shoutout overlay's card when asked (an automatic one),
-     * and Twitch's /shoutout when asked.
+     * and title, the shoutout overlay's card when asked, and Twitch's
+     * /shoutout when asked. With twitchFirst the /shoutout goes first and
+     * nothing else happens if Twitch refuses it.
+     *
+     * @returns {Promise<boolean>} whether it was given
      */
-    async giveShoutout(channel, login, reply, { by, twitch = false, overlay = false, auto = false }) {
+    async giveShoutout(channel, login, reply, { by, twitch = false, twitchFirst = false, overlay = false, kind = 'manual' }) {
         const found = await this.helix.app('GET', 'users', { query: { login } });
         const target = found.data?.data?.[0];
 
@@ -841,8 +1036,10 @@ export class Bot {
             await this.store.log(channel.userId, 'warn', found.status === 200
                 ? `Shoutout to ${login}: no Twitch channel with that name`
                 : `Shoutout to ${login}: Twitch did not answer (${found.status})`);
-            return;
+            return false;
         }
+
+        if (twitchFirst && !(await this.twitchShoutout(channel, target, { waiting: true }))) return false;
 
         const info = await this.helix.app('GET', 'channels', { query: { broadcaster_id: target.id } });
         const live = info.data?.data?.[0] || {};
@@ -855,43 +1052,61 @@ export class Bot {
             title: live.title || '',
         };
 
+        const said = { auto: 'Gave an automatic shoutout to', raid: 'Gave a raid shoutout to', manual: 'Answered a shoutout to' }[kind];
         if (await this.say(channel, render(reply, values), null, { key: `shoutout:${target.login}` })) {
-            await this.store.log(channel.userId, 'info', auto ? `Gave an automatic shoutout to ${target.login}` : `Answered a shoutout to ${target.login}`);
+            await this.store.log(channel.userId, 'info', `${said} ${target.login}`);
         }
 
         if (overlay) await this.store.overlayShoutout(channel.userId, target.login).catch(() => {});
-        if (twitch) await this.twitchShoutout(channel, target);
+        if (twitch && !twitchFirst) await this.twitchShoutout(channel, target);
+
+        return true;
     }
 
     /**
      * Twitch's own /shoutout, by the bot as a moderator of the channel.
      * Twitch takes one every 2 minutes per channel and the same channel
-     * once an hour, only while live; what goes wrong is logged.
+     * once an hour, only while live; what goes wrong is logged (while an
+     * automatic shoutout waits for it, at most every WAIT_LOG_EVERY).
+     *
+     * @returns {Promise<boolean>} whether Twitch took it
      */
-    async twitchShoutout(channel, target) {
+    async twitchShoutout(channel, target, { waiting = false } = {}) {
+        const fail = async (reason) => {
+            const key = `${channel.userId}:${target.login}`;
+            if (waiting && Date.now() - (this.waitLogged.get(`twitch:${key}`) || 0) < WAIT_LOG_EVERY) return false;
+            if (waiting) this.waitLogged.set(`twitch:${key}`, Date.now());
+
+            await this.store.log(channel.userId, 'warn', waiting
+                ? `Automatic shoutout to ${target.login} waits for Twitch's /shoutout: ${reason}; it tries again with their next message`
+                : `Twitch /shoutout to ${target.login} not sent: ${reason}`);
+            return false;
+        };
+
         if (!(this.account?.scopes || []).includes(SHOUTOUT_SCOPE)) {
-            await this.store.log(channel.userId, 'warn', `Twitch /shoutout to ${target.login} not sent: the bot's account must be connected again on the admin page to allow it`);
-            return;
+            return fail('the bot\'s account must be connected again on the admin page to allow it');
         }
 
         const token = await this.botToken();
-        if (!token) return;
+        if (!token) return fail('the bot\'s account is not connected');
 
         const result = await this.helix.user(token, 'POST', 'chat/shoutouts', {
             query: { from_broadcaster_id: channel.twitchId, to_broadcaster_id: target.id, moderator_id: this.account.userId },
         });
 
+        if (result.status === 204) {
+            await this.store.log(channel.userId, 'info', `Sent Twitch's /shoutout to ${target.login}`);
+            return true;
+        }
+
         const why = {
-            204: null,
             400: 'the channel is not live, or it cannot shout itself out',
             401: 'Twitch did not accept the bot\'s token',
             403: 'the bot is not a moderator in this channel',
             429: 'Twitch allows one /shoutout every 2 minutes, and the same channel once an hour',
         };
-        const reason = result.status in why ? why[result.status] : `Twitch answered ${result.status}`;
 
-        await this.store.log(channel.userId, reason === null ? 'info' : 'warn',
-            reason === null ? `Sent Twitch's /shoutout to ${target.login}` : `Twitch /shoutout to ${target.login} not sent: ${reason}`);
+        return fail(result.status in why ? why[result.status] : `Twitch answered ${result.status}`);
     }
 
     /**
@@ -934,9 +1149,8 @@ export class Bot {
         if (recorded) await this.record(channel, recorded);
 
         if (event.notice_type === 'raid' && event.raid?.user_login) {
-            const raider = event.raid.user_login;
-            const live = this.tracker.broadcastOf(channel.twitchId) ?? `day:${new Date().toISOString().slice(0, 10)}`;
-            await this.autoShoutout(channel, raider, this.autoShoutouts.forRaid(channel.userId, raider), live);
+            const rule = this.autoShoutouts.forRaid(channel.userId, event.raid.user_login);
+            if (rule) this.raidShoutout(channel, event.raid.user_login, rule);
             return;
         }
 
@@ -960,7 +1174,8 @@ export class Bot {
         const byUser = new Map([...this.channels.values()].map((c) => [c.userId, c]));
         const live = (userId) => {
             const channel = byUser.get(userId);
-            return Boolean(channel && this.subscriptions.has(channel.twitchId) && this.tracker.isLive(channel.twitchId));
+            if (!channel || !this.subscriptions.has(channel.twitchId) || !this.tracker.isLive(channel.twitchId)) return false;
+            return this.tracker.liveInfo(channel.twitchId)?.startedAt || true;
         };
 
         for (const timer of this.timers.due(live, now)) {

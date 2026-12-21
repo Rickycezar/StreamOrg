@@ -340,6 +340,47 @@ export class Store {
     }
 
     /**
+     * A channel's contents that matter for its fixed message: live ones
+     * with a message to pin, and any whose message the bot pinned; the
+     * latest started first.
+     */
+    async pinContents(userId) {
+        const { rows } = await this.pool.query(
+            `SELECT id, title, status, pin_message, pinned_message_id, pinned_text, pinned_by, pin_tried_at
+               FROM streams
+              WHERE user_id = $1 AND ((status = 'live' AND pin_message IS NOT NULL) OR pinned_message_id IS NOT NULL)
+           ORDER BY actual_start DESC NULLS LAST, id DESC`,
+            [userId]
+        );
+
+        return rows.map((r) => ({
+            id: Number(r.id),
+            title: r.title,
+            status: r.status,
+            pinMessage: r.pin_message,
+            pinnedMessageId: r.pinned_message_id,
+            pinnedText: r.pinned_text,
+            pinnedBy: r.pinned_by,
+            pinTriedAt: r.pin_tried_at ? new Date(r.pin_tried_at).getTime() : null,
+        }));
+    }
+
+    async setPin(streamId, messageId, text, by) {
+        await this.pool.query(
+            'UPDATE streams SET pinned_message_id = $2, pinned_text = $3, pinned_by = $4, pin_tried_at = NULL WHERE id = $1',
+            [streamId, messageId, text, by]
+        );
+    }
+
+    async clearPin(streamId) {
+        await this.pool.query('UPDATE streams SET pinned_message_id = NULL, pinned_text = NULL, pinned_by = NULL WHERE id = $1', [streamId]);
+    }
+
+    async pinTried(streamId) {
+        await this.pool.query('UPDATE streams SET pin_tried_at = now() WHERE id = $1', [streamId]);
+    }
+
+    /**
      * The broadcast a live stream belongs to, created on first sight, with
      * this sample's viewer count added in.
      *
@@ -535,7 +576,7 @@ export class Store {
     /** Every enabled timed message, with when it was last posted. */
     async timers() {
         const { rows } = await this.pool.query(
-            `SELECT id, user_id, message, interval_minutes, min_messages,
+            `SELECT id, user_id, message, interval_minutes, min_messages, at_start,
                     coalesce(extract(epoch FROM last_sent_at) * 1000, 0) AS last_ms
                FROM bot_timers WHERE is_enabled`
         );
@@ -546,6 +587,7 @@ export class Store {
             message: row.message,
             intervalMs: row.interval_minutes * 60_000,
             minMessages: row.min_messages,
+            atStart: Boolean(row.at_start),
             lastSentAt: Number(row.last_ms),
         }));
     }
@@ -675,23 +717,65 @@ export class Store {
         return rows[0] && rows[0].since ? { seconds: Number(rows[0].seconds), since: rows[0].since } : null;
     }
 
-    /** @returns {Promise<Array<{userId: number, logins: string[], onRaid: boolean, twitchShoutout: boolean, message: string}>>} the switched-on automatic shoutouts */
+    /** @returns {Promise<Array<object>>} the switched-on automatic shoutouts (see AutoShoutouts.load) */
     async autoShoutouts() {
         const { rows } = await this.pool.query(
-            'SELECT user_id, logins, on_raid, twitch_shoutout, message FROM bot_auto_shoutouts WHERE is_enabled'
+            `SELECT user_id, logins, on_raid, twitch_shoutout, wait_twitch, message, min_minutes, min_viewers, max_minutes
+               FROM bot_auto_shoutouts WHERE is_enabled`
         );
 
-        return rows.map((r) => ({ userId: Number(r.user_id), logins: r.logins || [], onRaid: r.on_raid, twitchShoutout: r.twitch_shoutout, message: r.message }));
+        return rows.map((r) => ({
+            userId: Number(r.user_id),
+            logins: r.logins || [],
+            onRaid: r.on_raid,
+            twitchShoutout: r.twitch_shoutout,
+            waitTwitch: r.wait_twitch,
+            message: r.message,
+            minMinutes: Number(r.min_minutes),
+            minViewers: Number(r.min_viewers),
+            maxMinutes: Number(r.max_minutes),
+        }));
     }
 
-    /** @returns {Promise<boolean>} true when this channel was not shouted out yet in this live (and now is, for good) */
-    async claimAutoShoutout(userId, broadcastId, login) {
+    /**
+     * Notes a shoutout given in a live, however it was given (auto, manual,
+     * raid, twitch); the first one for a channel is the one kept.
+     *
+     * @returns {Promise<boolean>} true when this channel had no shoutout in this live yet
+     */
+    async noteShoutout(userId, broadcastId, login, source) {
         const { rowCount } = await this.pool.query(
-            'INSERT INTO bot_auto_shoutout_log (user_id, broadcast_id, login) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
-            [userId, String(broadcastId), String(login).toLowerCase()]
+            'INSERT INTO bot_auto_shoutout_log (user_id, broadcast_id, login, source) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
+            [userId, String(broadcastId), String(login).toLowerCase(), source]
         );
 
         return rowCount === 1;
+    }
+
+    /** @returns {Promise<boolean>} whether this channel was already shouted out in this live, in any way */
+    async shoutedOut(userId, broadcastId, login) {
+        const { rowCount } = await this.pool.query(
+            'SELECT 1 FROM bot_auto_shoutout_log WHERE user_id = $1 AND broadcast_id = $2 AND login = $3',
+            [userId, String(broadcastId), String(login).toLowerCase()]
+        );
+
+        return rowCount > 0;
+    }
+
+    /**
+     * How long a raid alert stays on screen: the longest time on screen of
+     * the streamer's switched-on event overlays that show raids, or 0 when
+     * none does.
+     */
+    async raidAlertSeconds(userId) {
+        const { rows } = await this.pool.query(
+            `SELECT max(coalesce((settings->>'show_seconds')::numeric, 6)) AS seconds
+               FROM overlays
+              WHERE user_id = $1 AND type = 'events' AND is_enabled AND coalesce(settings->>'show_raids', 'true') <> 'false'`,
+            [userId]
+        );
+
+        return Number(rows[0]?.seconds) || 0;
     }
 
     /** Shows a shoutout on the streamer's shoutout overlays that are switched on (a signal each, as the site sends them). */

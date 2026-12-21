@@ -258,7 +258,7 @@ const overlays = {
 };
 
 const twitchUsers = {
-    'GET users': ({ query }) => ({ status: 200, data: { data: query.login === 'gaules' ? [{ id: '42', login: 'gaules', display_name: 'Gaules' }] : [] } }),
+    'GET users': ({ query }) => ({ status: 200, data: { data: ({ gaules: [{ id: '42', login: 'gaules', display_name: 'Gaules' }], alanzoka: [{ id: '43', login: 'alanzoka', display_name: 'Alanzoka' }] })[query.login] || [] } }),
     'GET channels': () => ({ status: 200, data: { data: [{ game_name: 'Counter-Strike', title: 'Major' }] } }),
 };
 
@@ -335,16 +335,33 @@ test('a lead moderator counts as a moderator, and an ignored shoutout says why',
     assert.ok(store.logs.every((l) => !/Vipper|Lead\b/.test(l.message)), 'No viewer names in the log.');
 });
 
+/** The shoutouts given per live, as the database keeps them (bot_auto_shoutout_log). */
+function shoutoutLog(store) {
+    const given = new Map();
+    store.noteShoutout = async (userId, live, login, source) => {
+        const key = `${userId}:${live}:${String(login).toLowerCase()}`;
+        if (given.has(key)) return false;
+        given.set(key, source);
+        return true;
+    };
+    store.shoutedOut = async (userId, live, login) => given.has(`${userId}:${live}:${String(login).toLowerCase()}`);
+    store.raidAlertSeconds = async () => 0;
+    return given;
+}
+
+const rule = (over = {}) => ({ userId: 9, logins: ['Gaules'], onRaid: false, twitchShoutout: false, waitTwitch: false, message: '📣 {name} ({category})', minMinutes: 0, minViewers: 0, maxMinutes: 0, ...over });
+const liveFor = (minutes, viewers, broadcastId = 77) => ({ at: { broadcastId }, sampledAt: Date.now(), startedAt: Date.now() - minutes * 60_000, viewers });
+const modAccount = async () => ({ enabled: true, prefix: '!', login: 'streamorg', userId: '999', accessToken: 't', refreshToken: 'r', expiresAt: Date.now() + 3_600_000, scopes: ['moderator:manage:shoutouts'] });
+
 test('automatic shoutouts: once per live for those on the list, on the overlay too, and Twitch\'s /shoutout when asked', async () => {
     const { bot, helix, store } = await started(twitchUsers, overlays);
-    const claimed = new Set();
+    const given = shoutoutLog(store);
     const shown = [];
     const twitch = [];
 
-    store.autoShoutouts = async () => [{ userId: 9, logins: ['Gaules'], onRaid: false, twitchShoutout: true, message: '📣 {name} ({category})' }];
-    store.claimAutoShoutout = async (userId, live, login) => !claimed.has(`${userId}:${live}:${login}`) && claimed.add(`${userId}:${live}:${login}`) !== null;
+    store.autoShoutouts = async () => [rule({ twitchShoutout: true })];
     store.overlayShoutout = async (userId, login) => { shown.push(`${userId}:${login}`); };
-    store.account = async () => ({ enabled: true, prefix: '!', login: 'streamorg', userId: '999', accessToken: 't', refreshToken: 'r', expiresAt: Date.now() + 3_600_000, scopes: ['moderator:manage:shoutouts'] });
+    store.account = modAccount;
     helix.user = async (token, method, path, options) => { twitch.push({ method, path, ...options }); return { status: 204, data: null }; };
     await bot.load();
 
@@ -353,7 +370,7 @@ test('automatic shoutouts: once per live for those on the list, on the overlay t
     await bot.onChat(chat('200', 'oi', [], 'Gaules', '42'));
     assert.deepEqual(said(), [], 'Not while the channel is not live.');
 
-    bot.tracker.live.set('200', { at: { broadcastId: 77 }, sampledAt: Date.now() });
+    bot.tracker.live.set('200', liveFor(5, 3));
     await bot.onChat(chat('200', 'oi', [], 'Gaules', '42'));
     await bot.onChat(chat('200', 'de novo', [], 'Gaules', '42'));
     await bot.onChat(chat('200', 'oi', [], 'Viewer'));
@@ -362,25 +379,134 @@ test('automatic shoutouts: once per live for those on the list, on the overlay t
     assert.deepEqual(shown, ['9:gaules']);
     assert.equal(twitch.length, 1);
     assert.deepEqual(twitch[0].query, { from_broadcaster_id: '200', to_broadcaster_id: '42', moderator_id: '999' });
+    assert.equal(given.get('9:77:gaules'), 'auto');
 
-    bot.tracker.live.set('200', { at: { broadcastId: 78 }, sampledAt: Date.now() });
+    bot.tracker.live.set('200', liveFor(5, 3, 78));
     await bot.onChat(chat('200', 'voltei', [], 'Gaules', '42'));
     assert.equal(said().length, 2, 'A new live, a new shoutout.');
     await bot.stop();
 });
 
-test('a raid gets an automatic shoutout when the streamer asked for raids; Twitch refusing /shoutout is logged', async () => {
+test('automatic shoutouts wait for the stream: the minimum time with the minimum viewers, or the maximum wait whatever the count', async () => {
     const { bot, helix, store } = await started(twitchUsers, overlays);
-
-    store.autoShoutouts = async () => [{ userId: 9, logins: [], onRaid: true, twitchShoutout: true, message: 'Raid de {name}!' }];
-    store.claimAutoShoutout = async () => true;
+    shoutoutLog(store);
     store.overlayShoutout = async () => {};
+    store.autoShoutouts = async () => [rule({ logins: ['gaules', 'alanzoka', 'casimiro'], minMinutes: 30, minViewers: 10, maxMinutes: 60 })];
     await bot.load();
 
-    await bot.onNotice({ broadcaster_user_id: '200', notice_type: 'raid', raid: { user_id: '42', user_login: 'gaules', user_name: 'Gaules', viewer_count: 30 } });
+    const said = () => helix.calls.filter((c) => c.path === 'chat/messages').length;
 
-    assert.deepEqual(helix.calls.filter((c) => c.path === 'chat/messages').map((c) => c.body.message), ['Raid de Gaules!']);
+    bot.tracker.live.set('200', liveFor(20, 50));
+    await bot.onChat(chat('200', 'oi', [], 'Gaules', '42'));
+    await bot.onChat(chat('200', 'oi de novo', [], 'Gaules', '42'));
+    assert.equal(said(), 0, 'Too early, however many watch; nothing is queued.');
+    assert.equal(store.logs.filter((l) => /gaules chatted: the automatic shoutout waits/.test(l.message)).length, 1, 'The wait is said once per live.');
+
+    bot.tracker.live.set('200', liveFor(40, 4));
+    await bot.onChat(chat('200', 'oi', [], 'Gaules', '42'));
+    assert.equal(said(), 0, 'Old enough, but too few watching.');
+
+    bot.tracker.live.set('200', liveFor(40, 10));
+    await bot.onChat(chat('200', 'oi', [], 'Gaules', '42'));
+    assert.equal(said(), 1, 'Both limits met: on their next message.');
+
+    bot.tracker.live.set('200', liveFor(61, 2));
+    await bot.onChat(chat('200', 'oi', [], 'Alanzoka', '43'));
+    assert.equal(said(), 2, 'Past the maximum wait, the count no longer matters.');
+    await bot.stop();
+});
+
+test('waiting for Twitch\'s /shoutout: nothing shows until Twitch takes it, and only when the bot can send it at all', async () => {
+    const { bot, helix, store } = await started(twitchUsers, overlays);
+    const given = shoutoutLog(store);
+    const shown = [];
+    let answer = 429;
+
+    store.autoShoutouts = async () => [rule({ twitchShoutout: true, waitTwitch: true })];
+    store.overlayShoutout = async (userId, login) => { shown.push(login); };
+    store.account = modAccount;
+    helix.user = async () => ({ status: answer, data: null });
+    await bot.load();
+    bot.channels.get('200').access = 'moderator';
+    bot.tracker.live.set('200', liveFor(5, 3));
+
+    const said = () => helix.calls.filter((c) => c.path === 'chat/messages').length;
+
+    await bot.onChat(chat('200', 'oi', [], 'Gaules', '42'));
+    assert.equal(said(), 0, 'Twitch refused: no message.');
+    assert.deepEqual(shown, [], 'No card either.');
+    assert.equal(given.size, 0, 'Not given: the next message tries again.');
+    assert.ok(store.logs.some((l) => /waits for Twitch's \/shoutout/.test(l.message)));
+
+    answer = 204;
+    await bot.onChat(chat('200', 'oi', [], 'Gaules', '42'));
+    assert.equal(said(), 1, 'Twitch took it: the message and the card follow.');
+    assert.deepEqual(shown, ['gaules']);
+    assert.equal(given.get('9:77:gaules'), 'auto');
+
+    answer = 403;
+    store.autoShoutouts = async () => [rule({ logins: ['alanzoka'], twitchShoutout: true, waitTwitch: true })];
+    await bot.load();
+    bot.channels.get('200').access = 'permission';
+    await bot.onChat(chat('200', 'oi', [], 'Alanzoka', '43'));
+    assert.equal(said(), 2, 'Not a moderator: the bot does not wait for a /shoutout that can never go.');
+    await bot.stop();
+});
+
+test('a !sh, a raid or a /shoutout given on Twitch counts as the channel\'s shoutout for the automatic one', async () => {
+    const { bot, helix, store } = await started(twitchUsers, overlays);
+    const given = shoutoutLog(store);
+    store.overlayShoutout = async () => {};
+    store.autoShoutouts = async () => [rule({ logins: ['gaules', 'alanzoka', 'casimiro'] })];
+    await bot.load();
+    bot.tracker.live.set('200', liveFor(5, 3));
+
+    await bot.onChat(chat('200', '!sh gaules', [{ set_id: 'moderator', id: '1' }], 'Mod'));
+    assert.equal(given.get('9:77:gaules'), 'manual');
+
+    await bot.onTwitchShoutout({ broadcaster_user_id: '200', to_broadcaster_user_login: 'alanzoka' });
+    assert.equal(given.get('9:77:alanzoka'), 'twitch');
+
+    const before = helix.calls.filter((c) => c.path === 'chat/messages').length;
+    await bot.onChat(chat('200', 'oi', [], 'Gaules', '42'));
+    await bot.onChat(chat('200', 'oi', [], 'Alanzoka', '43'));
+    assert.equal(helix.calls.filter((c) => c.path === 'chat/messages').length, before, 'Already shouted out in this live.');
+
+    await bot.onChat(chat('200', '!sh gaules', [{ set_id: 'moderator', id: '1' }], 'Mod'));
+    bot.shoutedAt.clear();
+    await bot.onChat(chat('200', '!sh gaules', [{ set_id: 'moderator', id: '1' }], 'Mod'));
+    assert.equal(helix.calls.filter((c) => c.path === 'chat/messages').length, before + 1, 'A !sh is never limited to once per live.');
+    await bot.stop();
+});
+
+test('a raid is always shouted out, after the raid alert leaves the screen, and Twitch refusing /shoutout is only logged', async () => {
+    const { bot, helix, store } = await started(twitchUsers, overlays);
+    const given = shoutoutLog(store);
+    const waited = [];
+
+    store.autoShoutouts = async () => [rule({ logins: [], onRaid: true, twitchShoutout: true, message: 'Raid de {name}!' })];
+    store.overlayShoutout = async () => {};
+    store.raidAlertSeconds = async () => 0.02;
+    await bot.load();
+    bot.raidShoutoutAfter = 10;
+    bot.tracker.live.set('200', liveFor(5, 3));
+
+    const raid = { broadcaster_user_id: '200', notice_type: 'raid', raid: { user_id: '42', user_login: 'gaules', user_name: 'Gaules', viewer_count: 30 } };
+    const said = () => helix.calls.filter((c) => c.path === 'chat/messages').map((c) => c.body.message);
+
+    const started_ = Date.now();
+    await bot.onNotice(raid);
+    assert.deepEqual(said(), [], 'Not during the alert.');
+    await bot.raidShoutout(bot.channels.get('200'), 'gaules', rule({ onRaid: true, twitchShoutout: true, message: 'Raid de {name}!' }));
+    waited.push(Date.now() - started_);
+
+    assert.ok(waited[0] >= 30, 'It waits the alert plus the gap.');
+    assert.deepEqual(said(), ['Raid de Gaules!', 'Raid de Gaules!'], 'Every raid, even a second one in the same live.');
+    assert.equal(given.get('9:77:gaules'), 'raid');
     assert.ok(store.logs.some((l) => l.userId === 9 && /must be connected again/.test(l.message)), 'Without the scope, it says so.');
+
+    await bot.onChat(chat('200', 'oi', [], 'Gaules', '42'));
+    assert.equal(said().length, 2, 'No automatic shoutout after the raid one.');
     await bot.stop();
 });
 
@@ -522,4 +648,32 @@ test('in a shared chat, other channels only reach the giveaways, which answer ev
         ['Winners: @a', false],
     ]);
     assert.equal(store.events.length, 0, 'Another channel\'s sub is not ours.');
+});
+
+test('the waiting limits: unknown counts wait for the time cap, 0 viewers means any count, a cap under the minimum is the minimum', async () => {
+    const { ready } = await import('../src/shoutouts.js');
+    const now = Date.now();
+    const at = (minutes, viewers) => ({ startedAt: now - minutes * 60_000, viewers });
+    const limits = { minMinutes: 30, minViewers: 10, maxMinutes: 60 };
+
+    assert.equal(ready(limits, null, now).ok, false, 'Not seen live yet.');
+    assert.equal(ready(limits, at(29, 500), now).ok, false);
+    assert.equal(ready(limits, at(30, 10), now).ok, true);
+    assert.equal(ready(limits, at(45, null), now).ok, false, 'No count yet: wait for the cap.');
+    assert.equal(ready(limits, at(60, null), now).ok, true);
+    assert.equal(ready({ ...limits, minViewers: 0 }, at(30, null), now).ok, true);
+    assert.equal(ready({ minMinutes: 30, minViewers: 10, maxMinutes: 10 }, at(20, 0), now).ok, false, 'The cap never comes before the minimum.');
+    assert.equal(ready({ minMinutes: 0, minViewers: 0, maxMinutes: 0 }, at(0, 0), now).ok, true, 'All zero: right away, as before.');
+});
+
+test('the /shoutouts given on Twitch are followed where automatic shoutouts are on and the bot is a moderator', async () => {
+    const { bot, helix, store } = await started(twitchUsers, overlays);
+    store.account = modAccount;
+    store.autoShoutouts = async () => [rule()];
+    await bot.load();
+    await bot.attach('session-2');
+
+    const subs = helix.calls.filter((c) => c.path === 'eventsub/subscriptions' && c.method === 'POST' && c.body.type === 'channel.shoutout.create');
+    assert.deepEqual(subs.map((c) => c.body.condition), [{ broadcaster_user_id: '200', moderator_user_id: '999' }]);
+    await bot.stop();
 });

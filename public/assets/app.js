@@ -2971,6 +2971,64 @@
     });
 
     /**
+     * A content's fixed message: its checkbox shows the message box, and
+     * puts the cursor in it when switched on.
+     */
+    document.addEventListener('change', function (event) {
+        const toggle = event.target.closest && event.target.closest('[data-pin-toggle]');
+        if (!toggle) return;
+
+        const box = toggle.closest('[data-pin-field]').querySelector('[data-pin-box]');
+        box.hidden = !toggle.checked;
+        if (toggle.checked) box.querySelector('textarea').focus();
+    });
+
+    /**
+     * Chat bot → Shoutouts: the sentence under the waiting limits says what
+     * they mean as they change (the same choice as the page's own, see
+     * views/bot/tabs/shoutouts.php); the maximum wait cannot go under the
+     * minimum; the "wait for Twitch's /shoutout" option only shows with
+     * Twitch's /shoutout on, and its warning only while it is checked.
+     */
+    function updateShoutoutForm(form) {
+        const summary = form.querySelector('[data-shoutout-summary]');
+        const value = function (name) { return parseInt((form.querySelector('[data-shoutout-limit="' + name + '"]') || {}).value, 10) || 0; };
+        const m = value('min_minutes');
+        const v = value('min_viewers');
+        const max = value('max_minutes');
+        const fill = function (text, values) { let i = 0; return text.replace(/%(\d\$)?d/g, function (all, pos) { return String(pos ? values[parseInt(pos, 10) - 1] : values[i++]); }); };
+        const maxField = form.querySelector('[data-shoutout-limit="max_minutes"]');
+        const twitch = form.querySelector('[data-shoutout-twitch]');
+        const wait = form.querySelector('[data-shoutout-wait]');
+        const waitBox = form.querySelector('[data-shoutout-wait-box]');
+        const warning = form.querySelector('[data-shoutout-wait-warning]');
+
+        if (maxField) maxField.min = String(m);
+
+        if (summary) {
+            const d = summary.dataset;
+            let text;
+            if (!form.querySelector('[data-shoutout-enabled]').checked) text = d.off;
+            else if (max < m) text = d.invalid;
+            else if (v === 0 || max === m) text = m === 0 ? d.now : fill(d.time, [m]);
+            else if (m === 0) text = fill(d.viewers, [v, max]);
+            else text = fill(d.full, [m, v, max]);
+            summary.textContent = text;
+            summary.classList.toggle('is-invalid', max < m);
+        }
+
+        if (wait && twitch) wait.hidden = !twitch.checked;
+        if (warning && waitBox) warning.hidden = !waitBox.checked;
+    }
+
+    ['input', 'change'].forEach(function (type) {
+        document.addEventListener(type, function (event) {
+            const form = event.target.closest && event.target.closest('[data-shoutout-form]');
+            if (form) updateShoutoutForm(form);
+        });
+    });
+
+    /**
      * A stream's people list: "Timeline" opens, under the person's row, a
      * chart of the minutes they were in the chat and the messages they sent,
      * in the same slices as the stream's chart; a second click closes it.

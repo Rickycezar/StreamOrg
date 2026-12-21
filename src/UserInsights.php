@@ -332,7 +332,7 @@ final class UserInsights
                     (SELECT count(*) FROM bot_timers WHERE user_id = me.id) AS timers,
                     (SELECT count(*) FROM bot_timers WHERE user_id = me.id AND is_enabled) AS timers_on,
                     (SELECT is_enabled FROM bot_auto_shoutouts WHERE user_id = me.id) AS shoutouts_on,
-                    (SELECT count(*) FROM bot_auto_shoutout_log WHERE user_id = me.id) AS shoutouts_given
+                    (SELECT count(*) FROM bot_auto_shoutout_log WHERE user_id = me.id AND source IN (\'auto\', \'raid\')) AS shoutouts_given
                FROM me'
         );
 

@@ -198,6 +198,7 @@ final class BotController
             'suggestions' => ChatBot::shoutoutSuggestions($userId),
             'canTwitch'   => ChatBot::canTwitchShoutout(),
             'channel'   => ChatBot::channel($userId),
+            'locks'     => ChatBot::autoShoutoutLocks($userId),
         ]);
     }
 
@@ -208,8 +209,13 @@ final class BotController
         Csrf::verify();
 
         try {
+            if (ChatBot::autoShoutoutLocks((int) Auth::id()) !== []) {
+                throw new UserError(__('ui.auto_shoutout.locked'));
+            }
+
             ChatBot::saveAutoShoutouts((int) Auth::id(), ($_POST['enabled'] ?? '') === '1', (string) ($_POST['logins'] ?? ''),
-                ($_POST['on_raid'] ?? '') === '1', ($_POST['twitch_shoutout'] ?? '') === '1', (string) ($_POST['message'] ?? ''));
+                ($_POST['on_raid'] ?? '') === '1', ($_POST['twitch_shoutout'] ?? '') === '1', (string) ($_POST['message'] ?? ''),
+                array_intersect_key($_POST, ChatBot::AUTO_SHOUTOUT_LIMITS), ($_POST['wait_twitch'] ?? '') === '1');
             flash('success', __('ui.message.saved'));
         } catch (UserError $e) {
             flash('error', $e->getMessage());

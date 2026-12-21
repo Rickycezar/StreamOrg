@@ -212,6 +212,7 @@ final class TwitchEventSub
                 self::dispatch((int) $userId, (string) ($subscription['type'] ?? ''), $event, $at);
                 $pdo->commit();
             } catch (Throwable $e) {
+                LiveTracker::discard();
                 $pdo->rollBack();
                 ErrorLog::note('EventSub: ' . $e->getMessage());
             }

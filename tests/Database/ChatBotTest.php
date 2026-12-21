@@ -269,7 +269,7 @@ final class ChatBotTest extends DatabaseTestCase
         $user  = $this->createUser('phpunit_bot_timer');
         $timer = ChatBot::timerFromInput(['message' => ' Follow   me! ', 'interval_minutes' => '15', 'min_messages' => '5', 'is_enabled' => '1']);
 
-        self::assertSame(['message' => 'Follow me!', 'interval_minutes' => 15, 'min_messages' => 5, 'is_enabled' => true], $timer);
+        self::assertSame(['message' => 'Follow me!', 'interval_minutes' => 15, 'min_messages' => 5, 'is_enabled' => true, 'at_start' => false], $timer);
 
         foreach ([['interval_minutes' => '4'], ['interval_minutes' => '1441'], ['min_messages' => '-1'], ['message' => '']] as $bad) {
             try {
@@ -284,6 +284,8 @@ final class ChatBotTest extends DatabaseTestCase
         $saved = ChatBot::timers($user)[0];
         ChatBot::saveTimer($user, (int) $saved['id'], ['interval_minutes' => 30] + $timer);
         self::assertSame(30, (int) ChatBot::timers($user)[0]['interval_minutes']);
+        ChatBot::saveTimer($user, (int) $saved['id'], ['at_start' => true] + $timer);
+        self::assertTrue((bool) ChatBot::timers($user)[0]['at_start'], 'Posts its first message when the stream starts.');
 
         ChatBot::deleteTimer($user, (int) $saved['id']);
         self::assertSame([], ChatBot::timers($user));

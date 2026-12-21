@@ -5,6 +5,43 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.19.0 — 2026-12-21
+
+### Added
+- Fixed message on content: tick "Pin a message in chat while this
+  content is live" and write it. The chat bot posts it and pins it when
+  the content starts (right after "Send to Twitch", or when the category
+  starts it), and unpins it when the content is over. It pins as a
+  moderator, or with the streamer's own permission when the bot is not
+  one.
+- A content started by its category, never sent through StreamOrg, now
+  gets its title and tags sent to Twitch too (the category is kept).
+- Automatic shoutouts wait for the stream: a minimum time into it with a
+  minimum number of viewers (30 minutes and 10 viewers to start with), or
+  a maximum wait after which the viewer count no longer matters (60
+  minutes). A sentence under the numbers says what they mean.
+- Automatic shoutouts are given once per stream, and skipped for a
+  channel already shouted out in it by a !sh, !s2 or !so, a raid, or a
+  /shoutout given on Twitch by the streamer or a moderator.
+- "Wait for Twitch's /shoutout" (off to start with): an automatic
+  shoutout shows only once Twitch accepts its /shoutout, else it tries
+  again with the channel's next message. The page warns that it can look
+  as if the bot were failing.
+- Raids are always shouted out, about 5 seconds after the raid alert
+  leaves the screen.
+- The Shoutouts tab is locked until there is a shoutout overlay switched
+  on and the Twitch connection has every permission StreamOrg asks for,
+  with a button for each.
+- Auto messages can post their first message as soon as the stream
+  starts ("Post the first one when the stream starts").
+
+### Changed
+- Twitch asks streamers once more for their permission at their next
+  sign-in (pinning messages in chat), and the bot's account must be
+  connected again on the admin page.
+- Giveaways: "Winner picks a prize" names the mode better, and the prize
+  texts and the `!prizes` description mention the custom prizes.
+
 ## 0.18.10 — 2026-12-21
 
 ### Changed

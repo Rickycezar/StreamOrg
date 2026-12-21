@@ -45,8 +45,8 @@ $tone  = match ($state) {
         </dd>
     </dl>
 
-    <?php if (!empty($account['twitch_login']) && !in_array(TwitchUser::FOLLOWERS_SCOPE, explode(' ', (string) ($account['scopes'] ?? '')), true)): ?>
-        <p class="flash flash-warning"><?= e(__('ui.message.bot_reconnect_for_follows')) ?></p>
+    <?php if (!empty($account['twitch_login']) && array_diff(explode(' ', ChatBot::SCOPES), explode(' ', (string) ($account['scopes'] ?? ''))) !== []): ?>
+        <p class="flash flash-warning"><?= e(__('ui.message.bot_reconnect_for_scopes')) ?></p>
     <?php endif; ?>
 
     <div class="card-actions">

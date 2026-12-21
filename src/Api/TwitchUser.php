@@ -19,7 +19,7 @@ declare(strict_types=1);
  */
 final class TwitchUser
 {
-    public const SCOPE = 'channel:manage:broadcast channel:manage:schedule channel:bot moderator:read:chatters moderator:read:followers channel:read:subscriptions clips:edit';
+    public const SCOPE = 'channel:manage:broadcast channel:manage:schedule channel:bot moderator:read:chatters moderator:read:followers channel:read:subscriptions clips:edit moderator:manage:chat_messages';
 
     public const SCHEDULE_SCOPE = 'channel:manage:schedule';
 
