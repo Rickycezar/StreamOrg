@@ -23,7 +23,8 @@ final class ThemesTest extends TestCase
 
     public function testEveryFamilyHasALightAndADarkVariant(): void
     {
-        $css = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/app.css');
+        $assets = dirname(__DIR__, 2) . '/public/assets/';
+        $css = file_get_contents($assets . 'app.css') . file_get_contents($assets . 'looks.css');
 
         foreach (Themes::FAMILIES as $family => $variants) {
             self::assertCount(2, $variants, $family);
@@ -34,6 +35,7 @@ final class ThemesTest extends TestCase
                     $css,
                     "{$family}: {$variant}"
                 );
+                self::assertStringContainsString('.theme-swatch.theme-' . $variant . ' ', $css, "{$family}: {$variant} swatch");
             }
         }
     }

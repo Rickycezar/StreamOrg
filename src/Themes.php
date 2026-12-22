@@ -5,7 +5,9 @@ declare(strict_types=1);
  * Theme families: each has a light and a dark variant, and the user picks
  * a mode — light, dark, or auto (follow the device's setting).
  *
- * The variants are the [data-theme="…"] blocks in app.css. The server
+ * The variants are the [data-theme="…"] blocks in app.css; the material,
+ * solid, glass and bold families live in looks.css, which also changes
+ * their fonts, shapes, borders and shadows. The server
  * renders the variant for the chosen mode; for auto it renders the light
  * one and public/assets/theme.js swaps to the dark one before the first
  * paint when the device prefers dark, and again whenever that changes.
@@ -21,6 +23,10 @@ final class Themes
         'blossom'  => ['blush', 'violet'],
         'coral'    => ['coral-light', 'dim'],
         'harbour'  => ['harbour-light', 'harbour'],
+        'material' => ['material-light', 'material-dark'],
+        'solid'    => ['solid-light', 'solid-dark'],
+        'glass'    => ['glass-light', 'glass-dark'],
+        'bold'     => ['brutal-light', 'brutal-dark'],
         'contrast' => ['contrast', 'midnight'],
     ];
 

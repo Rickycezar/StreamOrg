@@ -46,6 +46,7 @@ $references = [
     <title><?= e($t('title')) ?> · <?= e(__('ui.app_name')) ?></title>
     <link rel="icon" href="<?= e(url('/assets/brand/favicon.svg')) ?>" type="image/svg+xml">
     <link rel="stylesheet" href="<?= e($asset('/assets/app.css')) ?>">
+    <link rel="stylesheet" href="<?= e($asset('/assets/looks.css')) ?>">
     <script src="<?= e($asset('/assets/theme.js')) ?>"></script>
     <script src="<?= e($asset('/assets/popup.js')) ?>" defer></script>
 </head>

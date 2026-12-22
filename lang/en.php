@@ -266,6 +266,10 @@ return [
         'blossom' => 'Blossom',
         'coral' => 'Coral',
         'harbour' => 'Harbour',
+        'material' => 'Material',
+        'solid' => 'Solid',
+        'glass' => 'Glass',
+        'bold' => 'Bold',
         'contrast' => 'High contrast',
     ],
 

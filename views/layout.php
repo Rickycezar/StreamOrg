@@ -35,6 +35,7 @@ $asset = static fn (string $path): string => url($path) . '?v=' . (@filemtime(di
     <meta name="streamorg-lang" content="<?= e(Lang::locale()) ?>">
     <link rel="stylesheet" href="<?= e($asset('/assets/vendor/tom-select.css')) ?>" data-turbo-track="reload">
     <link rel="stylesheet" href="<?= e($asset('/assets/app.css')) ?>" data-turbo-track="reload">
+    <link rel="stylesheet" href="<?= e($asset('/assets/looks.css')) ?>" data-turbo-track="reload">
     <?php if ($chrome === null): ?>
     <link rel="stylesheet" href="<?= e($asset('/assets/transitions.css')) ?>">
     <?php endif; ?>
