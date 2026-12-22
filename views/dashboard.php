@@ -3,11 +3,17 @@
  *  @var ?array $streamDay @var bool $hasSchedule @var string $pickStart @var array $backlog
  *  @var array $upcoming @var array $attention @var ?string $twitchLogin @var ?array $onAir
  *  @var list<string> $missingScopes Twitch permissions the site asks for that the streamer's connection lacks
- *  @var string $scopePopup this version, as stored once its missing-permissions popup was shown */
+ *  @var string $scopePopup this version, as stored once its missing-permissions popup was shown
+ *  @var list<array> $todayStreams today's streams not over yet, each with its items */
 $scopeSeen = (PreferenceController::all()['notice.scopes'][0] ?? null) === ($scopePopup ?? '');
 
 $zone  = new DateTimeZone(date_default_timezone_get());
 $local = static fn (string $at): DateTimeImmutable => (new DateTimeImmutable($at))->setTimezone($zone);
+$clock = static function (DateTimeImmutable $at) use ($today): string {
+    $days = (int) round(((new DateTimeImmutable($at->format('Y-m-d'), $at->getTimezone()))->getTimestamp() - $today->getTimestamp()) / 86400);
+
+    return $at->format('H:i') . ($days === 0 ? '' : ' ' . ($days > 0 ? '+' : '−') . abs($days));
+};
 
 $dateLabel = sprintf(
     __('ui.dashboard.date_format'),
@@ -73,13 +79,13 @@ $kindLabel = [
         <?php if ($onAir !== null): ?>
             <span class="today-onair"><span class="dot"></span><?= e(sprintf(__('ui.dashboard.on_air'), $onAir['category_name'] ?: '—')) ?></span>
         <?php endif; ?>
-        <?php if ($todayItems !== [] && $backlog !== []): ?>
+        <?php if (($todayItems !== [] || $todayStreams !== []) && $backlog !== []): ?>
             <button type="button" class="btn small" data-modal-form="#pick-today"
                     data-modal-title="<?= e(__('ui.dashboard.pick_title')) ?>">+ <?= e(__('ui.dashboard.pick_more')) ?></button>
         <?php endif; ?>
     </div>
 
-    <?php if ($todayItems === []): ?>
+    <?php if ($todayItems === [] && $todayStreams === []): ?>
         <div class="day-off">
             <svg class="day-off-art" viewBox="0 0 120 90" aria-hidden="true">
                 <circle cx="88" cy="26" r="13" class="sun"/>
@@ -105,61 +111,114 @@ $kindLabel = [
             </div>
         </div>
     <?php else: ?>
-        <div class="today-grid" data-relative
+        <div class="today-streams" data-relative
              data-in="<?= e(__('ui.dashboard.starts_in')) ?>" data-ago="<?= e(__('ui.dashboard.started_ago')) ?>"
              data-now-label="<?= e(__('ui.dashboard.starting_now')) ?>">
-            <?php foreach ($todayItems as $item):
-                $start  = $local($item['scheduled_start']);
-                $end    = $item['expected_end'];
-                $status = $item['status'];
-                $canPush = $twitchLogin !== null && $item['platform_code'] === 'twitch' && in_array($status, ['planned', 'live'], true); ?>
-                <article class="today-card status-<?= e($status) ?>">
-                    <button type="button" class="today-open content-detail" data-id="<?= (int) $item['id'] ?>">
-                        <span class="today-art"<?= $item['art'] ? '' : ' data-empty' ?>>
-                            <?php if ($item['art']): ?><img src="<?= e($item['art']) ?>" alt="" loading="lazy"><?php endif; ?>
-                            <span class="today-time"><?= e($start->format('H:i')) ?></span>
-                            <?php if ($status === 'live'): ?>
-                                <span class="today-live"><span class="dot"></span><?= e(code_label('stream_status', 'live')) ?></span>
-                            <?php elseif ($status !== 'planned'): ?>
-                                <span class="badge today-status"><?= e(code_label('stream_status', $status)) ?></span>
-                            <?php endif; ?>
+            <?php $accordion = count($todayStreams) > 1; ?>
+            <?php foreach ($todayStreams as $group):
+                $groupTitle = $group['title'] ?? __($group['auto'] ? 'ui.planned_stream.auto' : 'ui.planned_stream.untitled');
+                $ownData = !$group['auto'] && ($group['title'] !== null || $group['category_name'] !== null || $group['tags'] !== []);
+                $shell = $accordion ? 'details' : 'section'; ?>
+                <<?= $shell ?> class="today-stream<?= $group['auto'] ? ' is-auto' : '' ?><?= $group['on_air'] ? ' is-on-air' : '' ?>"<?= $accordion ? ' name="today-streams"' . ($group['open'] ? ' open' : '') : '' ?>>
+                    <<?= $accordion ? 'summary' : 'header' ?> class="today-stream-bar">
+                        <span class="today-stream-head">
+                            <strong><?= e($groupTitle) ?></strong>
+                            <span class="today-stream-meta">
+                                <span><?= e($clock($group['from'])) ?> – <?= e($clock($group['to'])) ?></span>
+                                <?php if ($accordion): ?><span><?= e(sprintf(__(count($group['items']) === 1 ? 'ui.dashboard.contents_one' : 'ui.dashboard.contents_many'), count($group['items']))) ?></span><?php endif; ?>
+                                <?php if ($group['on_air']): ?><span class="today-live"><span class="dot"></span><?= e(code_label('stream_status', 'live')) ?></span><?php endif; ?>
+                                <?php if ($group['category_name'] !== null): ?><span><?= e($group['category_name']) ?></span><?php endif; ?>
+                                <?php foreach ($group['tags'] as $tag): ?><span class="badge"><?= e($tag) ?></span><?php endforeach; ?>
+                            </span>
                         </span>
-                        <span class="today-body">
-                            <strong><?= e($item['title']) ?></strong>
-                            <small class="muted"><?= $item['games'] ? game_name($item['games']) : e(__('ui.dashboard.no_games')) ?></small>
-                            <?php if ($item['breaks_embargo']): ?>
-                                <span class="today-flags">
-                                    <?php if ($item['breaks_embargo']): ?><span class="badge danger"><?= e(__('ui.label.before_embargo')) ?></span><?php endif; ?>
+                        <span class="today-stream-actions">
+                            <button type="button" class="btn small ghost" data-stream-edit="<?= e($group['key']) ?>"
+                                    title="<?= e(__('ui.planned_stream.edit_hint')) ?>"><?= icon_label('edit', __('ui.action.edit')) ?></button>
+                            <?php if ($twitchLogin !== null && $ownData): ?>
+                                <button type="button" class="btn small" data-stream-twitch="<?= (int) $group['id'] ?>"
+                                        title="<?= e(sprintf(__('ui.planned_stream.send_hint'), $twitchLogin)) ?>"><?= e(__('ui.planned_stream.send')) ?></button>
+                            <?php elseif ($twitchLogin !== null): ?>
+                                <span class="today-stream-send" title="<?= e(__('ui.planned_stream.send_nothing')) ?>">
+                                    <button type="button" class="btn small" disabled><?= e(__('ui.planned_stream.send')) ?></button>
                                 </span>
                             <?php endif; ?>
                         </span>
-                    </button>
-                    <footer class="today-foot">
-                        <span class="today-when">
-                            <span class="today-range"><?= e($start->format('H:i')) ?> – <?= e($end->format('H:i')) ?></span>
-                            <?php if ($status === 'live' && $item['actual_start']): ?>
-                                <small class="muted"><?= e(sprintf(__('ui.dashboard.live_since'), $local($item['actual_start'])->format('H:i'))) ?></small>
-                            <?php elseif ($status === 'planned'): ?>
-                                <small class="muted" data-start="<?= $start->getTimestamp() ?>"></small>
-                            <?php endif; ?>
-                        </span>
-                        <?php if ($canPush): ?>
-                            <span class="today-push">
-                                <?php if ($item['twitch_pushed_at']): ?>
-                                    <small class="muted today-sent" title="<?= e(sprintf(__('ui.dashboard.twitch_sent_at'), $twitchLogin)) ?>">
-                                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5"
-                                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
-                                        <?= e($local($item['twitch_pushed_at'])->format('H:i')) ?>
-                                    </small>
+                    </<?= $accordion ? 'summary' : 'header' ?>>
+                    <div class="today-stream-body">
+                    <?php if ($group['items'] === []): ?>
+                        <p class="muted small today-stream-empty"><?= e(__('ui.planned_stream.no_contents')) ?></p>
+                    <?php else: ?>
+                    <div class="today-grid">
+                    <?php foreach ($group['items'] as $itemIndex => $item):
+                        $start  = $local($item['scheduled_start']);
+                        $end    = $item['expected_end'];
+                        $status = $item['status'];
+                        $canPush = $twitchLogin !== null && $item['platform_code'] === 'twitch' && in_array($status, ['planned', 'live'], true); ?>
+                        <article class="today-card status-<?= e($status) ?>">
+                            <button type="button" class="today-open content-detail" data-id="<?= (int) $item['id'] ?>">
+                                <span class="today-art"<?= $item['art'] ? '' : ' data-empty' ?>>
+                                    <?php if ($item['art']): ?><img src="<?= e($item['art']) ?>" alt="" loading="lazy"><?php endif; ?>
+                                    <span class="today-time"><?= e($start->format('H:i')) ?></span>
+                                    <?php if ($status === 'live'): ?>
+                                        <span class="today-live"><span class="dot"></span><?= e(code_label('stream_status', 'live')) ?></span>
+                                    <?php elseif ($status !== 'planned'): ?>
+                                        <span class="badge today-status"><?= e(code_label('stream_status', $status)) ?></span>
+                                    <?php endif; ?>
+                                </span>
+                                <span class="today-body">
+                                    <strong><?= e($item['title']) ?></strong>
+                                    <small class="muted"><?= $item['games'] ? game_name($item['games']) : e(__('ui.dashboard.no_games')) ?></small>
+                                    <?php if ($item['breaks_embargo']): ?>
+                                        <span class="today-flags">
+                                            <?php if ($item['breaks_embargo']): ?><span class="badge danger"><?= e(__('ui.label.before_embargo')) ?></span><?php endif; ?>
+                                        </span>
+                                    <?php endif; ?>
+                                </span>
+                            </button>
+                            <footer class="today-foot">
+                                <span class="today-when">
+                                    <span class="today-range"><?= e($clock($start)) ?> – <?= e($clock($end)) ?></span>
+                                    <?php if ($status === 'live' && $item['actual_start']): ?>
+                                        <small class="muted"><?= e(sprintf(__('ui.dashboard.live_since'), $local($item['actual_start'])->format('H:i'))) ?></small>
+                                    <?php elseif ($status === 'planned'): ?>
+                                        <small class="muted" data-start="<?= $start->getTimestamp() ?>"></small>
+                                    <?php endif; ?>
+                                </span>
+                                <?php if ($item['games']): ?>
+                                    <button type="button" class="btn small ghost today-game-info" data-game-info="<?= (int) $item['id'] ?>"
+                                            title="<?= e(__('ui.game_info.open_hint')) ?>"><?= icon_label('gamepad', __('ui.game_info.open')) ?></button>
                                 <?php endif; ?>
-                                <button type="button" class="btn small twitch-push<?= $status === 'planned' ? ' primary' : '' ?>" data-id="<?= (int) $item['id'] ?>"
-                                        title="<?= e(sprintf(__('ui.action.twitch_send_hint'), $twitchLogin)) ?>">
-                                    <?= e(__($item['twitch_pushed_at'] ? 'ui.dashboard.twitch_resend' : 'ui.action.twitch_send')) ?>
-                                </button>
-                            </span>
-                        <?php endif; ?>
-                    </footer>
-                </article>
+                                <?php if ($canPush): ?>
+                                    <span class="today-push">
+                                        <?php if ($item['twitch_pushed_at']): ?>
+                                            <small class="muted today-sent" title="<?= e(sprintf(__('ui.dashboard.twitch_sent_at'), $twitchLogin)) ?>">
+                                                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5"
+                                                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+                                                <?= e($local($item['twitch_pushed_at'])->format('H:i')) ?>
+                                            </small>
+                                        <?php endif; ?>
+                                        <button type="button" class="btn small twitch-push<?= $status === 'planned' ? ' primary' : '' ?>" data-id="<?= (int) $item['id'] ?>"
+                                                title="<?= e(sprintf(__('ui.action.twitch_send_hint'), $twitchLogin)) ?>">
+                                            <?= e(__($item['twitch_pushed_at'] ? 'ui.dashboard.twitch_resend' : 'ui.action.twitch_send')) ?>
+                                        </button>
+                                        <?php if ($status === 'live'):
+                                            $hasNext = array_filter(array_slice($group['items'], $itemIndex + 1), static fn (array $i): bool => $i['status'] === 'planned') !== []; ?>
+                                            <button type="button" class="btn small" data-content-finish="<?= (int) $item['id'] ?>"
+                                                    title="<?= e(__('ui.planned_stream.finish_hint')) ?>"><?= e(__('ui.planned_stream.finish')) ?></button>
+                                            <?php if ($hasNext): ?>
+                                                <button type="button" class="btn small primary" data-content-finish="<?= (int) $item['id'] ?>" data-then-next
+                                                        title="<?= e(__('ui.planned_stream.next_hint')) ?>"><?= e(__('ui.planned_stream.next')) ?></button>
+                                            <?php endif; ?>
+                                        <?php endif; ?>
+                                    </span>
+                                <?php endif; ?>
+                            </footer>
+                        </article>
+                    <?php endforeach; ?>
+                    </div>
+                    <?php endif; ?>
+                    </div>
+                </<?= $shell ?>>
             <?php endforeach; ?>
         </div>
     <?php endif; ?>
@@ -208,7 +267,8 @@ $kindLabel = [
                         <?php if ($item['deadline']): ?>
                             <span class="badge undated-due" title="<?= e(__('ui.field.deadline') . ' ' . fmt_date($item['deadline'])) ?>"><?= e(fmt_datetime($item['deadline'], 'd/m')) ?></span>
                         <?php endif; ?>
-                        <button type="button" class="btn small" data-today-id="<?= (int) $item['id'] ?>"><?= icon_label('calendar', __('ui.dashboard.add_today')) ?></button>
+                        <button type="button" class="btn small" data-modal-form="#pick-today" data-pick-only="<?= (int) $item['id'] ?>"
+                                data-modal-title="<?= e(__('ui.dashboard.pick_one_title')) ?>"><?= icon_label('calendar', __('ui.dashboard.add_today')) ?></button>
                     </li>
                 <?php endforeach; ?>
             </ul>
@@ -218,7 +278,22 @@ $kindLabel = [
 
 <?php if ($backlog !== []): ?>
 <div id="pick-today" class="pick-today hidden" data-date="<?= e($today->format('Y-m-d')) ?>">
-    <label class="pick-time">
+    <?php if ($todayStreams !== []): ?>
+        <label class="pick-time">
+            <span><?= e(__('ui.dashboard.pick_live')) ?></span>
+            <select data-pick-live>
+                <?php foreach ($todayStreams as $group): ?>
+                    <option value="<?= (int) $group['id'] ?>"<?= $group['open'] ? ' selected' : '' ?>>
+                        <?= e(($group['title'] ?? '') !== '' ? $group['title'] : __($group['auto'] ? 'ui.planned_stream.auto' : 'ui.planned_stream.untitled')) ?>
+                        · <?= e(fmt_datetime($group['start'], 'H:i')) ?>–<?= e(fmt_datetime($group['end'], 'H:i')) ?>
+                    </option>
+                <?php endforeach; ?>
+                <option value=""><?= e(__('ui.dashboard.pick_new_live')) ?></option>
+            </select>
+        </label>
+        <p class="muted small" data-pick-live-hint><?= e(__('ui.dashboard.pick_live_hint')) ?></p>
+    <?php endif; ?>
+    <label class="pick-time" data-pick-time-row>
         <span><?= e(__('ui.dashboard.pick_at')) ?></span>
         <input type="time" value="<?= e($pickStart) ?>" data-pick-time required>
     </label>

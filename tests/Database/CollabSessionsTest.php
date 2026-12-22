@@ -129,6 +129,41 @@ final class CollabSessionsTest extends DatabaseTestCase
         self::assertStringContainsString('New time agreed', $this->lastNotificationFor($this->host));
     }
 
+    public function testAnAgreedTimeGrowsEachOnesStreamAndNeverMovesStartedContent(): void
+    {
+        $session = $this->planned();
+        CollabSessions::respond($this->guest, $session, true);
+        $live = $this->pdo->prepare('INSERT INTO planned_streams (user_id, starts_at, ends_at) VALUES (?, ?, ?) RETURNING id');
+        $live->execute([$this->guest, '2030-05-12 20:00+00', '2030-05-12 22:00+00']);
+        $guestLive = (int) $live->fetchColumn();
+        $hostStream = (int) $this->streamOf($this->host, $session)['id'];
+
+        self::assertNotNull(CollabSessions::confirmTimeChange($this->host, $hostStream, new DateTimeImmutable('2030-05-12 21:00+00'), 120), 'with others in it, a calendar move asks first');
+        CollabSessions::guardTimeChange($this->host, $hostStream, new DateTimeImmutable('2030-05-12 21:00+00'), 120);
+        CollabSessions::answerProposal($this->guest, $session, true);
+
+        self::assertSame(strtotime('2030-05-12 23:00+00'), strtotime(PlannedStreams::find($this->guest, $guestLive)['end']), 'the guest\'s stream grew to hold it');
+
+        $this->pdo->exec("UPDATE streams SET status = 'done' WHERE id = {$hostStream}");
+        self::assertNull(CollabSessions::guardTimeChange($this->host, $hostStream, new DateTimeImmutable('2030-05-20 21:00+00'), 60), 'a finished content is no longer the plan\'s');
+
+        $this->expectException(UserError::class);
+        CollabSessions::propose($this->guest, $session, new DateTimeImmutable('2030-05-14 21:00+00'), 120);
+    }
+
+    public function testBusyNamesWhoHasSomethingElseThen(): void
+    {
+        $session = $this->planned();
+        $other = $this->pdo->prepare(
+            "INSERT INTO streams (user_id, streaming_platform_id, title, status, scheduled_start, planned_minutes)
+             VALUES (?, (SELECT id FROM streaming_platforms WHERE code = 'twitch'), 'Other', 'planned', ?, 60)"
+        );
+        $other->execute([$this->guest, '2030-05-10 21:00+00']);
+
+        self::assertSame(['@guestlogin'], CollabSessions::busy($this->host, $session, new DateTimeImmutable('2030-05-10 20:00+00'), 120), 'invited ones count; the plan\'s own content does not');
+        self::assertSame([], CollabSessions::busy($this->host, $session, new DateTimeImmutable('2030-05-10 23:00+00'), 60));
+    }
+
     public function testSavingThePlanAtItsOwnTimeAsksNobody(): void
     {
         $session = $this->planned();

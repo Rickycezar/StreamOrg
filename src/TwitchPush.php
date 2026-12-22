@@ -11,10 +11,15 @@ declare(strict_types=1);
  *   picked by hand is remembered for that user only. No game leaves it as
  *   it is.
  * Tags: only sponsor hashtags — a #Tag in the title that names a key site
- *   marked "tag in content titles". The channel's other tags are kept; any
+ *   marked "tag in content titles". The channel's other tags are kept (or,
+ *   when the content's planned stream has tags, those are the base); any
  *   earlier sponsor tag is replaced, so sponsors do not pile up over time.
  *
- * plan() only reads; push() applies the same plan.
+ * plan() only reads; push() applies the same plan. A planned stream goes
+ * to Twitch the same way (streamPlan(), pushStream()): its own title,
+ * category and tags, the channel's for whatever it leaves out, without
+ * any content's sponsor tags. finish() ends a live content and hands the
+ * channel back to its stream.
  */
 final class TwitchPush
 {
@@ -86,8 +91,10 @@ final class TwitchPush
         }
 
         $kept = [];
+        $planned = $stream['scheduled_start'] !== null ? PlannedStreams::holding($userId, (string) $stream['scheduled_start']) : null;
+        $base = $planned !== null && $planned['tags'] !== [] ? $planned['tags'] : $channel['tags'];
 
-        foreach ($channel['tags'] as $tag) {
+        foreach ($base as $tag) {
             if (!isset($sponsorKeys[self::normalise($tag)]) && !isset($sponsorTags[mb_strtolower($tag)])) {
                 $kept[] = $tag;
             }
@@ -169,11 +176,121 @@ final class TwitchPush
         return $plan + ['status' => (string) $stmt->fetchColumn()];
     }
 
+    /**
+     * What sending a planned stream to Twitch would change: its title
+     * (rendered), category and tags, each kept as the channel has it when
+     * the stream leaves it out; the channel's sponsor tags are dropped
+     * either way, since they belong to the content that was on stage.
+     * Null when the stream has nothing of its own to send.
+     *
+     * @return ?array{login:string, title:string, category_id:?string, category_name:?string, tags:list<string>, current_title:?string, current_category:?string}
+     * @throws UserError with a user-facing message
+     */
+    public static function streamPlan(int $userId, array $planned): ?array
+    {
+        if ($planned['title'] === null && $planned['category_id'] === null && $planned['tags'] === []) {
+            return null;
+        }
+
+        $connection = TwitchUser::connection($userId);
+
+        if ($connection === null) {
+            throw new UserError(__('ui.message.twitch_not_connected'));
+        }
+
+        $channel = TwitchUser::channel($userId);
+
+        if ($channel === null) {
+            throw new UserError(self::failure());
+        }
+
+        $sponsorKeys = self::sponsorKeys();
+        $tags = $planned['tags'] !== []
+            ? $planned['tags']
+            : array_values(array_filter($channel['tags'], static fn (string $tag): bool => !isset($sponsorKeys[self::normalise($tag)])));
+
+        return [
+            'login'            => (string) $connection['twitch_login'],
+            'title'            => trim((string) preg_replace('/\s+/u', ' ', (string) ($planned['title'] ?? $channel['title']))),
+            'category_id'      => $planned['category_id'],
+            'category_name'    => $planned['category_name'] ?? $channel['game_name'],
+            'tags'             => array_slice($tags, 0, TwitchUser::TAGS_MAX),
+            'current_tags'     => $channel['tags'],
+            'current_title'    => $channel['title'],
+            'current_category' => $channel['game_name'],
+        ];
+    }
+
+    /**
+     * Sends a planned stream's title, category and tags to the channel.
+     *
+     * @return ?array the plan sent, or null when the stream has nothing of its own
+     * @throws UserError with a user-facing message
+     */
+    public static function pushStream(int $userId, array $planned): ?array
+    {
+        $plan = self::streamPlan($userId, $planned);
+
+        if ($plan === null) {
+            return null;
+        }
+
+        if (mb_strlen($plan['title']) > TwitchUser::TITLE_MAX) {
+            throw new UserError(sprintf(__('ui.message.twitch_title_too_long'), mb_strlen($plan['title']), TwitchUser::TITLE_MAX));
+        }
+
+        $tags = $plan['tags'] === $plan['current_tags'] ? null : $plan['tags'];
+
+        if (!TwitchUser::updateChannel($userId, $plan['title'], $plan['category_id'], $tags)) {
+            throw new UserError(self::failure());
+        }
+
+        return $plan;
+    }
+
+    /**
+     * Ends a live content now ("Finish content") and hands the channel
+     * back to the planned stream it is in, when that stream has a title,
+     * category or tags of its own. The content stays finished even when
+     * Twitch refuses; the error is returned for the page to show.
+     *
+     * @return array{stream: ?array, error: ?string, next: ?int}
+     * @throws UserError when the content is not live
+     */
+    public static function finish(int $userId, int $streamId): array
+    {
+        $stmt = Database::connection()->prepare(
+            "UPDATE streams SET status = 'done', ended_at = greatest(now(), coalesce(actual_start, now())), updated_at = now()
+              WHERE id = ? AND user_id = ? AND status = 'live'
+          RETURNING scheduled_start"
+        );
+        $stmt->execute([$streamId, $userId]);
+        $start = $stmt->fetchColumn();
+
+        if ($start === false) {
+            throw new UserError(__('ui.planned_stream.error_not_live'));
+        }
+
+        $planned = $start !== null ? PlannedStreams::holding($userId, (string) $start) : null;
+        $sent = null;
+        $error = null;
+
+        if ($planned !== null) {
+            try {
+                $sent = self::pushStream($userId, $planned);
+            } catch (UserError $e) {
+                $error = $e->getMessage();
+            }
+        }
+
+        return ['stream' => $sent, 'error' => $error, 'next' => PlannedStreams::nextContent($userId, $streamId)];
+    }
+
     /** @return array<string,mixed> */
     private static function stream(int $userId, int $streamId): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT s.id, s.title, sp.code AS platform_code,
+            'SELECT s.id, s.title, s.scheduled_start, sp.code AS platform_code,
                     s.category_id AS stream_category_id, s.category_name AS stream_category_name,
                     g.id AS game_id, g.title AS game_title,
                     g.twitch_category_id, g.twitch_category_name, g.twitch_category_source,
@@ -204,6 +321,15 @@ final class TwitchPush
      *
      * @return array<string,true>
      */
+    /** Whether a tag names a sponsor (those come from the content's title, never from the stream). */
+    public static function isSponsorTag(string $tag): bool
+    {
+        static $keys = null;
+        $keys ??= self::sponsorKeys();
+
+        return isset($keys[self::normalise($tag)]);
+    }
+
     private static function sponsorKeys(): array
     {
         $codes = Database::connection()

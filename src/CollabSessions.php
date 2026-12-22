@@ -176,7 +176,7 @@ final class CollabSessions
                         proposed_start = NULL, proposed_minutes = NULL, proposed_by = NULL, proposed_at = NULL
                   WHERE id = ?"
             )->execute([$start->format(DATE_ATOM), $minutes, $sessionId]);
-            $pdo->prepare('UPDATE streams SET scheduled_start = ?, planned_minutes = ? WHERE collab_session_id = ?')
+            $pdo->prepare("UPDATE streams SET scheduled_start = ?, planned_minutes = ? WHERE collab_session_id = ? AND status = 'planned'")
                 ->execute([$start->format(DATE_ATOM), $minutes, $sessionId]);
 
             if ($message !== '') {
@@ -249,6 +249,10 @@ final class CollabSessions
 
         if ($minutes < ContentDefaults::MIN_MINUTES || $minutes > ContentDefaults::MAX_MINUTES) {
             throw new UserError(__('ui.message.invalid_input'));
+        }
+
+        if (self::started($sessionId)) {
+            throw new UserError(__('ui.message.together_started'));
         }
 
         $applied = Database::transaction(static function (PDO $pdo) use ($userId, $sessionId, $start, $minutes): bool {
@@ -349,17 +353,58 @@ final class CollabSessions
      * dashboard): with others taking part, the change becomes a proposal
      * and the message to show is returned; on their own, the plan's time
      * follows and null is returned (go ahead). The same time and length
-     * as the plan's agreed one is no change: nothing is proposed.
+     * as the plan's agreed one is no change: nothing is proposed; nor is
+     * a content that is no longer planned (live or over) the plan's.
      */
     public static function guardTimeChange(int $userId, int $streamId, ?DateTimeImmutable $start, ?int $minutes): ?string
     {
+        $change = self::timeChange($userId, $streamId, $start, $minutes);
+
+        if ($change === null) {
+            return null;
+        }
+
+        $applied = self::propose($userId, $change['session'], $start, $change['minutes']);
+
+        return $applied ? null : __('ui.message.together_time_proposed');
+    }
+
+    /**
+     * Whether changing a linked content's time would be put to others (it
+     * is in a plan with someone else taking part): then the question to
+     * ask first, naming who is busy at the new time; null when the change
+     * just goes ahead.
+     */
+    public static function confirmTimeChange(int $userId, int $streamId, ?DateTimeImmutable $start, ?int $minutes): ?string
+    {
+        $change = self::timeChange($userId, $streamId, $start, $minutes);
+
+        if ($change === null || $change['taking_part'] < 2) {
+            return null;
+        }
+
+        $busy = self::busy($userId, $change['session'], $start, $change['minutes']);
+
+        return sprintf(__('ui.message.together_move_confirm'), $change['title'])
+            . ($busy !== [] ? ' ' . sprintf(__('ui.message.together_busy'), implode(', ', $busy)) : '');
+    }
+
+    /**
+     * A linked, planned content's time change as the plan sees it: its
+     * plan, the new length and how many take part; null when it is no
+     * change to the plan's agreed time (or not in an active plan).
+     *
+     * @return ?array{session:int, minutes:int, taking_part:int, title:string}
+     */
+    private static function timeChange(int $userId, int $streamId, ?DateTimeImmutable $start, ?int $minutes): ?array
+    {
         $stmt = Database::connection()->prepare(
             "SELECT s.collab_session_id, coalesce(s.planned_minutes, u.content_minutes) AS minutes,
-                    c.agreed_start, c.agreed_minutes,
+                    c.agreed_start, c.agreed_minutes, c.title,
                     (SELECT count(*) FROM collab_session_members m WHERE m.session_id = s.collab_session_id AND m.state = 'accepted') AS taking_part
                FROM streams s JOIN users u ON u.id = s.user_id
                JOIN collab_sessions c ON c.id = s.collab_session_id AND c.status = 'active'
-              WHERE s.id = ? AND s.user_id = ?"
+              WHERE s.id = ? AND s.user_id = ? AND s.status = 'planned'"
         );
         $stmt->execute([$streamId, $userId]);
         $row = $stmt->fetch();
@@ -368,17 +413,15 @@ final class CollabSessions
             return null;
         }
 
-        $length  = $minutes ?? (int) $row['minutes'];
-        $agreed  = $row['agreed_start'] !== null ? (new DateTimeImmutable($row['agreed_start']))->getTimestamp() : null;
+        $length    = $minutes ?? (int) $row['minutes'];
+        $agreed    = $row['agreed_start'] !== null ? (new DateTimeImmutable($row['agreed_start']))->getTimestamp() : null;
         $sameStart = ($start?->getTimestamp()) === $agreed;
 
         if ($sameStart && ($start === null || $length === (int) ($row['agreed_minutes'] ?? $row['minutes']))) {
             return null;
         }
 
-        $applied = self::propose($userId, (int) $row['collab_session_id'], $start, $length);
-
-        return $applied ? null : __('ui.message.together_time_proposed');
+        return ['session' => (int) $row['collab_session_id'], 'minutes' => $length, 'taking_part' => (int) $row['taking_part'], 'title' => (string) $row['title']];
     }
 
     /** @return list<array<string,mixed>> the plans a user takes part in (or is invited to), soonest first */
@@ -564,7 +607,7 @@ final class CollabSessions
                     proposed_start = NULL, proposed_minutes = NULL, proposed_by = NULL, proposed_at = NULL
               WHERE id = ?'
         )->execute([$sessionId]);
-        $pdo->prepare('UPDATE streams SET scheduled_start = ?, planned_minutes = ? WHERE collab_session_id = ?')
+        $pdo->prepare("UPDATE streams SET scheduled_start = ?, planned_minutes = ? WHERE collab_session_id = ? AND status = 'planned'")
             ->execute([$row['proposed_start'], $row['proposed_minutes'], $sessionId]);
 
         if ($notify) {
@@ -615,8 +658,50 @@ final class CollabSessions
             $plan['agreed_minutes'],
             (new DateTimeImmutable('+30 days'))->format(DATE_ATOM),
         ]);
-
         return (int) $stmt->fetchColumn();
+    }
+
+    /** Whether a participant's content for the plan is already live or over: the plan's time can no longer change. */
+    private static function started(int $sessionId): bool
+    {
+        $stmt = Database::connection()->prepare("SELECT 1 FROM streams WHERE collab_session_id = ? AND status IN ('live', 'done') LIMIT 1");
+        $stmt->execute([$sessionId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
+     * The plan's members (taking part or invited) with other content of
+     * their own overlapping a time: only that they are busy, never with
+     * what.
+     *
+     * @return list<string> their names ("@login"; "you" for the one asking)
+     */
+    public static function busy(int $userId, int $sessionId, ?DateTimeImmutable $start, int $minutes): array
+    {
+        self::sessionFor($userId, $sessionId);
+
+        if ($start === null) {
+            return [];
+        }
+
+        $stmt = Database::connection()->prepare(
+            "SELECT DISTINCT m.user_id
+               FROM collab_session_members m
+               JOIN streams s ON s.user_id = m.user_id
+               JOIN users u ON u.id = m.user_id
+              WHERE m.session_id = :session AND m.state IN ('accepted', 'invited')
+                AND s.status <> 'cancelled' AND s.scheduled_start IS NOT NULL
+                AND s.collab_session_id IS DISTINCT FROM :session2
+                AND s.scheduled_start < CAST(:end AS timestamptz)
+                AND s.scheduled_start + make_interval(mins => coalesce(s.planned_minutes, u.content_minutes)) > CAST(:start AS timestamptz)"
+        );
+        $stmt->execute([
+            'session' => $sessionId, 'session2' => $sessionId,
+            'start' => $start->format(DATE_ATOM), 'end' => $start->modify('+' . $minutes . ' minutes')->format(DATE_ATOM),
+        ]);
+
+        return array_map(static fn ($id): string => (int) $id === $userId ? __('ui.label.you') : self::name((int) $id), $stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 
     /**

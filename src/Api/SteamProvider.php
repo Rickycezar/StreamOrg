@@ -7,6 +7,9 @@ declare(strict_types=1);
  */
 final class SteamProvider extends Provider
 {
+    /** The longest news text kept; a whole post usually fits. */
+    private const NEWS_MAX = 20000;
+
     public function code(): string
     {
         return 'steam';
@@ -95,6 +98,103 @@ final class SteamProvider extends Provider
             'cover_url'    => isset($data['header_image']) ? (string) $data['header_image'] : null,
             'images'       => (self::glance([$appId]) ?? [])[$appId]['images'] ?? self::images($appId, $data),
             'store_url'    => 'https://store.steampowered.com/app/' . $appId,
+        ];
+    }
+
+    /**
+     * A game's latest official news post (its community announcements),
+     * as plain text: BBCode, HTML and image placeholders taken out, its
+     * paragraphs kept as line breaks, cut at a word near 600 characters
+     * (Steam's own cut drops the paragraph marks, so the whole post is
+     * read).
+     *
+     * @return ?array{title:string, url:string, date:string, excerpt:string} null when it has none
+     * @throws RuntimeException when Steam does not answer
+     */
+    public static function news(string $appId): ?array
+    {
+        $payload = Http::json(Http::get(
+            'https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?format=json&count=1&maxlength=0&feeds=steam_community_announcements&appid=' . rawurlencode($appId)
+        ));
+
+        if (!is_array($payload) || !isset($payload['appnews'])) {
+            throw new RuntimeException('Steam news did not answer for app ' . $appId);
+        }
+
+        $item = $payload['appnews']['newsitems'][0] ?? null;
+
+        if (!is_array($item) || trim((string) ($item['title'] ?? '')) === '') {
+            return null;
+        }
+
+        $text = self::newsText((string) ($item['contents'] ?? ''));
+
+        return [
+            'title'   => trim((string) $item['title']),
+            'url'     => isset($item['gid']) ? 'https://store.steampowered.com/news/app/' . rawurlencode($appId) . '/view/' . rawurlencode((string) $item['gid']) : (string) ($item['url'] ?? ''),
+            'date'    => gmdate(DATE_ATOM, (int) ($item['date'] ?? time())),
+            'text'    => $text,
+        ];
+    }
+
+    /**
+     * A news post's text as plain text: BBCode and HTML tags (with or
+     * without attributes) and image placeholders taken out, paragraphs kept
+     * as line breaks, list items as "• " lines, cut at a word only when it
+     * is longer than NEWS_MAX.
+     */
+    public static function newsText(string $text): string
+    {
+        $text = (string) preg_replace('~\[img[^\]]*\].*?\[/img\]|\{STEAM_CLAN_IMAGE\}\S*~is', ' ', $text);
+        $text = (string) preg_replace('~<li\b[^>]*>|\[\*\]~i', "\n• ", $text);
+        $text = (string) preg_replace('~</?(?:p|br|div|ul|ol|h\d|hr|table|tr)\b[^>]*>|\[/?(?:p|br|list|olist|h\d|hr|table|tr|quote)\b[^\]]*\]~i', "\n", $text);
+        $text = (string) preg_replace('~<[^>]*>|\[/?[a-z][a-z0-9]*(?:[ =][^\]]*)?\]~i', '', $text);
+        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = (string) preg_replace(['/[ \t\x{00A0}]+/u', '/ *\n */', '/\n{3,}/', '/\n\n(?=• )/u'], [' ', "\n", "\n\n", "\n"], $text);
+        $text = trim($text);
+
+        if (mb_strlen($text) > self::NEWS_MAX) {
+            $cut  = mb_substr($text, 0, self::NEWS_MAX);
+            $text = rtrim(mb_substr($cut, 0, max(self::NEWS_MAX - 200, (int) mb_strrpos($cut, ' '))), " ,.;:\n") . '…';
+        }
+
+        return $text;
+    }
+
+    /**
+     * A game's price on Steam now, in a country's store (asked on demand,
+     * never stored), with its developers and publishers from the same
+     * answer.
+     *
+     * @return ?array{price:?string, regular:?string, discount:int, free:bool, developers:list<string>, publishers:list<string>} null when Steam has no such app
+     * @throws RuntimeException when Steam does not answer
+     */
+    public static function price(string $appId, string $country): ?array
+    {
+        $payload = Http::json(Http::get(
+            'https://store.steampowered.com/api/appdetails?appids=' . rawurlencode($appId) . '&cc=' . rawurlencode(strtolower($country)) . '&l=english'
+        ));
+
+        if (!is_array($payload)) {
+            throw new RuntimeException('Steam did not answer for app ' . $appId);
+        }
+
+        $entry = $payload[$appId] ?? reset($payload);
+
+        if (!is_array($entry) || empty($entry['success']) || !isset($entry['data'])) {
+            return null;
+        }
+
+        $data  = $entry['data'];
+        $price = $data['price_overview'] ?? null;
+
+        return [
+            'price'      => is_array($price) ? (string) ($price['final_formatted'] ?? '') : null,
+            'regular'    => is_array($price) && (int) ($price['discount_percent'] ?? 0) > 0 ? (string) ($price['initial_formatted'] ?? '') : null,
+            'discount'   => is_array($price) ? (int) ($price['discount_percent'] ?? 0) : 0,
+            'free'       => !empty($data['is_free']),
+            'developers' => array_values(array_filter(array_map('strval', $data['developers'] ?? []))),
+            'publishers' => array_values(array_filter(array_map('strval', $data['publishers'] ?? []))),
         ];
     }
 

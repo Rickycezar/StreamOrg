@@ -13,6 +13,9 @@ final class ContentController
 {
     private const STATUSES = ['planned', 'live', 'done', 'cancelled'];
 
+    /** Statuses of history: such contents are in the Archived tab and can be neither edited nor moved, only reopened. */
+    public const ARCHIVED = ['done', 'cancelled'];
+
     /** Twitch refuses longer stream titles. */
     public const TWITCH_TITLE_MAX = 140;
 
@@ -296,16 +299,15 @@ final class ContentController
             redirect('/content');
         }
 
-        $pdo->beginTransaction();
-
-        try {
+        $userId = (int) Auth::id();
+        $write  = static function (PDO $pdo) use ($userId, $platformId, $title, $template, $status, $scheduled, $deadline, $category, $gameId, $keyId, $platform): int {
             $stmt = $pdo->prepare(
                 'INSERT INTO streams (user_id, streaming_platform_id, title, title_template, status,
                                       scheduled_start, deadline, notes, category_id, category_name, planned_minutes, pin_message)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id'
             );
             $stmt->execute([
-                Auth::id(),
+                $userId,
                 $platformId,
                 $title,
                 $template,
@@ -327,7 +329,7 @@ final class ContentController
 
             if ($collabId) {
                 $check = $pdo->prepare('SELECT 1 FROM collabs WHERE id = ? AND user_id = ?');
-                $check->execute([$collabId, Auth::id()]);
+                $check->execute([$collabId, $userId]);
 
                 if ($check->fetchColumn() !== false) {
                     $pdo->prepare('UPDATE streams SET collab_id = ? WHERE id = ?')
@@ -348,7 +350,7 @@ final class ContentController
             if ($gameId !== null) {
                 if ($keyId !== null) {
                     $check = $pdo->prepare('SELECT 1 FROM game_keys WHERE id = ? AND user_id = ? AND game_id = ?');
-                    $check->execute([$keyId, Auth::id(), $gameId]);
+                    $check->execute([$keyId, $userId, $gameId]);
 
                     if ($check->fetchColumn() === false) {
                         $keyId = null;
@@ -366,20 +368,37 @@ final class ContentController
                      ON CONFLICT (user_id, game_id) DO UPDATE
                         SET status = 'scheduled'
                       WHERE game_coverage.status IN ('wishlist', 'key_requested', 'key_received')"
-                )->execute([Auth::id(), $gameId]);
+                )->execute([$userId, $gameId]);
 
                 if (array_key_exists('embargo_until', $_POST)) {
                     self::writeEmbargo($pdo, $gameId, (string) $_POST['embargo_until']);
                 }
             }
 
-            $pdo->commit();
+            LivePlanner::fitContent($pdo, $userId, $streamId);
+
+            return $streamId;
+        };
+
+        if (($_POST['live_check'] ?? '') === '1') {
+            try {
+                $conflict = LivePlanner::check($userId, LivePlanner::posted(), $write);
+            } catch (UserError) {
+                $conflict = null;
+            }
+
+            json_response(['ok' => $conflict === null] + ($conflict !== null ? ['conflict' => $conflict] : []));
+        }
+
+        try {
+            LivePlanner::run($userId, LivePlanner::posted(), $write);
+        } catch (LiveConflict) {
+            flash('error', __('ui.live_conflict.title'));
+            redirect('/content');
         } catch (UserError $e) {
-            $pdo->rollBack();
             flash('error', $e->getMessage());
             redirect('/content');
         } catch (Throwable $e) {
-            $pdo->rollBack();
             ErrorLog::note('content: ' . $e->getMessage());
             flash('error', __('ui.message.server_error'));
             redirect('/content');
@@ -391,7 +410,9 @@ final class ContentController
 
     /**
      * Twitch refuses titles over 140 characters: checks the finished title
-     * (prefixes and numbers included) inside the saving transaction.
+     * (prefixes included) inside the saving transaction, each counter in it
+     * counted as TitleCounters::RESERVED characters so it keeps fitting as
+     * the numbers grow.
      *
      * @throws UserError
      */
@@ -401,12 +422,15 @@ final class ContentController
             return;
         }
 
-        $stmt = $pdo->prepare('SELECT title FROM streams WHERE id = ?');
+        $stmt = $pdo->prepare('SELECT title, title_template, user_id FROM streams WHERE id = ?');
         $stmt->execute([$streamId]);
-        $length = mb_strlen((string) $stmt->fetchColumn());
+        $row    = $stmt->fetch();
+        $length = $row && $row['title_template'] !== null
+            ? TitleCounters::reservedLength((string) $row['title_template'], TitleCounters::names((int) $row['user_id']))
+            : mb_strlen((string) ($row['title'] ?? ''));
 
         if ($length > self::TWITCH_TITLE_MAX) {
-            throw new UserError(sprintf(__('ui.message.twitch_title_too_long'), $length, self::TWITCH_TITLE_MAX));
+            throw new UserError(sprintf(__('ui.message.title_too_long_counters'), $length, TitleCounters::RESERVED, self::TWITCH_TITLE_MAX));
         }
     }
 
@@ -449,6 +473,10 @@ final class ContentController
         }
 
         $pdo = Database::connection();
+
+        if (in_array(self::statusOf($id), self::ARCHIVED, true)) {
+            json_response(['ok' => false, 'error' => __('ui.message.content_archived')], 409);
+        }
 
         $stmt = $pdo->prepare('UPDATE streams SET status = ? WHERE id = ? AND user_id = ?');
         $stmt->execute([$status, $id, Auth::id()]);
@@ -696,6 +724,10 @@ final class ContentController
             json_response(['ok' => false, 'error' => __('ui.message.not_found')], 400);
         }
 
+        if (in_array(self::statusOf($id), self::ARCHIVED, true)) {
+            json_response(['ok' => false, 'error' => __('ui.message.content_archived')], 409);
+        }
+
         $title = self::oneLine((string) ($_POST['title'] ?? ''));
 
         if ($title === '') {
@@ -720,6 +752,42 @@ final class ContentController
         $template = TitleCounters::templateFor((int) Auth::id(), $title);
         $notice   = null;
 
+        $writer = static fn (?string $scheduled, ?int $minutes): Closure => static function (PDO $pdo) use (
+            $id, $template, $title, $platformId, $status, $scheduled, $deadline, $minutes
+        ): void {
+            $stmt = $pdo->prepare(
+                'UPDATE streams
+                    SET title = :title, streaming_platform_id = :platform, status = :status,
+                        scheduled_start = :scheduled, deadline = :deadline,
+                        planned_minutes = coalesce(:minutes, planned_minutes),
+                        vod_url = :vod, notes = :notes, title_template = :template,
+                        pin_message = CASE WHEN :pin_sent THEN :pin ELSE pin_message END
+                  WHERE id = :id AND user_id = :user'
+            );
+            $stmt->execute([
+                'template'  => $template,
+                'title'     => $title,
+                'platform'  => $platformId,
+                'status'    => $status,
+                'scheduled' => $scheduled,
+                'deadline'  => $deadline,
+                'minutes'   => $minutes,
+                'vod'       => safe_url($_POST['vod_url'] ?? null),
+                'notes'     => trim((string) ($_POST['notes'] ?? '')) ?: null,
+                'pin_sent'  => array_key_exists('pin_message', $_POST) ? 'true' : 'false',
+                'pin'       => self::postedPinMessage(),
+                'id'        => $id,
+                'user'      => Auth::id(),
+            ]);
+
+            if ($stmt->rowCount() === 0) {
+                throw new UserError(__('ui.message.not_found'));
+            }
+
+            self::assertTitleFits($pdo, $id, (string) ($_POST['platform'] ?? ''));
+            LivePlanner::fitContent($pdo, (int) Auth::id(), $id);
+        };
+
         $current = $pdo->prepare(
             'SELECT s.scheduled_start, coalesce(s.planned_minutes, u.content_minutes) AS minutes, s.collab_session_id
                FROM streams s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.user_id = ?'
@@ -735,6 +803,10 @@ final class ContentController
 
             if ($was !== $now || $longer) {
                 try {
+                    if (($conflict = LivePlanner::check((int) Auth::id(), LivePlanner::posted(), $writer($scheduled, $minutes))) !== null) {
+                        json_response(['ok' => false, 'conflict' => $conflict], 409);
+                    }
+
                     $notice = CollabSessions::guardTimeChange((int) Auth::id(), $id, $scheduled !== null ? new DateTimeImmutable($scheduled) : null, $minutes);
                 } catch (UserError $e) {
                     json_response(['ok' => false, 'error' => $e->getMessage()], 409);
@@ -747,46 +819,14 @@ final class ContentController
             }
         }
 
-        $pdo->beginTransaction();
-
-        $stmt = $pdo->prepare(
-            'UPDATE streams
-                SET title = :title, streaming_platform_id = :platform, status = :status,
-                    scheduled_start = :scheduled, deadline = :deadline,
-                    planned_minutes = coalesce(:minutes, planned_minutes),
-                    vod_url = :vod, notes = :notes, title_template = :template,
-                    pin_message = CASE WHEN :pin_sent THEN :pin ELSE pin_message END
-              WHERE id = :id AND user_id = :user'
-        );
-
-        $stmt->execute([
-            'template'  => $template,
-            'title'     => $title,
-            'platform'  => $platformId,
-            'status'    => $status,
-            'scheduled' => $scheduled,
-            'deadline'  => $deadline,
-            'minutes'   => $minutes,
-            'vod'       => safe_url($_POST['vod_url'] ?? null),
-            'notes'     => trim((string) ($_POST['notes'] ?? '')) ?: null,
-            'pin_sent'  => array_key_exists('pin_message', $_POST) ? 'true' : 'false',
-            'pin'       => self::postedPinMessage(),
-            'id'        => $id,
-            'user'      => Auth::id(),
-        ]);
-
-        if ($stmt->rowCount() === 0) {
-            $pdo->rollBack();
-            json_response(['ok' => false, 'error' => __('ui.message.not_found')], 404);
-        }
-
         try {
-            self::assertTitleFits($pdo, $id, (string) ($_POST['platform'] ?? ''));
-            $pdo->commit();
+            LivePlanner::run((int) Auth::id(), LivePlanner::posted(), $writer($scheduled, $minutes));
+        } catch (LiveConflict $c) {
+            LivePlanner::answer($c);
         } catch (UserError $e) {
-            $pdo->rollBack();
             json_response(['ok' => false, 'error' => $e->getMessage()], 400);
         }
+
 
         if (array_key_exists('category_id', $_POST)) {
             $category = self::postedCategory();
@@ -1089,37 +1129,95 @@ final class ContentController
         self::moveTo($id, $when, $minutes);
     }
 
+    /** A content of the user's status, or null when it is not theirs. */
+    private static function statusOf(int $id): ?string
+    {
+        $stmt = Database::connection()->prepare('SELECT status FROM streams WHERE id = ? AND user_id = ?');
+        $stmt->execute([$id, Auth::id()]);
+        $status = $stmt->fetchColumn();
+
+        return $status === false ? null : (string) $status;
+    }
+
     /**
-     * POST /content/today — puts undated content in the first free spot of
-     * today's schedule (see TodaySlot), keeping its own length.
+     * POST /content/reopen — brings an archived content back: a cancelled
+     * one is planned again; a finished one stays history, and a new,
+     * undated planned copy of it (same title, platform, games, category,
+     * length, notes and fixed message) is made instead.
      */
-    public static function scheduleToday(): void
+    public static function reopen(): void
     {
         Auth::requireLogin();
         Csrf::verify(json: true);
 
-        $id = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
-        if (!$id) {
-            json_response(['ok' => false, 'error' => __('ui.message.invalid_input')], 400);
+        $id     = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT) ?: 0;
+        $status = self::statusOf($id);
+        $pdo    = Database::connection();
+
+        if ($status === 'cancelled') {
+            $pdo->prepare("UPDATE streams SET status = 'planned' WHERE id = ? AND user_id = ? AND status = 'cancelled'")->execute([$id, Auth::id()]);
+            flash('success', __('ui.message.content_reopened'));
+            json_response(['ok' => true]);
         }
 
-        $pdo  = Database::connection();
-        $stmt = $pdo->prepare("SELECT planned_minutes FROM streams WHERE id = ? AND user_id = ? AND status = 'planned'");
-        $stmt->execute([$id, Auth::id()]);
-        $row = $stmt->fetch();
-
-        if ($row === false) {
-            json_response(['ok' => false, 'error' => __('ui.message.planner_not_movable')], 409);
+        if ($status !== 'done') {
+            json_response(['ok' => false, 'error' => __('ui.message.not_found')], 404);
         }
 
-        $minutes = (int) ($row['planned_minutes'] ?? ContentDefaults::minutes((int) Auth::id()));
-        $when    = TodaySlot::find($pdo, (int) Auth::id(), $minutes, $id);
+        Database::transaction(static function (PDO $pdo) use ($id): void {
+            $stmt = $pdo->prepare(
+                "INSERT INTO streams (user_id, streaming_platform_id, title, title_template, status, notes, planned_minutes, category_id, category_name, pin_message)
+                 SELECT user_id, streaming_platform_id, title, title_template, 'planned', notes, planned_minutes, category_id, category_name, pin_message
+                   FROM streams WHERE id = ? AND user_id = ?
+                 RETURNING id"
+            );
+            $stmt->execute([$id, Auth::id()]);
+            $copy = (int) $stmt->fetchColumn();
 
-        if ($when === null) {
-            json_response(['ok' => false, 'error' => __('ui.message.today_full')], 409);
+            $pdo->prepare('INSERT INTO stream_games (stream_id, game_id, play_order, note) SELECT ?, game_id, play_order, note FROM stream_games WHERE stream_id = ?')
+                ->execute([$copy, $id]);
+        });
+
+        flash('success', __('ui.message.content_copied'));
+        json_response(['ok' => true]);
+    }
+
+    /** GET /content/game-info?id=… — the details of a content's games, to present them on stream (an HTML partial for the modal). */
+    public static function gameInfo(): void
+    {
+        Auth::requireLogin();
+
+        $games = GameDetails::forContent((int) Auth::id(), filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?: 0);
+
+        if ($games === null) {
+            json_response(['ok' => false, 'error' => __('ui.message.not_found')], 404);
         }
 
-        self::moveTo($id, $when, null);
+        header('Content-Type: text/html; charset=utf-8');
+        echo View::partial('content/game_info', ['games' => $games]);
+    }
+
+    /** POST /content/game-price — a Steam game's price now, asked of Steam on demand (JSON). */
+    public static function gamePrice(): void
+    {
+        Auth::requireLogin();
+        Csrf::verify(json: true);
+
+        try {
+            $price = GameDetails::price(filter_input(INPUT_POST, 'game', FILTER_VALIDATE_INT) ?: 0);
+        } catch (UserError $e) {
+            json_response(['ok' => false, 'error' => $e->getMessage()], 409);
+        }
+
+        $text = $price['free'] && $price['price'] === null ? __('ui.game_info.free') : ($price['price'] ?? __('ui.game_info.price_none'));
+
+        json_response([
+            'ok'       => true,
+            'text'     => $text,
+            'regular'  => $price['regular'],
+            'discount' => $price['discount'],
+            'checked'  => sprintf(__('ui.game_info.checked_at'), (new DateTimeImmutable())->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('H:i')),
+        ]);
     }
 
     /**
@@ -1142,28 +1240,69 @@ final class ContentController
         json_response(['ok' => true, 'start' => $when->format('Y-m-d\TH:i')]);
     }
 
-    /** Sets (or clears) a planned item's start and answers with it as a planner item. */
+    /**
+     * Sets (or clears) a planned item's start and answers with it as a
+     * planner item; it joins the stream it lands in, which grows to hold
+     * it (see LivePlanner::fitContent; an overlap answers conflict: …
+     * until POST resolve[] says what to do). A content planned together
+     * with others first asks (confirm: true) unless POST confirm=1; then
+     * the change goes to them as a proposal (proposed: true) and the item
+     * stays where it was.
+     */
     private static function moveTo(int $id, ?DateTimeImmutable $when, ?int $minutes): never
     {
+        $userId = (int) Auth::id();
+        $pdo    = Database::connection();
+        $status = $pdo->prepare('SELECT status, collab_session_id FROM streams WHERE id = ? AND user_id = ?');
+        $status->execute([$id, $userId]);
+        $row = $status->fetch();
+
+        if ($row === false || $row['status'] !== 'planned') {
+            json_response(['ok' => false, 'error' => __('ui.message.planner_not_movable')], 409);
+        }
+
+        $write = static function (PDO $pdo) use ($id, $when, $minutes, $userId): void {
+            $stmt = $pdo->prepare(
+                "UPDATE streams SET scheduled_start = ?, planned_minutes = coalesce(?, planned_minutes)
+                  WHERE id = ? AND user_id = ? AND status = 'planned'"
+            );
+            $stmt->execute([$when?->format(DATE_ATOM), $minutes, $id, $userId]);
+
+            if ($stmt->rowCount() === 0) {
+                throw new UserError(__('ui.message.planner_not_movable'));
+            }
+
+            LivePlanner::fitContent($pdo, $userId, $id);
+        };
+
+        if (($_POST['confirm'] ?? '') !== '1') {
+            $question = CollabSessions::confirmTimeChange($userId, $id, $when, $minutes);
+
+            if ($question !== null) {
+                json_response(['ok' => false, 'confirm' => true, 'title' => __('ui.message.together_move_title'), 'error' => $question], 409);
+            }
+        }
+
         try {
-            $proposed = CollabSessions::guardTimeChange((int) Auth::id(), $id, $when, $minutes);
+            if ($row['collab_session_id'] !== null && ($conflict = LivePlanner::check($userId, LivePlanner::posted(), $write)) !== null) {
+                json_response(['ok' => false, 'conflict' => $conflict], 409);
+            }
+
+            $proposed = CollabSessions::guardTimeChange($userId, $id, $when, $minutes);
         } catch (UserError $e) {
             json_response(['ok' => false, 'error' => $e->getMessage()], 409);
         }
 
         if ($proposed !== null) {
-            json_response(['ok' => false, 'error' => $proposed], 409);
+            json_response(['ok' => false, 'proposed' => true, 'error' => $proposed], 409);
         }
 
-        $pdo  = Database::connection();
-        $stmt = $pdo->prepare(
-            "UPDATE streams SET scheduled_start = ?, planned_minutes = coalesce(?, planned_minutes)
-              WHERE id = ? AND user_id = ? AND status = 'planned'"
-        );
-        $stmt->execute([$when?->format(DATE_ATOM), $minutes, $id, Auth::id()]);
-
-        if ($stmt->rowCount() === 0) {
-            json_response(['ok' => false, 'error' => __('ui.message.planner_not_movable')], 409);
+        try {
+            LivePlanner::run($userId, LivePlanner::posted(), $write);
+        } catch (LiveConflict $c) {
+            LivePlanner::answer($c);
+        } catch (UserError $e) {
+            json_response(['ok' => false, 'error' => $e->getMessage()], 409);
         }
 
         $stmt = $pdo->prepare(self::plannerSql() . ' AND s.id = :id GROUP BY s.id, sp.code');

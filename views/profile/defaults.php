@@ -3,6 +3,7 @@
  * @var array $user @var array<int, array{start: string, end: ?string}> $schedule
  * @var int $contentMinutes @var list<array{id:int, prefix:string, is_default:bool, kind:string}> $prefixes
  * @var list<array{id:int, name:string, value:int}> $counters @var string $collabPrefix @var list<string> $titleOrder
+ * @var array{category:array{0:?string, 1:?string}, tags:list<string>, title:?string, pin:?string} $live what a new stream starts with (LiveDefaults)
  */
 $remove = '<button type="button" class="btn small" data-row-remove aria-label="' . e(__('ui.action.delete')) . '">×</button>';
 
@@ -16,7 +17,7 @@ $prefixRow = static function (string $key, string $text, bool $default, string $
 
     return '<div class="prefix-row row-item">'
         . '<span class="affix-kind" role="radiogroup" aria-label="' . e(__('ui.label.affix_where')) . '">' . $kinds . '</span>'
-        . '<input type="text" name="prefix[' . e($key) . '][text]" value="' . e($text) . '" maxlength="' . ContentDefaults::PREFIX_MAX . '" placeholder="[STREAM #{stream}]" aria-label="' . e(__('ui.field.title_prefix')) . '">'
+        . '<input type="text" name="prefix[' . e($key) . '][text]" value="' . e($text) . '" maxlength="' . ContentDefaults::PREFIX_MAX . '" placeholder="' . e(__('ui.label.prefix_example')) . '" aria-label="' . e(__('ui.field.title_prefix')) . '">'
         . '<label class="prefix-default"><input type="checkbox" name="prefix[' . e($key) . '][default]" value="1"' . ($default ? ' checked' : '') . '> ' . e(__('ui.label.use_by_default')) . '</label>'
         . '<button type="button" class="btn small" data-row-up title="' . e(__('ui.action.move_up')) . '" aria-label="' . e(__('ui.action.move_up')) . '">↑</button>'
         . $remove
@@ -26,7 +27,7 @@ $prefixRow = static function (string $key, string $text, bool $default, string $
 $counterRow = static function (string $key, ?array $counter) use ($remove): string {
     return '<div class="counter-row row-item">'
         . ($counter !== null ? '<input type="hidden" name="counter[' . e($key) . '][id]" value="' . (int) $counter['id'] . '">' : '')
-        . '<span class="counter-name"><span>{</span><input type="text" name="counter[' . e($key) . '][name]" value="' . e($counter['name'] ?? '') . '" maxlength="20" pattern="[a-z][a-z0-9_]{0,19}" placeholder="stream" autocomplete="off" aria-label="' . e(__('ui.field.counter_name')) . '"><span>}</span></span>'
+        . '<span class="counter-name"><span>{</span><input type="text" name="counter[' . e($key) . '][name]" value="' . e($counter['name'] ?? '') . '" maxlength="20" pattern="[a-z][a-z0-9_]{0,19}" placeholder="' . e(__('ui.label.counter_name_example')) . '" autocomplete="off" aria-label="' . e(__('ui.field.counter_name')) . '"><span>}</span></span>'
         . '<label class="counter-value"><span>' . e(__('ui.field.counter_value')) . '</span><input type="number" name="counter[' . e($key) . '][value]" value="' . (int) ($counter['value'] ?? 0) . '" min="0" max="' . TitleCounters::VALUE_MAX . '"></label>'
         . '<label class="counter-per" title="' . e(__('ui.label.counter_per_hint')) . '"><span>' . e(__('ui.field.counter_per')) . '</span><select name="counter[' . e($key) . '][per]">'
         . implode('', array_map(static fn (string $per): string => '<option value="' . $per . '"' . (($counter['per'] ?? 'stream') === $per ? ' selected' : '') . '>' . e(__('ui.label.counter_per_' . $per)) . '</option>', TitleCounters::PER))
@@ -67,6 +68,54 @@ $counterRow = static function (string $key, ?array $counter) use ($remove): stri
             <?php endfor; ?>
         </div>
         <p class="muted small"><?= e(__('ui.message.stream_schedule_end_hint')) ?></p>
+
+        <button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button>
+    </form>
+</section>
+
+<section class="card" id="lives">
+    <div class="card-head">
+        <h2><?= e(__('ui.live_defaults.title')) ?></h2>
+    </div>
+    <p class="muted small"><?= e(__('ui.live_defaults.explain')) ?></p>
+
+    <form method="post" action="<?= e(url('/profile/defaults/lives')) ?>" class="subform live-defaults">
+        <?= Csrf::field() ?>
+        <div class="grid">
+            <label>
+                <span><?= e(__('ui.field.twitch_category')) ?></span>
+                <select name="category_id" data-picker="categories" data-placeholder="<?= e(__('ui.planned_stream.no_category')) ?>">
+                    <option value=""><?= e(__('ui.planned_stream.no_category')) ?></option>
+                    <?php if ($live['category'][0] !== null): ?>
+                        <option value="<?= e($live['category'][0]) ?>" selected><?= e((string) $live['category'][1]) ?></option>
+                    <?php endif; ?>
+                </select>
+                <small class="muted"><?= e(__('ui.live_defaults.category_hint')) ?></small>
+            </label>
+            <label>
+                <span><?= e(__('ui.planned_stream.tags')) ?></span>
+                <input type="text" name="tags" value="<?= e(implode(', ', $live['tags'])) ?>" maxlength="300" placeholder="<?= e(__('ui.live_defaults.tags_placeholder')) ?>" autocomplete="off"
+                       data-tag-picker data-max="<?= PlannedStreams::TAGS_MAX ?>" data-tag-length="<?= PlannedStreams::TAG_MAX ?>"
+                       data-source-channel="<?= e(__('ui.planned_stream.tags_source_channel')) ?>" data-source-history="<?= e(__('ui.planned_stream.tags_source_history')) ?>"
+                       data-source-category="<?= e(__('ui.planned_stream.tags_source_category')) ?>" data-add="<?= e(__('ui.planned_stream.tags_add')) ?>"
+                       data-full="<?= e(sprintf(__('ui.planned_stream.tags_full'), PlannedStreams::TAGS_MAX)) ?>">
+                <small class="muted"><?= e(__('ui.live_defaults.tags_hint')) ?></small>
+            </label>
+        </div>
+
+        <?= View::partial('content/title_field', [
+            'prefixes'  => $prefixes,
+            'value'     => (string) ($live['title'] ?? ''),
+            'plannedId' => 0,
+            'required'  => false,
+        ]) ?>
+        <p class="muted small"><?= e(__('ui.live_defaults.title_hint')) ?></p>
+
+        <label>
+            <span><?= e(__('ui.live_defaults.pin')) ?></span>
+            <textarea name="pin_message" rows="2" maxlength="<?= PlannedStreams::PIN_MAX ?>" placeholder="<?= e(__('ui.label.pin_placeholder')) ?>"><?= e((string) ($live['pin'] ?? '')) ?></textarea>
+            <small class="muted"><?= e(__('ui.live_defaults.pin_hint')) ?></small>
+        </label>
 
         <button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button>
     </form>

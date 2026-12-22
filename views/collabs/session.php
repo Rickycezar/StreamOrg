@@ -20,6 +20,19 @@ $proposer = null;
 $zone     = new DateTimeZone(date_default_timezone_get());
 $local    = static fn (string $at): DateTimeImmutable => (new DateTimeImmutable($at))->setTimezone($zone);
 $length   = static fn (?int $minutes): string => $minutes ? sprintf(__('ui.label.together_length'), intdiv($minutes, 60), $minutes % 60) : '';
+$busyUrl  = url('/collabs/session/busy') . '?id=' . (int) $session['id'];
+
+/** Who in the plan has other content at a time, as a short line (only that they are busy). */
+$busyLine = static function (?string $start, ?int $minutes) use ($session, $userId): string {
+    if ($start === null || !$minutes) {
+        return '';
+    }
+
+    $names = CollabSessions::busy($userId, (int) $session['id'], new DateTimeImmutable($start), $minutes);
+    $text  = $names !== [] ? sprintf(__('ui.message.together_busy'), implode(', ', $names)) : __('ui.label.together_busy_none');
+
+    return '<p class="small together-busy' . ($names !== [] ? ' is-busy' : ' muted') . '">' . e($text) . '</p>';
+};
 
 foreach ($session['members'] as $m) {
     if ((int) $m['user_id'] === (int) $session['proposed_by']) {
@@ -115,6 +128,7 @@ foreach ($session['plans'] as $plan) {
                 'required' => true,
                 'names'    => ['start' => 'start', 'minutes' => 'minutes'],
             ]) ?>
+            <p class="small muted together-busy" data-together-busy="<?= e($busyUrl) ?>" aria-live="polite"></p>
             <label>
                 <span><?= e(__('ui.label.together_draft_message')) ?></span>
                 <textarea name="message" rows="3" maxlength="<?= CollabSessions::MESSAGE_MAX ?>"
@@ -129,6 +143,9 @@ foreach ($session['plans'] as $plan) {
             <span class="together-needs-label"><?= e(__('ui.label.together_needs_you')) ?></span>
             <h2><?= sprintf(e(__('ui.message.together_invite_title')), pii($session['members'][0]['name'] ?? '')) ?></h2>
             <p class="muted"><?= e(__('ui.message.together_invite_text')) ?></p>
+            <?php if ($session['agreed_start']): ?>
+                <?= $busyLine($session['agreed_start'], (int) $session['agreed_minutes']) ?>
+            <?php endif; ?>
         </div>
         <div class="card-actions">
             <form method="post" action="<?= e(url('/collabs/session/respond')) ?>">
@@ -155,6 +172,7 @@ foreach ($session['plans'] as $plan) {
                 <span aria-hidden="true">→</span>
                 <strong><?= e($when($session['proposed_start'], (int) $session['proposed_minutes'])) ?></strong>
             </p>
+            <?= $busyLine($session['proposed_start'], (int) $session['proposed_minutes']) ?>
             <ul class="together-votes">
                 <?php foreach ($taking as $m): $avatarUser = $m; $avatarSize = 'sm'; ?>
                     <li class="<?= $m['approves'] ? 'yes' : 'waiting' ?>" title="<?= e(__($m['approves'] ? 'ui.label.together_agreed' : 'ui.label.together_waiting')) ?>">
@@ -263,6 +281,7 @@ foreach ($session['plans'] as $plan) {
             'required' => true,
             'names'    => ['start' => 'start', 'minutes' => 'minutes'],
         ]) ?>
+        <p class="small muted together-busy" data-together-busy="<?= e($busyUrl) ?>" aria-live="polite"></p>
         <div class="card-actions">
             <button type="submit" class="btn primary"><?= e(__(count($taking) > 1 ? 'ui.action.together_propose' : 'ui.action.together_set_time')) ?></button>
             <button type="button" class="btn row-cancel"><?= e(__('ui.action.cancel')) ?></button>

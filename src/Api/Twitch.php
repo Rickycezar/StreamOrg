@@ -224,9 +224,9 @@ final class Twitch
     }
 
     /**
-     * A channel's current category and title, by broadcaster id.
+     * A channel's current category, title and tags, by broadcaster id.
      *
-     * @return array{category_id:?string, category:?string, title:string}|null
+     * @return array{category_id:?string, category:?string, title:string, tags:list<string>, language:?string}|null
      */
     public static function channel(string $broadcasterId): ?array
     {
@@ -244,7 +244,49 @@ final class Twitch
             'category_id' => !empty($row['game_id']) ? (string) $row['game_id'] : null,
             'category'    => !empty($row['game_name']) ? (string) $row['game_name'] : null,
             'title'       => (string) ($row['title'] ?? ''),
+            'tags'        => array_values(array_map('strval', (array) ($row['tags'] ?? []))),
+            'language'    => !empty($row['broadcaster_language']) && $row['broadcaster_language'] !== 'other' ? (string) $row['broadcaster_language'] : null,
         ];
+    }
+
+    /**
+     * The tags of the channels live in a category now (up to 100 of
+     * them, in one language when given), most used first, with how many
+     * use each. Null when Twitch does not answer.
+     *
+     * @return array<string,int>|null
+     */
+    public static function categoryTags(string $categoryId, ?string $language = null): ?array
+    {
+        if (!ctype_digit($categoryId) || !self::isConfigured()) {
+            return null;
+        }
+
+        $data = self::get('streams', ['game_id' => $categoryId, 'type' => 'live', 'first' => 100] + ($language !== null ? ['language' => $language] : []));
+
+        if (!isset($data['data']) || !is_array($data['data'])) {
+            return null;
+        }
+
+        $counts = [];
+        $shown  = [];
+
+        foreach ($data['data'] as $stream) {
+            foreach (array_unique(array_map('strval', (array) ($stream['tags'] ?? []))) as $tag) {
+                $key = mb_strtolower($tag);
+                $counts[$key] = ($counts[$key] ?? 0) + 1;
+                $shown[$key] ??= $tag;
+            }
+        }
+
+        arsort($counts);
+        $out = [];
+
+        foreach ($counts as $key => $count) {
+            $out[$shown[$key]] = $count;
+        }
+
+        return $out;
     }
 
     /**

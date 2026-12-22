@@ -51,10 +51,10 @@ final class GameCatalog
             "INSERT INTO games
                  (title, slug, publisher_id, developer_id, release_date,
                   release_precision, release_raw, description, cover_url,
-                  store_url, source_provider, source_ref, source_synced_at)
+                  store_url, source_provider, source_ref, source_synced_at, developers, publishers)
              VALUES (:title, :slug, :publisher_id, :developer_id, :release_date,
                      :precision, :raw, :description, :cover_url,
-                     :store_url, :provider, :ref, now())
+                     :store_url, :provider, :ref, now(), CAST(:developers AS text[]), CAST(:publishers AS text[]))
              ON CONFLICT (source_provider, source_ref)
              WHERE source_provider IS NOT NULL AND source_ref IS NOT NULL
              DO UPDATE SET title        = EXCLUDED.title,
@@ -76,6 +76,8 @@ final class GameCatalog
                            description  = COALESCE(EXCLUDED.description, games.description),
                            cover_url    = COALESCE(EXCLUDED.cover_url, games.cover_url),
                            store_url    = COALESCE(EXCLUDED.store_url, games.store_url),
+                           developers   = CASE WHEN cardinality(EXCLUDED.developers) > 0 THEN EXCLUDED.developers ELSE games.developers END,
+                           publishers   = CASE WHEN cardinality(EXCLUDED.publishers) > 0 THEN EXCLUDED.publishers ELSE games.publishers END,
                            source_synced_at = now()
              RETURNING id, (xmax = 0) AS inserted, release_date, release_precision"
         );
@@ -94,11 +96,17 @@ final class GameCatalog
             'store_url'    => safe_url($detail['store_url'] ?? null),
             'provider'     => $code,
             'ref'          => $detail['ref'],
+            'developers'   => pg_text_array($detail['developers'] ?? []),
+            'publishers'   => pg_text_array($detail['publishers'] ?? []),
         ]);
 
         $row = $stmt->fetch();
 
         self::linkGenres($pdo, (int) $row['id'], $detail['genres']);
+
+        if ($code === 'steam') {
+            GameDetails::refreshNews($pdo, (int) $row['id'], (string) $detail['ref']);
+        }
 
         try {
             GameImages::sync($pdo, (int) $row['id'], $detail['images'] ?? [], $refreshImages);

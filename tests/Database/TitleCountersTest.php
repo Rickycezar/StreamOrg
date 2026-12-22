@@ -102,26 +102,27 @@ final class TitleCountersTest extends DatabaseTestCase
         $first  = $this->stream('2030-01-05 23:00+00', ['[STREAM #{stream}]']);
         $second = $this->stream('2030-01-06 03:00+00', ['[STREAM #{stream}]'], 'Second game');
         $loose  = $this->stream('2030-01-06 15:00+00', ['[STREAM #{stream}]'], 'Afternoon');
-        $loose2 = $this->stream('2030-01-06 18:00+00', ['[STREAM #{stream}]'], 'Evening');
+        $loose2 = $this->stream('2030-01-06 16:00+00', ['[STREAM #{stream}]'], 'Evening');
         $early  = $this->stream('2030-01-04 15:00+00', ['[STREAM #{stream}]'], 'Before');
 
-        self::assertSame('[STREAM #153] Before', $this->title($early), 'A day without a planned stream is a stream of its own.');
+        self::assertSame('[STREAM #153] Before', $this->title($early), 'A content outside every stream gets one of its own.');
         self::assertSame('[STREAM #154] Playing', $this->title($first));
         self::assertSame('[STREAM #154] Second game', $this->title($second), 'Past midnight, still the same stream.');
         self::assertSame('Night #154', $this->streamTitle($night), 'The stream\'s own title shares its number.');
         self::assertSame('[STREAM #155] Afternoon', $this->title($loose));
-        self::assertSame('[STREAM #155] Evening', $this->title($loose2), 'The day\'s automatic stream groups the rest.');
+        self::assertSame('[STREAM #155] Evening', $this->title($loose2), 'Starting inside the automatic stream of the first, it shares it.');
 
         $this->pdo->prepare('UPDATE planned_streams SET starts_at = ?, ends_at = ? WHERE id = ?')->execute(['2030-01-03 12:00+00', '2030-01-03 16:00+00', $night]);
         self::assertSame('Night #153', $this->streamTitle($night), 'Moved before every content: its own number comes first.');
         self::assertSame('[STREAM #154] Before', $this->title($early));
-        self::assertSame('[STREAM #155] Playing', $this->title($first), 'Its contents left it: they are their day\'s stream now.');
-        self::assertSame('[STREAM #156] Second game', $this->title($second), 'Midnight of the 6th in São Paulo: the 6th\'s automatic stream.');
-        self::assertSame('[STREAM #156] Afternoon', $this->title($loose));
+        self::assertSame('[STREAM #155] Playing', $this->title($first), 'Its contents left it: each got a stream of its own.');
+        self::assertSame('[STREAM #156] Second game', $this->title($second));
+        self::assertSame('[STREAM #157] Afternoon', $this->title($loose));
 
         $timeline = TitleCounters::timeline($this->user);
         self::assertSame('stream', $timeline['counters']['stream']['per']);
-        self::assertSame([$night], array_column($timeline['streams'], 0));
+        self::assertContains($night, array_column($timeline['streams'], 0));
+        self::assertCount(5, $timeline['streams'], 'Every stream, automatic ones too.');
     }
 
     public function testMovingCancellingAndDeletingRenumber(): void
@@ -188,5 +189,66 @@ final class TitleCountersTest extends DatabaseTestCase
                 self::assertTrue(true);
             }
         }
+    }
+
+    private function counter(string $name): array
+    {
+        $stmt = $this->pdo->prepare('SELECT value, last_unit FROM user_counters WHERE user_id = ? AND name = ?');
+        $stmt->execute([$this->user, $name]);
+
+        return $stmt->fetch();
+    }
+
+    public function testAFinishedContentKeepsItsNumberAndTheCounterMovesOn(): void
+    {
+        $first  = $this->stream('2030-02-01 20:00+00', ['[STREAM #{stream}]']);
+        $second = $this->stream('2030-02-02 20:00+00', ['[STREAM #{stream}]']);
+
+        $this->pdo->exec("UPDATE streams SET status = 'done' WHERE id = {$first}");
+
+        self::assertSame(['value' => 153, 'last_unit' => null], $this->counter('stream'));
+        self::assertSame('[STREAM #153] Playing', $this->title($first));
+        self::assertSame('[STREAM #154] Playing', $this->title($second));
+
+        $this->pdo->exec("UPDATE streams SET scheduled_start = '2030-01-01 20:00+00' WHERE id = {$second}");
+        self::assertSame('[STREAM #154] Playing', $this->title($second), 'history is not renumbered: what comes next continues after it');
+        self::assertSame('[STREAM #153] Playing', $this->title($first));
+    }
+
+    public function testPerStreamTheRestOfAFinishedStreamKeepsItsNumber(): void
+    {
+        $this->pdo->exec("UPDATE user_counters SET per = 'stream' WHERE user_id = {$this->user} AND name = 'stream'");
+        $live = PlannedStreams::save($this->user, null, [
+            'start' => new DateTimeImmutable('2030-03-01 19:00+00'), 'end' => new DateTimeImmutable('2030-03-01 23:00+00'),
+            'title' => 'Night #{stream}', 'category' => [null, null], 'tags' => [], 'pin' => null,
+        ]);
+        $a    = $this->stream('2030-03-01 19:00+00', ['[STREAM #{stream}]']);
+        $b    = $this->stream('2030-03-01 21:00+00', ['[STREAM #{stream}]']);
+        $next = $this->stream('2030-03-05 20:00+00', ['[STREAM #{stream}]']);
+
+        $this->pdo->exec("UPDATE streams SET status = 'done' WHERE id = {$a}");
+
+        self::assertSame(['value' => 153, 'last_unit' => 'p' . $live], $this->counter('stream'));
+        self::assertSame('[STREAM #153] Playing', $this->title($b));
+        self::assertSame('[STREAM #154] Playing', $this->title($next));
+
+        $stmt = $this->pdo->prepare('SELECT title, title_template FROM planned_streams WHERE id = ?');
+        $stmt->execute([$live]);
+        self::assertSame(['title' => 'Night #153', 'title_template' => null], $stmt->fetch(), 'the stream keeps its title');
+    }
+
+    public function testMovingAContentIntoAnotherStreamRenumbersIt(): void
+    {
+        $this->pdo->exec("UPDATE user_counters SET per = 'stream' WHERE user_id = {$this->user} AND name = 'stream'");
+        $one = $this->stream('2030-04-01 10:00+00', ['[STREAM #{stream}]']);
+        $two = $this->stream('2030-04-01 15:30+00', ['[STREAM #{stream}]']);
+        self::assertSame('[STREAM #154] Playing', $this->title($two), 'two streams');
+
+        $this->pdo->exec("UPDATE streams SET scheduled_start = '2030-04-01 10:30+00' WHERE id = {$two}");
+        self::assertSame('[STREAM #153] Playing', $this->title($two), 'starting inside the first one\'s stream, it shares its number');
+
+        $this->pdo->exec("UPDATE streams SET scheduled_start = '2030-04-01 15:30+00' WHERE id = {$two}");
+        self::assertSame('[STREAM #154] Playing', $this->title($two));
+        self::assertSame('[STREAM #153] Playing', $this->title($one));
     }
 }

@@ -220,6 +220,17 @@ $arts = [
             30 + $i * 20, $i === 3 ? 'ha-line' : 'ha-accent', 33 + $i * 20, 30 + $i * 20, $i === 3 ? 'ha-bg' : 'ha-soft', 30 + $i * 20
         ), range(0, 4))),
 
+    'defaults.lives' =>
+        $r(22, 16, 196, 118, 'ha-panel', 8)
+        . $r(34, 28, 78, 18, 'ha-soft', 5) . $bar(42, 34.5, 50, 'ha-accent')
+        . $r(120, 28, 28, 18, 'ha-accent', 9) . $bar(126, 34.5, 16, 'ha-white-fill')
+        . $r(152, 28, 30, 18, 'ha-accent', 9) . $bar(158, 34.5, 18, 'ha-white-fill')
+        . $r(186, 28, 22, 18, 'ha-accent', 9) . $bar(191, 34.5, 12, 'ha-white-fill')
+        . $r(34, 60, 174, 22, 'ha-bg', 5) . $bar(42, 68.5, 40)
+        . $r(42, 82, 132, 18, 'ha-soft', 6) . $dot(52, 91, 4, 'ha-accent') . $bar(62, 88.5, 70, 'ha-text')
+        . $r(142, 85, 26, 12, 'ha-accent', 6)
+        . $r(34, 108, 174, 16, 'ha-bg', 5) . $bar(42, 113.5, 60),
+
     'defaults.length' =>
         $r(26, 26, 188, 98, 'ha-panel', 8)
         . implode('', array_map(static fn (int $i): string => sprintf('<rect x="40" y="%d" width="160" height="1" class="ha-line"/>', 40 + $i * 20), range(0, 4)))

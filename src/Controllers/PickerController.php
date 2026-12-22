@@ -67,6 +67,16 @@ final class PickerController
         json_response(['ok' => true, 'items' => Twitch::searchCategories((string) ($_GET['q'] ?? ''))]);
     }
 
+    /** GET /pickers/twitch-tags?q=…&category=… — tag suggestions for a planned stream (see TwitchTags). */
+    public static function twitchTags(): void
+    {
+        Auth::requireLogin();
+
+        $category = trim((string) ($_GET['category'] ?? ''));
+
+        json_response(['ok' => true, 'items' => TwitchTags::suggest((int) Auth::id(), $category !== '' ? $category : null, (string) ($_GET['q'] ?? ''))]);
+    }
+
     /** GET /pickers/users?q=…  or  ?ids=1,2 — for administrators choosing recipients. */
     public static function users(): void
     {

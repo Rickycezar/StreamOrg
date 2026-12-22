@@ -437,6 +437,32 @@ final class CollabController
         });
     }
 
+    /**
+     * GET /collabs/session/busy?id=…&start=…&minutes=… — who in the plan
+     * has other content at that time (only that they are busy), as the
+     * line the time forms show (JSON).
+     */
+    public static function busy(): void
+    {
+        Auth::requireLogin();
+
+        $raw     = trim((string) ($_GET['start'] ?? ''));
+        $start   = $raw === '' ? null : (DateTimeImmutable::createFromFormat('Y-m-d\TH:i', $raw, new DateTimeZone(date_default_timezone_get())) ?: null);
+        $minutes = ContentDefaults::minutesFromInput((string) ($_GET['minutes'] ?? '')) ?? ContentDefaults::minutes((int) Auth::id());
+
+        try {
+            $names = CollabSessions::busy((int) Auth::id(), filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?: 0, $start, $minutes);
+        } catch (UserError $e) {
+            json_response(['ok' => false, 'error' => $e->getMessage()], 404);
+        }
+
+        json_response([
+            'ok'   => true,
+            'busy' => $names !== [],
+            'text' => $start === null ? '' : ($names !== [] ? sprintf(__('ui.message.together_busy'), implode(', ', $names)) : __('ui.label.together_busy_none')),
+        ]);
+    }
+
     /** POST /collabs/session/answer — agree to, or turn down, the proposed time. */
     public static function answer(): void
     {

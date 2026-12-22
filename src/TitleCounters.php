@@ -7,15 +7,18 @@ declare(strict_types=1);
  * names a counter in braces.
  *
  * A title that uses a counter is kept as a template (streams.title_template,
- * see 038_title_templates.sql), and its number is its place in time: a counter's value is where numbering starts after, and each dated,
- * not cancelled content using it counts up from there, earliest first.
+ * see 038_title_templates.sql), and its number is its place in time: a
+ * counter's value is the last number used, and each dated, not cancelled,
+ * not finished content using it counts up from there, earliest first.
  * Undated content shows "?". A counter can also count days (every
  * content on the same day, in the creator's time zone, gets the same
- * number) or streams (every content of a planned stream, or of a day's
- * automatic stream, gets the same number; see 096_planned_streams.sql).
- * Planned streams' own titles can use counters too. The database works the titles out
- * again whenever content or counters change (streamorg_renumber_titles),
- * so the order stays chronological however a date moved.
+ * number) or streams (every content of a planned stream, or of an
+ * automatic one, gets the same number; see 098_planned_streams.sql).
+ * Planned streams' own titles can use counters too. A finished content
+ * keeps its number and moves the counter's value up to it (last_unit
+ * remembers its day or stream, which keeps that number). The database
+ * works the titles out again whenever anything that groups contents
+ * changes (streamorg_renumber_titles).
  */
 final class TitleCounters
 {
@@ -44,6 +47,31 @@ final class TitleCounters
         preg_match_all('/\{(' . self::NAME . ')\}/', $text, $m);
 
         return array_values(array_unique($m[1]));
+    }
+
+    /** How many characters a counter is counted as when a title is checked against a length limit. */
+    public const RESERVED = 4;
+
+    /**
+     * A title's length for the limit: each counter the user has counts as
+     * RESERVED characters whatever its number now, so the title still fits
+     * as the numbers grow; unknown names count as written.
+     *
+     * @param list<string> $names the user's counter names
+     */
+    public static function reservedLength(string $text, array $names): int
+    {
+        return mb_strlen((string) preg_replace_callback(
+            '/\{(' . self::NAME . ')\}/',
+            static fn (array $m): string => in_array($m[1], $names, true) ? str_repeat('0', self::RESERVED) : $m[0],
+            $text
+        ));
+    }
+
+    /** @return list<string> the names of the user's counters */
+    public static function names(int $userId): array
+    {
+        return array_column(self::forUser($userId), 'name');
     }
 
     /** Fills in counters: unknown names stay as written. */
@@ -229,21 +257,26 @@ final class TitleCounters
      * numbering starts, what it counts, and each dated content or planned
      * stream using it: when it happens, its day in the creator's time
      * zone, and the stream it falls in (its key and start). With it, the
-     * planned streams' spans, so a content being moved can find its
-     * stream (see streamorg_stream_units).
+     * streams' spans and the usual content length, so a content being
+     * moved can find the stream it would join (see streamorg_stream_units
+     * and LivePlanner::fitContent).
      *
-     * @return array{counters: array<string, array{base:int, per:string, dates: list<array{0:int, 1:string, 2:string, 3:string, 4:int}>}>, streams: list<array{0:int, 1:int, 2:int}>}
+     * @return array{counters: array<string, array{base:int, per:string, dates: list<array{0:int, 1:string, 2:string, 3:string, 4:int}>}>, streams: list<array{0:int, 1:int, 2:int}>, minutes:int}
      *         dates: [epoch ms, "c<id>" or "s<id>", Y-m-d, stream key, stream start ms]; streams: [id, start ms, end ms]
      */
     public static function timeline(int $userId): array
     {
         $counters = [];
 
+        $pdo  = Database::connection();
+        $last = $pdo->prepare('SELECT name, last_unit FROM user_counters WHERE user_id = ?');
+        $last->execute([$userId]);
+        $last = array_column($last->fetchAll(), 'last_unit', 'name');
+
         foreach (self::forUser($userId) as $counter) {
-            $counters[$counter['name']] = ['base' => $counter['value'], 'per' => $counter['per'], 'dates' => []];
+            $counters[$counter['name']] = ['base' => $counter['value'], 'per' => $counter['per'], 'last' => $last[$counter['name']] ?? null, 'dates' => []];
         }
 
-        $pdo  = Database::connection();
         $zone = $pdo->prepare("SELECT coalesce((SELECT name FROM pg_timezone_names WHERE name = u.timezone LIMIT 1), 'UTC') FROM users u WHERE u.id = ?");
         $zone->execute([$userId]);
         $zone = (string) ($zone->fetchColumn() ?: 'UTC');
@@ -256,7 +289,7 @@ final class TitleCounters
         $streams = array_map(static fn (array $r): array => [(int) $r['id'], (int) $r['s'], (int) $r['e']], $spans->fetchAll());
 
         if ($counters === []) {
-            return ['counters' => $counters, 'streams' => $streams];
+            return ['counters' => $counters, 'streams' => $streams, 'minutes' => ContentDefaults::minutes($userId)];
         }
 
         $stmt = $pdo->prepare(
@@ -274,6 +307,6 @@ final class TitleCounters
             }
         }
 
-        return ['counters' => $counters, 'streams' => $streams];
+        return ['counters' => $counters, 'streams' => $streams, 'minutes' => ContentDefaults::minutes($userId)];
     }
 }

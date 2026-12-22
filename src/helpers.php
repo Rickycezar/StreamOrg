@@ -59,6 +59,12 @@ function pg_text_array(array $values): string
     )) . '}';
 }
 
+/** A list of integers as a Postgres array literal ("{1,2,3}"). */
+function pg_int_array(array $values): string
+{
+    return '{' . implode(',', array_map('intval', $values)) . '}';
+}
+
 /** An action button's content: its icon, and its label (shown as a tooltip in tables, beside the icon in menus). */
 function icon_label(string $icon, string $label): string
 {

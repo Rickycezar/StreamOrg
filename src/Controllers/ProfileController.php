@@ -88,7 +88,32 @@ final class ProfileController
             'counters'       => TitleCounters::forUser((int) Auth::id()),
             'collabPrefix'   => ContentDefaults::collabPrefix((int) Auth::id()),
             'titleOrder'     => ContentDefaults::titleOrder((int) Auth::id()),
+            'live'           => LiveDefaults::forUser((int) Auth::id()),
         ]);
+    }
+
+    /** Saves what a new stream starts with (see LiveDefaults). */
+    public static function saveLiveDefaults(): void
+    {
+        Auth::requireLogin();
+        Csrf::verify();
+
+        $userId   = (int) Auth::id();
+        $category = ContentController::postedCategory();
+
+        try {
+            if ($category === false) {
+                throw new UserError(__('ui.message.invalid_input'));
+            }
+
+            LiveDefaults::save($userId, LiveDefaults::fromInput($_POST, $category, TitleCounters::names($userId)));
+        } catch (UserError $e) {
+            flash('error', $e->getMessage());
+            redirect('/profile/defaults#lives');
+        }
+
+        flash('success', __('ui.message.saved'));
+        redirect('/profile/defaults#lives');
     }
 
     /** Saves the default stream schedule from the defaults tab. */

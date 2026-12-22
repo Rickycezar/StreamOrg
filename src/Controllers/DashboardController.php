@@ -26,6 +26,13 @@ final class DashboardController
             return (int) $stmt->fetchColumn();
         };
 
+        $now     = new DateTimeImmutable();
+        $streams = array_values(array_filter(
+            PlannedStreams::between($userId, $today, $tomorrow),
+            static fn (array $stream): bool => !($stream['auto'] && $stream['contents'] === [])
+        ));
+        $ids = array_values(array_unique(array_merge(...array_map(static fn (array $s): array => array_map('intval', $s['contents']), $streams ?: [['contents' => []]]))));
+
         $stmt = $pdo->prepare(
             "SELECT s.id, s.title, s.status, s.scheduled_start, s.actual_start, s.ended_at, s.twitch_pushed_at,
                     s.deadline, sp.code AS platform_code, s.planned_minutes,
@@ -41,15 +48,13 @@ final class DashboardController
           LEFT JOIN games g                ON g.id = sg.game_id
           LEFT JOIN game_images h          ON h.game_id = g.id AND h.kind = 'header'
           LEFT JOIN game_embargoes emb     ON emb.game_id = sg.game_id AND emb.user_id = s.user_id
-              WHERE s.user_id = :user AND s.status <> 'cancelled'
-                AND s.scheduled_start >= :from AND s.scheduled_start < :to
+              WHERE s.user_id = :user AND s.status <> 'cancelled' AND s.id = ANY(CAST(:ids AS bigint[]))
            GROUP BY s.id, sp.code
            ORDER BY s.scheduled_start"
         );
         $stmt->execute([
             'user' => $userId,
-            'from' => $today->format(DATE_ATOM),
-            'to'   => $tomorrow->format(DATE_ATOM),
+            'ids'  => '{' . implode(',', $ids) . '}',
         ]);
 
         $zone           = new DateTimeZone(date_default_timezone_get());
@@ -137,6 +142,52 @@ final class DashboardController
 
         $hour = (int) (new DateTimeImmutable())->format('G');
 
+        $byId   = array_column($todayItems, null, 'id');
+        $groups = [];
+
+        foreach ($streams as $stream) {
+            $items = [];
+
+            foreach ($stream['contents'] as $id) {
+                if (isset($byId[$id])) {
+                    $items[] = $byId[$id];
+                }
+            }
+
+            $from   = (new DateTimeImmutable($stream['start']))->setTimezone($zone);
+            $to     = (new DateTimeImmutable($stream['end']))->setTimezone($zone);
+            $onAir  = array_filter($items, static fn (array $i): bool => $i['status'] === 'live') !== [];
+
+            if ($to <= $now && !$onAir) {
+                continue;
+            }
+
+            if ($stream['auto'] && $items === []) {
+                continue;
+            }
+
+            $groups[] = array_replace($stream, ['items' => $items, 'from' => $from, 'to' => $to, 'on_air' => $onAir, 'open' => false]);
+        }
+
+        $open = null;
+
+        foreach ($groups as $index => $group) {
+            if ($group['on_air'] || ($group['from'] <= $now && $group['to'] > $now)) {
+                $open = $index;
+                break;
+            }
+
+            if ($open === null && $group['from'] > $now) {
+                $open = $index;
+            }
+        }
+
+        if ($groups !== []) {
+            $groups[$open ?? 0]['open'] = true;
+        }
+
+        $todayItems = array_merge(...array_map(static fn (array $g): array => $g['items'], $groups ?: [['items' => []]]));
+
         View::render('dashboard', [
             'missingScopes' => TwitchUser::missingScopes($userId),
             'scopePopup'    => str_replace('.', '_', AppVersion::current()),
@@ -144,6 +195,7 @@ final class DashboardController
             'name'       => (string) (Auth::user()['display_name'] ?: Auth::user()['username']),
             'today'      => $today,
             'todayItems' => $todayItems,
+            'todayStreams' => $groups,
             'streamDay'  => $schedule[(int) $today->format('N')] ?? null,
             'hasSchedule' => $schedule !== [],
             'pickStart'  => StreamSchedule::startOn($schedule, $today),

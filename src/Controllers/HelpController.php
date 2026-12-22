@@ -16,7 +16,7 @@ final class HelpController
         'dashboard' => ['today', 'pick', 'shortcuts', 'attention', 'week', 'schedule'],
         'keys'      => ['vault', 'add', 'hidden', 'status', 'dates', 'content', 'giveaways', 'custom', 'transfers'],
         'content'   => ['what', 'calendar', 'resize', 'statuses', 'title', 'warnings', 'twitch'],
-        'defaults'  => ['schedule', 'length', 'prefixes', 'counters', 'numbers', 'limit'],
+        'defaults'  => ['schedule', 'lives', 'length', 'prefixes', 'counters', 'numbers', 'limit'],
         'giveaways' => ['setup', 'prizes', 'custom', 'chat', 'page', 'winners', 'battle', 'claim', 'private', 'finish'],
         'embargoes' => ['what', 'kinds', 'several', 'release', 'warnings', 'uncovered'],
         'collabs'   => ['streamers', 'idea', 'cast', 'plan', 'together', 'title'],
