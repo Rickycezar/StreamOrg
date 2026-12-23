@@ -82,6 +82,15 @@
 
     function bigStreaks() { return (s().big_streaks || []).map(Number); }
 
+    /** A big streak: one on the list, or (big_every) every that many past the list's highest. */
+    function isBig(streak) {
+        const list = bigStreaks();
+        if (list.indexOf(streak) !== -1) return true;
+        const every = Number(s().big_every) || 0;
+        const top = list.length ? Math.max.apply(null, list) : 0;
+        return every > 0 && streak > top && (streak - top) % every === 0;
+    }
+
     function rule(map, target) {
         return map && Object.prototype.hasOwnProperty.call(map, target) ? map[target] : null;
     }
@@ -253,7 +262,7 @@
 
     function add(alert) {
         if (queue.length >= 30) return;
-        alert.isBig = bigStreaks().indexOf(alert.streak) !== -1;
+        alert.isBig = isBig(alert.streak);
         queue.push(alert);
         next();
     }
@@ -262,7 +271,7 @@
         const list = bigStreaks();
         if (big) return list.length ? list[Math.floor(Math.random() * list.length)] : 100;
         let n;
-        do { n = Math.floor(Math.random() * 98) + 2; } while (list.indexOf(n) !== -1);
+        do { n = Math.floor(Math.random() * 98) + 2; } while (isBig(n));
         return n;
     }
 

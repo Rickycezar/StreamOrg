@@ -5,6 +5,21 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.20.2 — 2026-12-23
+
+### Fixed
+- The stream form dims while it saves, and the calendar dims while it
+  loads or saves, so nothing is clicked twice meanwhile.
+- Watch streak overlay: big streaks are picked from the numbers Twitch
+  announces (3, 7, 10, then every 5); other numbers never showed.
+
+### Added
+- Watch streak overlay: "Big alert again" repeats the big alert every
+  5 to 50 streams after the highest big streak.
+- Automatic shoutouts: the message can be a shoutout overlay's chat
+  reply instead of its own text.
+- Twitch tags and the big streak picker share the same chip look.
+
 ## 0.20.1 — 2026-12-23
 
 ### Fixed

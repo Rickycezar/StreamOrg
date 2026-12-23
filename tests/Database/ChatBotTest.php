@@ -297,6 +297,31 @@ final class ChatBotTest extends DatabaseTestCase
         ChatBot::saveSettings(true, 'go');
     }
 
+    public function testTheAutomaticShoutoutCanUseAShoutoutOverlaysReply(): void
+    {
+        $user  = $this->createUser('phpunit_so_message');
+        $other = $this->createUser('phpunit_so_other');
+        $add   = function (int $owner, string $reply): int {
+            $stmt = $this->pdo->prepare(
+                "INSERT INTO overlays (user_id, type, name, key_hash, key_secret, settings) VALUES (?, 'shoutout', 'SO', md5(random()::text), 'x', ?) RETURNING id"
+            );
+            $stmt->execute([$owner, json_encode(['bot_reply' => $reply])]);
+
+            return (int) $stmt->fetchColumn();
+        };
+        $mine   = $add($user, 'Overlay says {name}');
+        $theirs = $add($other, 'Not yours');
+        $add($user, '');
+
+        self::assertSame([$mine], array_column(ChatBot::shoutoutOverlays($user), 'id'), 'Only shoutout overlays with a reply.');
+
+        ChatBot::saveAutoShoutouts($user, true, 'amigo', false, false, 'Own text', ChatBot::AUTO_SHOUTOUT_LIMITS, false, $mine);
+        self::assertSame($mine, ChatBot::autoShoutouts($user)['message_overlay']);
+
+        ChatBot::saveAutoShoutouts($user, true, 'amigo', false, false, 'Own text', ChatBot::AUTO_SHOUTOUT_LIMITS, false, $theirs);
+        self::assertNull(ChatBot::autoShoutouts($user)['message_overlay'], "Another streamer's overlay is not taken.");
+    }
+
     public function testShoutoutSuggestionsAreRecentShoutoutsNotOnTheList(): void
     {
         $user = $this->createUser('phpunit_so_suggest');

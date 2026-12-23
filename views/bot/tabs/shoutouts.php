@@ -3,7 +3,8 @@
  * Chat bot → Shoutouts: the channels the bot shouts out on its own when
  * they chat, once per live and only after the stream has run long enough
  * with enough people watching (or past a maximum wait); anyone who
- * raids, when asked; the message; and Twitch's /shoutout, with the
+ * raids, when asked; the message (its own, or a shoutout overlay's chat
+ * reply); and Twitch's /shoutout, with the
  * option to wait for it on automatic shoutouts.
  *
  * A sentence under the limits says what they mean, kept up to date as
@@ -143,11 +144,25 @@ $number = static function (string $name, int $value, int $max, string $unit, int
         <p class="muted small"><?= e($t('raid_help')) ?></p>
     </fieldset>
 
+    <?php $fromOverlay = $auto['message_overlay'] !== null && in_array($auto['message_overlay'], array_column($soOverlays, 'id'), true); ?>
     <label>
         <span><?= e($t('message')) ?></span>
-        <input type="text" name="message" maxlength="300" value="<?= e($auto['message']) ?>">
+        <select name="message_overlay" data-message-source>
+            <option value=""><?= e($t('message_own')) ?></option>
+            <?php foreach ($soOverlays as $o): ?>
+                <option value="<?= (int) $o['id'] ?>" data-reply="<?= e($o['reply']) ?>" <?= $fromOverlay && $auto['message_overlay'] === $o['id'] ? 'selected' : '' ?>>
+                    <?= e(sprintf($t('message_from_overlay'), $o['name'])) ?><?= $o['enabled'] ? '' : ' (' . e($t('overlay_off')) . ')' ?>
+                </option>
+            <?php endforeach; ?>
+        </select>
+    </label>
+    <label data-message-own <?= $fromOverlay ? 'hidden' : '' ?>>
+        <input type="text" name="message" maxlength="300" value="<?= e($auto['message']) ?>" aria-label="<?= e($t('message')) ?>">
         <small class="muted"><?= e($t('message_help')) ?> {name} {login} {category} {title} · <?= e($t('message_help_both')) ?></small>
     </label>
+    <p class="muted small" data-message-preview <?= $fromOverlay ? '' : 'hidden' ?>>
+        <?= e($t('message_overlay_help')) ?> <q data-message-preview-text><?= $fromOverlay ? e((string) (array_column($soOverlays, 'reply', 'id')[$auto['message_overlay']] ?? '')) : '' ?></q>
+    </p>
 
     <fieldset class="inset">
         <legend><?= e($t('twitch_legend')) ?></legend>

@@ -370,6 +370,56 @@
 
     onPage(function () { initPickers(document); });
     onPage(function () { document.querySelectorAll('[data-tag-picker]').forEach(tagPicker); });
+    onPage(function () { document.querySelectorAll('[data-choice-picker]').forEach(choicePicker); });
+
+    /** Automatic shoutouts: the message is its own text, or a shoutout overlay's reply (shown, not edited here). */
+    document.addEventListener('change', function (event) {
+        const select = event.target.closest && event.target.closest('select[data-message-source]');
+        if (!select) return;
+        const form = select.form;
+        const option = select.selectedOptions[0];
+        const fromOverlay = select.value !== '';
+        form.querySelector('[data-message-own]').hidden = fromOverlay;
+        form.querySelector('[data-message-preview]').hidden = !fromOverlay;
+        form.querySelector('[data-message-preview-text]').textContent = fromOverlay ? option.dataset.reply || '' : '';
+    });
+
+    /**
+     * A list that only takes some values (data-choice-picker: them, as
+     * JSON) as chips picked from a dropdown: typing filters it, the chips
+     * stay in the list's order, and the field keeps "a,b,c" for the form.
+     */
+    function choicePicker(input) {
+        if (input.tomselect || !window.TomSelect) return;
+
+        const choices = JSON.parse(input.dataset.choicePicker || '[]').map(String);
+        const order = {};
+        choices.forEach(function (choice, i) { order[choice] = i; });
+        input.value = input.value.split(',').map(function (v) { return v.trim(); }).filter(function (v) { return v in order; }).join(',');
+
+        const picker = new window.TomSelect(input, {
+            plugins: { remove_button: { title: (window.STREAMORG_L || {}).picker_clear || '' } },
+            delimiter: ',',
+            persist: false,
+            create: false,
+            hideSelected: true,
+            maxItems: Number(input.dataset.max) || null,
+            maxOptions: choices.length,
+            options: choices.map(function (choice) { return { value: choice, text: choice }; }),
+            sortField: [{ field: '$order' }],
+            onItemAdd: function () {
+                const sorted = this.items.slice().sort(function (a, b) { return order[a] - order[b]; });
+                if (sorted.join() !== this.items.join()) this.setValue(sorted, true);
+                this.setTextboxValue('');
+                this.refreshOptions(false);
+            },
+        });
+        picker.wrapper.classList.add('chip-picker', 'is-grid');
+
+        picker.control_input.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter') event.preventDefault();
+        });
+    }
 
     const FILTER_STATE = 'streamorg.filters';
 
@@ -2073,6 +2123,8 @@
             },
         });
 
+        picker.wrapper.classList.add('chip-picker');
+
         picker.control_input.addEventListener('keydown', function (event) {
             if (event.key === 'Enter') event.preventDefault();
         });
@@ -2173,7 +2225,14 @@
         form.querySelectorAll('.form-error').forEach(function (box) { box.remove(); });
 
         const data = new URLSearchParams(new FormData(form));
-        const send = function (payload) { return postJson('/content/stream', payload); };
+        const send = async function (payload) {
+            setModalSending(true);
+            try {
+                return await postJson('/content/stream', payload);
+            } finally {
+                setModalSending(false);
+            }
+        };
         const result = await settleConflicts(await send(data), data, send);
 
         if (!result.ok && result.cancelled) return;

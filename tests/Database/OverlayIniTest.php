@@ -66,6 +66,15 @@ final class OverlayIniTest extends DatabaseTestCase
             [$s['show_seconds'], $s['show_seconds_big'], $s['show_message'], $s['big_streaks'], $s['panel_color'], $s['banner']]);
     }
 
+    public function testBigStreaksAreOnlyTheOnesTwitchAnnounces(): void
+    {
+        $user = $this->createUser('phpunit_streaks');
+        $s    = OverlayTypes::clean('watch_streak', ['big_streaks' => '3, 11, 15, 1005', 'big_every' => '25'], $user);
+
+        self::assertSame([[3, 15], '25'], [$s['big_streaks'], $s['big_every']]);
+        self::assertSame('0', OverlayTypes::clean('watch_streak', ['big_every' => '12'], $user)['big_every']);
+    }
+
     public function testBlocksSetSoundOptionsAndRules(): void
     {
         $user  = $this->createUser('phpunit_ini');
