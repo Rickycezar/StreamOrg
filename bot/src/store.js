@@ -730,11 +730,17 @@ export class Store {
         return rows[0] && rows[0].since ? { seconds: Number(rows[0].seconds), since: rows[0].since } : null;
     }
 
-    /** @returns {Promise<Array<object>>} the switched-on automatic shoutouts (see AutoShoutouts.load) */
+    /**
+     * @returns {Promise<Array<object>>} the switched-on automatic shoutouts (see AutoShoutouts.load); the
+     * message is the chosen shoutout overlay's chat reply when one is chosen and still has one
+     */
     async autoShoutouts() {
         const { rows } = await this.pool.query(
-            `SELECT user_id, logins, on_raid, twitch_shoutout, wait_twitch, message, min_minutes, min_viewers, max_minutes
-               FROM bot_auto_shoutouts WHERE is_enabled`
+            `SELECT a.user_id, a.logins, a.on_raid, a.twitch_shoutout, a.wait_twitch, a.min_minutes, a.min_viewers, a.max_minutes,
+                    coalesce(nullif(btrim(o.settings->>'bot_reply'), ''), a.message) AS message
+               FROM bot_auto_shoutouts a
+               LEFT JOIN overlays o ON o.id = a.message_overlay_id AND o.user_id = a.user_id
+              WHERE a.is_enabled`
         );
 
         return rows.map((r) => ({
