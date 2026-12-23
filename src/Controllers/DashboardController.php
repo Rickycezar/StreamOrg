@@ -157,8 +157,9 @@ final class DashboardController
             $from   = (new DateTimeImmutable($stream['start']))->setTimezone($zone);
             $to     = (new DateTimeImmutable($stream['end']))->setTimezone($zone);
             $onAir  = array_filter($items, static fn (array $i): bool => $i['status'] === 'live') !== [];
+            $late   = $to <= $now && array_filter($items, static fn (array $i): bool => $i['status'] === 'planned') !== [];
 
-            if ($to <= $now && !$onAir) {
+            if ($to <= $now && !$onAir && !$late) {
                 continue;
             }
 
@@ -166,10 +167,11 @@ final class DashboardController
                 continue;
             }
 
-            $groups[] = array_replace($stream, ['items' => $items, 'from' => $from, 'to' => $to, 'on_air' => $onAir, 'open' => false]);
+            $groups[] = array_replace($stream, ['items' => $items, 'from' => $from, 'to' => $to, 'on_air' => $onAir, 'late' => $late, 'open' => false]);
         }
 
         $open = null;
+        $next = null;
 
         foreach ($groups as $index => $group) {
             if ($group['on_air'] || ($group['from'] <= $now && $group['to'] > $now)) {
@@ -177,10 +179,16 @@ final class DashboardController
                 break;
             }
 
-            if ($open === null && $group['from'] > $now) {
+            if ($open === null && $group['late']) {
                 $open = $index;
             }
+
+            if ($next === null && $group['from'] > $now) {
+                $next = $index;
+            }
         }
+
+        $open ??= $next;
 
         if ($groups !== []) {
             $groups[$open ?? 0]['open'] = true;

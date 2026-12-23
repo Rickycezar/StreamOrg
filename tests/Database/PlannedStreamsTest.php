@@ -216,6 +216,76 @@ final class PlannedStreamsTest extends DatabaseTestCase
         self::assertSame('19:00-21:00', $span(), 'The start too.');
     }
 
+    public function testAnEdgeRoundedOffAContentIsTold(): void
+    {
+        $stream = $this->plan('2030-07-08 18:00+00', '2030-07-08 23:00+00');
+        $this->content('2030-07-08 21:00+00', 'planned', 120);
+
+        PlannedStreams::resize($this->user, $stream, new DateTimeImmutable('2030-07-08 18:00+00'), new DateTimeImmutable('2030-07-08 22:30+00'));
+        self::assertNotNull(PlannedStreams::roundedNotice());
+
+        PlannedStreams::resize($this->user, $stream, new DateTimeImmutable('2030-07-08 18:00+00'), new DateTimeImmutable('2030-07-08 23:30+00'));
+        self::assertNull(PlannedStreams::roundedNotice());
+    }
+
+    public function testAnEdgeInsideAnotherStreamsContentAsksInsteadOfRounding(): void
+    {
+        $night = $this->plan('2030-07-10 19:00+00', '2030-07-10 22:00+00', 'Night');
+        $this->plan('2030-07-10 22:00+00', '2030-07-11 00:30+00', 'Late');
+        $this->content('2030-07-10 22:00+00', 'planned', 120);
+
+        $this->expectException(LiveConflict::class);
+        PlannedStreams::resize($this->user, $night, new DateTimeImmutable('2030-07-10 19:00+00'), new DateTimeImmutable('2030-07-10 23:00+00'));
+    }
+
+    public function testAnOverrunningLiveContentPushesWhatComesAfterIt(): void
+    {
+        $night = $this->plan('2030-07-20 19:00+00', '2030-07-20 22:00+00', 'Night');
+        $live  = $this->content('2030-07-20 19:00+00', 'live', 60);
+        $next  = $this->content('2030-07-20 20:00+00', 'planned', 60);
+        $then  = $this->content('2030-07-20 21:00+00', 'planned', 60);
+        $late  = $this->plan('2030-07-20 22:00+00', '2030-07-21 00:00+00', 'Late');
+        $after = $this->content('2030-07-20 22:00+00', 'planned', 60);
+
+        LiveTracker::overrunOne($this->user, $live, 150);
+
+        self::assertSame(
+            ['2030-07-20 21:30', '2030-07-20 22:30', '2030-07-20 23:30'],
+            [$this->startOf($next), $this->startOf($then), $this->startOf($after)],
+            'Each content after it starts when the one before ends, into the next stream too.'
+        );
+        self::assertSame('20 19:00-20 23:30', $this->span($night), 'The stream grows to hold them.');
+        self::assertSame('20 23:30-21 01:30', $this->span($late), 'The next stream is pushed later with its contents.');
+    }
+
+    public function testOverrunGrowsOnlyContentsPastTheirEnd(): void
+    {
+        $this->plan('2030-07-22 19:00+00', '2030-07-22 22:00+00');
+        $live = $this->content('2030-07-22 19:00+00', 'live', 60);
+
+        LiveTracker::overrun(new DateTimeImmutable('2030-07-22 19:30+00'));
+        self::assertSame(60, (int) $this->pdo->query("SELECT planned_minutes FROM streams WHERE id = {$live}")->fetchColumn(), 'Still inside its plan.');
+
+        LiveTracker::overrun(new DateTimeImmutable('2030-07-22 20:12+00'));
+        self::assertSame(80, (int) $this->pdo->query("SELECT planned_minutes FROM streams WHERE id = {$live}")->fetchColumn(), 'A little past now, rounded to 5 minutes.');
+    }
+
+    public function testAFinishedOverrunIsCutToItsRealEnd(): void
+    {
+        $this->plan('2030-07-24 19:00+00', '2030-07-24 22:00+00');
+        $stretched = $this->content('2030-07-24 19:00+00', 'live', 85);
+        $early     = $this->content('2030-07-24 20:30+00', 'live', 60);
+        $minutes   = fn (int $id): int => (int) $this->pdo->query("SELECT planned_minutes FROM streams WHERE id = {$id}")->fetchColumn();
+
+        $this->pdo->exec("UPDATE streams SET status = 'done', ended_at = '2030-07-24 20:17+00' WHERE id = {$stretched}");
+        LiveTracker::trimOverrun($stretched);
+        self::assertSame(77, $minutes($stretched), 'The margin planned ahead is cut off.');
+
+        $this->pdo->exec("UPDATE streams SET status = 'done', ended_at = '2030-07-24 21:00+00' WHERE id = {$early}");
+        LiveTracker::trimOverrun($early);
+        self::assertSame(60, $minutes($early), 'A content that ended well before its plan keeps its planned length.');
+    }
+
     public function testReorderingKeepsThePlaces(): void
     {
         $stream = $this->plan('2030-08-05 20:00+00', '2030-08-06 00:00+00');
@@ -230,6 +300,32 @@ final class PlannedStreamsTest extends DatabaseTestCase
         $this->pdo->exec("UPDATE streams SET status = 'done' WHERE id = {$c}");
         $this->expectException(UserError::class);
         PlannedStreams::reorder($this->user, $stream, [$a, $c, $b]);
+    }
+
+    public function testReorderingOverlappingContentsNeverGoesBeforeTheStream(): void
+    {
+        $stream = $this->plan('2030-08-12 19:00+00', '2030-08-12 22:00+00');
+        $a = $this->content('2030-08-12 19:00+00', 'planned', 120);
+        $b = $this->content('2030-08-12 20:00+00', 'planned', 60);
+        $c = $this->content('2030-08-12 21:00+00', 'planned', 30);
+
+        PlannedStreams::reorder($this->user, $stream, [$b, $a, $c]);
+        self::assertSame(['2030-08-12 19:00', '2030-08-12 20:00', '2030-08-12 22:00'], [$this->startOf($b), $this->startOf($a), $this->startOf($c)], 'Overlapping contents come one after the other.');
+
+        PlannedStreams::reorder($this->user, $stream, [$c, $b, $a]);
+        self::assertSame(['2030-08-12 19:00', '2030-08-12 19:30', '2030-08-12 20:30'], [$this->startOf($c), $this->startOf($b), $this->startOf($a)]);
+        self::assertSame('12 19:00-12 22:30', $this->span($stream), 'The stream keeps its start.');
+    }
+
+    public function testPlacingAfterOverlappingContentsStartsAfterTheLatestEnd(): void
+    {
+        $stream = $this->plan('2030-09-15 19:00+00', '2030-09-15 23:00+00');
+        $this->content('2030-09-15 19:00+00', 'planned', 120);
+        $this->content('2030-09-15 20:00+00', 'planned', 30);
+        $x = $this->content('2030-09-20 10:00+00', 'planned', 30);
+
+        PlannedStreams::place($this->user, $x, $stream, 2);
+        self::assertSame('2030-09-15 21:00', $this->startOf($x));
     }
 
     public function testPlacingAContentInAStream(): void

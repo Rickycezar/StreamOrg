@@ -61,7 +61,8 @@ $wall = static fn (?string $at): string => $at === null ? '' : substr((string) C
                    data-tag-picker data-max="<?= PlannedStreams::TAGS_MAX ?>" data-tag-length="<?= PlannedStreams::TAG_MAX ?>"
                    data-source-channel="<?= e(__('ui.planned_stream.tags_source_channel')) ?>" data-source-history="<?= e(__('ui.planned_stream.tags_source_history')) ?>"
                    data-source-category="<?= e(__('ui.planned_stream.tags_source_category')) ?>" data-add="<?= e(__('ui.planned_stream.tags_add')) ?>"
-                   data-full="<?= e(sprintf(__('ui.planned_stream.tags_full'), PlannedStreams::TAGS_MAX)) ?>">
+                   data-full="<?= e(sprintf(__('ui.planned_stream.tags_full'), PlannedStreams::TAGS_MAX)) ?>"
+                       data-invalid="<?= e(sprintf(__('ui.planned_stream.error_tag'), '%s', PlannedStreams::TAG_MAX)) ?>" data-twice="<?= e(__('ui.planned_stream.tags_twice')) ?>">
             <small class="muted"><?= e(sprintf(__('ui.planned_stream.tags_hint'), PlannedStreams::TAGS_MAX)) ?></small>
         </label>
     </div>
@@ -75,7 +76,7 @@ $wall = static fn (?string $at): string => $at === null ? '' : substr((string) C
 
     <div class="card-actions">
         <button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button>
-        <?php if ($stream['id'] !== null): ?>
+        <?php if ($stream['id'] !== null && !$stream['auto']): ?>
             <button type="button" class="btn danger-btn" data-stream-delete="<?= (int) $stream['id'] ?>"><?= e(__('ui.planned_stream.delete')) ?></button>
         <?php endif; ?>
         <button type="button" class="btn" data-close-modal><?= e(__('ui.action.cancel')) ?></button>

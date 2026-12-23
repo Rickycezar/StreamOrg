@@ -76,6 +76,7 @@ $counterRow = static function (string $key, ?array $counter) use ($remove): stri
 <section class="card" id="lives">
     <div class="card-head">
         <h2><?= e(__('ui.live_defaults.title')) ?></h2>
+        <?php $helpPage = 'defaults'; require dirname(__DIR__) . '/partials/help_link.php'; ?>
     </div>
     <p class="muted small"><?= e(__('ui.live_defaults.explain')) ?></p>
 
@@ -98,7 +99,8 @@ $counterRow = static function (string $key, ?array $counter) use ($remove): stri
                        data-tag-picker data-max="<?= PlannedStreams::TAGS_MAX ?>" data-tag-length="<?= PlannedStreams::TAG_MAX ?>"
                        data-source-channel="<?= e(__('ui.planned_stream.tags_source_channel')) ?>" data-source-history="<?= e(__('ui.planned_stream.tags_source_history')) ?>"
                        data-source-category="<?= e(__('ui.planned_stream.tags_source_category')) ?>" data-add="<?= e(__('ui.planned_stream.tags_add')) ?>"
-                       data-full="<?= e(sprintf(__('ui.planned_stream.tags_full'), PlannedStreams::TAGS_MAX)) ?>">
+                       data-full="<?= e(sprintf(__('ui.planned_stream.tags_full'), PlannedStreams::TAGS_MAX)) ?>"
+                       data-invalid="<?= e(sprintf(__('ui.planned_stream.error_tag'), '%s', PlannedStreams::TAG_MAX)) ?>" data-twice="<?= e(__('ui.planned_stream.tags_twice')) ?>">
                 <small class="muted"><?= e(__('ui.live_defaults.tags_hint')) ?></small>
             </label>
         </div>

@@ -205,6 +205,10 @@
             },
         });
 
+        picker.control_input.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter') event.preventDefault();
+        });
+
         completePickerValue(picker.input);
     }
 
@@ -1877,7 +1881,8 @@
             const follow = function (move) {
                 const at = gridTimeAt(move.clientX, move.clientY);
                 if (at === null) return;
-                target = at;
+                const least = 15 * 60000;
+                target = side === 'end' ? Math.max(at, event.start.getTime() + least) : Math.min(at, event.end.getTime() - least);
 
                 if (!ghost) {
                     ghost = document.createElement('div');
@@ -1935,6 +1940,8 @@
                 if (!result.ok) {
                     restore();
                     if (!result.cancelled) calendarError(result.error);
+                } else if (result.notice) {
+                    calendarError(result.notice, streamLabel(event.extendedProps, event.title), true);
                 }
                 if (planner) planner.calendar.refetchEvents();
             };
@@ -1947,7 +1954,14 @@
         });
     }
 
-    /** Puts a band's edge handles just outside its top and bottom, in its day column. */
+    /**
+     * Puts a band's edge handles just outside its top and bottom, in its
+     * day column. The start handle moves just inside the band when a
+     * content's own resize handle sits right above it (a content ending
+     * where the stream starts), so both stay reachable; where two streams
+     * touch, both handles are thin (is-tight) and leave the contents'
+     * edges free.
+     */
     function placeEdges(band) {
         (band.streamEdges || []).forEach(function (edge) {
             const frame = edge.parentElement;
@@ -1957,7 +1971,21 @@
             }
             const box = band.getBoundingClientRect();
             const base = frame.getBoundingClientRect();
-            edge.style.top = (edge.dataset.side === 'start' ? box.top - base.top - 10 : box.bottom - base.top - 2) + 'px';
+            const touching = Array.from(frame.querySelectorAll('.planned-stream')).some(function (other) {
+                if (other === band) return false;
+                const r = other.getBoundingClientRect();
+                return edge.dataset.side === 'start' ? Math.abs(r.bottom - box.top) < 3 : Math.abs(r.top - box.bottom) < 3;
+            });
+            edge.classList.toggle('is-tight', touching);
+            if (edge.dataset.side !== 'start') {
+                edge.style.top = (touching ? box.bottom - base.top - 3 : box.bottom - base.top - 2) + 'px';
+                return;
+            }
+            const covers = touching || Array.from(frame.querySelectorAll('.fc-event-resizer-end')).some(function (handle) {
+                const r = handle.closest('.fc-event').getBoundingClientRect();
+                return r.bottom > box.top - 14 && r.bottom <= box.top + 4;
+            });
+            edge.style.top = (covers ? box.top - base.top : box.top - base.top - 10) + 'px';
         });
     }
 
@@ -1999,6 +2027,11 @@
         const valid = new RegExp('^[\\p{L}\\p{N}]{1,' + (Number(input.dataset.tagLength) || 25) + '}$', 'u');
         const sources = { channel: input.dataset.sourceChannel, history: input.dataset.sourceHistory, category: input.dataset.sourceCategory };
         input.value = input.value.split(',').map(function (t) { return t.trim(); }).filter(Boolean).join(',');
+        const clean = function (text) { return text.trim().replace(/^#+/, ''); };
+        const chosen = function (text) {
+            const wanted = clean(text).toLocaleLowerCase();
+            return picker.items.some(function (item) { return item.toLocaleLowerCase() === wanted; });
+        };
 
         const picker = new window.TomSelect(input, {
             plugins: { remove_button: { title: (window.STREAMORG_L || {}).picker_clear || '' } },
@@ -2009,8 +2042,8 @@
             labelField: 'name',
             searchField: ['name'],
             preload: 'focus',
-            create: function (text) { return { id: text.trim(), name: text.trim() }; },
-            createFilter: function (text) { return valid.test(text.trim()); },
+            create: function (text) { return { id: clean(text), name: clean(text) }; },
+            createFilter: function (text) { return valid.test(clean(text)) && !chosen(text); },
             shouldLoad: function () { return true; },
             load: async function (query, done) {
                 const params = new URLSearchParams({ q: query, category: category ? category.value : '' });
@@ -2033,19 +2066,50 @@
                 },
                 no_results: function () { return ''; },
             },
-            onItemAdd: function () { if (this.items.length >= max) this.close(); },
+            onItemAdd: function (value) {
+                const twin = this.items.find(function (item) { return item !== value && item.toLocaleLowerCase() === String(value).toLocaleLowerCase(); });
+                if (twin) this.removeItem(value, true);
+                if (this.items.length >= max) this.close();
+            },
         });
 
         picker.control_input.addEventListener('keydown', function (event) {
             if (event.key === 'Enter') event.preventDefault();
         });
 
+        picker.wrapper.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter' && picker.control_input.value.trim() !== '' && chosen(picker.control_input.value)) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                picker.setTextboxValue('');
+                warn.hidden = true;
+            }
+        }, true);
+
         const hint = document.createElement('small');
         hint.className = 'muted tag-full';
         hint.textContent = input.dataset.full || '';
         const showFull = function () { hint.hidden = picker.items.length < max; };
-        picker.wrapper.after(hint);
+        const warn = document.createElement('small');
+        warn.className = 'tag-invalid';
+        warn.hidden = true;
+        picker.wrapper.after(hint, warn);
         picker.on('change', showFull);
+        picker.on('type', function (text) {
+            const typed = clean(text || '');
+            if (typed === '') {
+                warn.hidden = true;
+            } else if (chosen(typed)) {
+                warn.textContent = input.dataset.twice || '';
+                warn.hidden = !warn.textContent;
+            } else if (!valid.test(typed)) {
+                warn.textContent = (input.dataset.invalid || '').replace('%s', typed);
+                warn.hidden = !warn.textContent;
+            } else {
+                warn.hidden = true;
+            }
+        });
+        picker.on('blur', function () { warn.hidden = true; });
         showFull();
 
         if (category) {
@@ -2097,10 +2161,16 @@
         message.focus();
     });
 
+    document.addEventListener('invalid', function (event) {
+        const form = event.target.closest && event.target.closest('[data-stream-form]');
+        if (form) form.querySelectorAll('.form-error').forEach(function (box) { box.remove(); });
+    }, true);
+
     document.addEventListener('submit', async function (event) {
         const form = event.target.closest('[data-stream-form]');
         if (!form) return;
         event.preventDefault();
+        form.querySelectorAll('.form-error').forEach(function (box) { box.remove(); });
 
         const data = new URLSearchParams(new FormData(form));
         const send = function (payload) { return postJson('/content/stream', payload); };
@@ -2111,14 +2181,20 @@
         if (!result.ok) {
             form.querySelectorAll('.form-error').forEach(function (box) { box.remove(); });
             const box = document.createElement('p');
-            box.className = 'form-error';
+            box.className = 'flash flash-error form-error';
             box.textContent = result.error || 'Error';
             form.prepend(box);
+            box.scrollIntoView({ block: 'nearest' });
             return;
         }
 
         closeModal();
+        if (result.notice && !planner) {
+            streamResult(form.dataset.title, result.notice);
+            return;
+        }
         refreshStreams();
+        if (result.notice) calendarError(result.notice, form.dataset.title, true);
     });
 
     document.addEventListener('click', async function (event) {
@@ -2704,13 +2780,25 @@
          * One drag in the "Streams" view (see renderBoard), from a pointer
          * press on a content or an undated item: nothing happens until the
          * pointer moves a few pixels (a click stays a click); Escape or a
-         * cancelled pointer drops nothing.
+         * cancelled pointer drops nothing. By touch, a content drags from
+         * its grip and an undated item after a long press, so a swipe
+         * over them still scrolls the page.
          */
         function boardDrag(down, source) {
             if (down.button !== 0) return;
             if (down.pointerType === 'touch' && !source.backlogEl && !down.target.closest('.stream-board-grip')) return;
 
             const pointerId = down.pointerId;
+            const press = down.pointerType === 'touch' && !!source.backlogEl;
+            let armed = !press;
+            const holdTimer = press ? setTimeout(function () {
+                armed = true;
+                source.backlogEl.classList.add('is-pressed');
+                if (navigator.vibrate) navigator.vibrate(10);
+            }, 350) : null;
+            const noScroll = function (touch) {
+                if (armed) touch.preventDefault();
+            };
             let ghost = null;
             let target = null;
             const marker = document.createElement('li');
@@ -2748,6 +2836,10 @@
 
             const follow = function (move) {
                 if (move.pointerId !== pointerId) return;
+                if (!armed) {
+                    if (Math.abs(move.clientX - down.clientX) + Math.abs(move.clientY - down.clientY) > 8) abort();
+                    return;
+                }
                 if (!ghost) {
                     if (Math.abs(move.clientX - down.clientX) + Math.abs(move.clientY - down.clientY) < 6) return;
                     ghost = document.createElement('div');
@@ -2783,6 +2875,9 @@
                 document.removeEventListener('pointerup', finish);
                 document.removeEventListener('pointercancel', abort);
                 document.removeEventListener('keydown', escape);
+                document.removeEventListener('touchmove', noScroll);
+                clearTimeout(holdTimer);
+                if (source.backlogEl) source.backlogEl.classList.remove('is-pressed');
                 if (!ghost) return;
 
                 boardDragged = true;
@@ -2805,6 +2900,7 @@
             };
 
             document.addEventListener('pointermove', follow, { passive: false });
+            if (press) document.addEventListener('touchmove', noScroll, { passive: false });
             document.addEventListener('pointerup', finish);
             document.addEventListener('pointercancel', abort);
             document.addEventListener('keydown', escape);
@@ -4896,7 +4992,7 @@
                 settled = true;
                 watch.disconnect();
                 closeModal();
-                if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus();
+                if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
                 resolve(value);
             };
 
@@ -4904,7 +5000,8 @@
             apply.addEventListener('click', function () { if (picked) finish(picked); });
             watch.observe(modal, { attributes: true, attributeFilter: ['class'] });
             watch.observe(body, { childList: true });
-            keep.focus();
+            keep.focus({ preventScroll: true });
+            modal.querySelector('.modal-panel').scrollTop = 0;
         });
     }
 
@@ -5048,13 +5145,52 @@
      */
     async function settleConflicts(result, payload, send) {
         let round = 0;
+        const before = result && !result.ok && result.conflict ? takeModal() : null;
         while (result && !result.ok && result.conflict) {
             const choice = await liveConflictModal(result.conflict, round++);
-            if (!choice) return { ok: false, cancelled: true };
+            if (!choice) {
+                giveModal(before);
+                return { ok: false, cancelled: true };
+            }
             payload.append('resolve[]', choice);
             result = await send(payload);
         }
+        giveModal(before);
         return result;
+    }
+
+    /**
+     * Sets aside what the modal shows (a form being filled in, kept as
+     * it is) so the overlap window can use the modal; giveModal puts it
+     * back. Null when no modal is open.
+     */
+    function takeModal() {
+        if (!modal || modal.classList.contains('hidden') || modal.classList.contains('closing')) return null;
+
+        const body = modal.querySelector('#modal-body');
+        const kept = {
+            title: modal.querySelector('#modal-title').textContent,
+            wide: modal.querySelector('.modal-panel').classList.contains('modal-form'),
+            nodes: Array.prototype.slice.call(body.childNodes),
+            hostedNode: hostedNode,
+            hostedHome: hostedHome,
+        };
+
+        kept.nodes.forEach(function (node) { node.remove(); });
+        hostedNode = null;
+        hostedHome = null;
+        return kept;
+    }
+
+    function giveModal(kept) {
+        if (!kept) return;
+
+        const body = openModal(kept.title, kept.wide);
+        if (!body) return;
+
+        kept.nodes.forEach(function (node) { body.append(node); });
+        hostedNode = kept.hostedNode;
+        hostedHome = kept.hostedHome;
     }
 
     /**

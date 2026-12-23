@@ -27,9 +27,17 @@ declare(strict_types=1);
  * woken to pin its fixed message.
  *
  * Every action is written to twitch_live_log.
+ *
+ * Overrun (see overrun(), every minute): a content still live past its
+ * planned end grows to a little past now, the contents after it in its
+ * stream move later one after another, and the streams after it are
+ * pushed later as far as needed.
  */
 final class LiveTracker
 {
+    /** How far past now an overrunning content is planned to end, in minutes (then rounded up to 5). */
+    public const OVERRUN_AHEAD = 5;
+
     /** Twitch's own "Just Chatting" category: matches content without games. */
     public const JUST_CHATTING = '509658';
 
@@ -111,6 +119,104 @@ final class LiveTracker
 
         $since = $conn['live_since'] !== null ? new DateTimeImmutable($conn['live_since']) : $at;
         self::follow($userId, $categoryId, $categoryName, $at, $since);
+    }
+
+    /**
+     * Every live content past (or about to pass) its planned end: it grows
+     * to OVERRUN_AHEAD minutes past now, and what comes after it moves
+     * later (see overrunOne). A user whose plan cannot move that way (a
+     * fixed content in the way) is left as it is.
+     *
+     * @return int the contents grown
+     */
+    public static function overrun(?DateTimeImmutable $now = null): int
+    {
+        $now  = $now ?? new DateTimeImmutable();
+        $stmt = Database::connection()->prepare(
+            "SELECT s.id, s.user_id, extract(epoch FROM s.scheduled_start)::bigint AS starts,
+                    coalesce(s.planned_minutes, u.content_minutes) AS minutes
+               FROM streams s JOIN users u ON u.id = s.user_id
+              WHERE s.status = 'live' AND s.scheduled_start IS NOT NULL
+                AND s.scheduled_start + make_interval(mins => coalesce(s.planned_minutes, u.content_minutes)) < to_timestamp(?)"
+        );
+        $stmt->execute([$now->getTimestamp() + 60]);
+        $grown = 0;
+
+        foreach ($stmt->fetchAll() as $row) {
+            $minutes = (int) ceil((($now->getTimestamp() - (int) $row['starts']) / 60 + self::OVERRUN_AHEAD) / 5) * 5;
+
+            if ($minutes <= (int) $row['minutes']) {
+                continue;
+            }
+
+            try {
+                self::overrunOne((int) $row['user_id'], (int) $row['id'], $minutes);
+                $grown++;
+            } catch (UserError | LiveConflict $e) {
+                ErrorLog::note('Overrun of content ' . $row['id'] . ': ' . $e->getMessage());
+            }
+        }
+
+        return $grown;
+    }
+
+    /**
+     * One overrunning content gets its new length; each content after it
+     * in its stream starts no earlier than the one before ends; the
+     * stream grows to hold them and pushes the streams after it later.
+     */
+    public static function overrunOne(int $userId, int $contentId, int $minutes): void
+    {
+        LivePlanner::run($userId, array_fill(0, 100, 'push_later'), static function (PDO $pdo) use ($userId, $contentId, $minutes): void {
+            $stmt = $pdo->prepare(
+                "SELECT p.id FROM planned_streams p JOIN streams s ON s.id = ?
+                  WHERE p.user_id = ? AND p.starts_at <= s.scheduled_start AND p.ends_at > s.scheduled_start
+                  ORDER BY p.starts_at LIMIT 1"
+            );
+            $stmt->execute([$contentId, $userId]);
+            $liveId = $stmt->fetchColumn();
+
+            if ($liveId === false) {
+                $pdo->prepare('UPDATE streams SET planned_minutes = ? WHERE id = ?')->execute([$minutes, $contentId]);
+                LivePlanner::fitContent($pdo, $userId, $contentId);
+                return;
+            }
+
+            $ids = LivePlanner::track($pdo, $userId, LivePlanner::live($pdo, $userId, (int) $liveId));
+            $pdo->prepare('UPDATE streams SET planned_minutes = ? WHERE id = ?')->execute([$minutes, $contentId]);
+
+            $stmt = $pdo->prepare(
+                "SELECT s.id, s.status, s.collab_session_id, extract(epoch FROM s.scheduled_start)::bigint AS starts,
+                        coalesce(s.planned_minutes, u.content_minutes) * 60 AS length
+                   FROM streams s JOIN users u ON u.id = s.user_id
+                  WHERE s.id = ANY(CAST(? AS bigint[]))
+                  ORDER BY s.scheduled_start, s.id"
+            );
+            $stmt->execute([pg_int_array($ids)]);
+            $at = null;
+
+            foreach ($stmt->fetchAll() as $item) {
+                if ((int) $item['id'] === $contentId) {
+                    $at = (int) $item['starts'] + (int) $item['length'];
+                    continue;
+                }
+
+                if ($at === null) {
+                    continue;
+                }
+
+                $start = (int) $item['starts'];
+
+                if ($start < $at && $item['status'] === 'planned' && $item['collab_session_id'] === null) {
+                    $pdo->prepare('UPDATE streams SET scheduled_start = to_timestamp(?) WHERE id = ?')->execute([$at, $item['id']]);
+                    $start = $at;
+                }
+
+                $at = max($at, $start + (int) $item['length']);
+            }
+
+            LivePlanner::hold($pdo, $userId, (int) $liveId);
+        });
     }
 
     public static function offline(int $userId, DateTimeImmutable $at): void
@@ -283,7 +389,25 @@ final class LiveTracker
               WHERE id = ? AND user_id = ?"
         )->execute([$at->format(DATE_ATOM), $at->format(DATE_ATOM), $stream['id'], $userId]);
 
+        self::trimOverrun((int) $stream['id']);
         self::log($userId, 'finished', (int) $stream['id'], $stream['title'], $at);
+    }
+
+    /**
+     * A content just finished whose planned end lies a little after its
+     * real one (the margin overrun() plans ahead) is cut to end when it
+     * really did: what overrun() added past it never happened.
+     */
+    public static function trimOverrun(int $contentId): void
+    {
+        Database::connection()->prepare(
+            "UPDATE streams s
+                SET planned_minutes = greatest(1, ceil(extract(epoch FROM s.ended_at - s.scheduled_start) / 60))::int
+               FROM users u
+              WHERE s.id = ? AND u.id = s.user_id AND s.status = 'done' AND s.scheduled_start IS NOT NULL AND s.ended_at > s.scheduled_start
+                AND s.scheduled_start + make_interval(mins => coalesce(s.planned_minutes, u.content_minutes)) > s.ended_at
+                AND s.scheduled_start + make_interval(mins => coalesce(s.planned_minutes, u.content_minutes)) <= s.ended_at + make_interval(mins => ?)"
+        )->execute([$contentId, self::OVERRUN_AHEAD + 5]);
     }
 
     /** A title match becomes this user's category pick for the game, unless they already have one. */

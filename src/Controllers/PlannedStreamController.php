@@ -126,7 +126,7 @@ final class PlannedStreamController
             json_response(['ok' => false, 'error' => $e->getMessage()], 409);
         }
 
-        json_response(['ok' => true, 'id' => $id]);
+        json_response(['ok' => true, 'id' => $id, 'notice' => PlannedStreams::roundedNotice()]);
     }
 
     /** POST /content/stream/move — moves a stream and its contents to start at another time (JSON). */
@@ -176,7 +176,7 @@ final class PlannedStreamController
             json_response(['ok' => false, 'error' => $e->getMessage()], 409);
         }
 
-        json_response(['ok' => true]);
+        json_response(['ok' => true, 'notice' => PlannedStreams::roundedNotice()]);
     }
 
     /**

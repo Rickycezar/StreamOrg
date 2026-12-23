@@ -5,6 +5,40 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.20.0 — 2026-12-23
+
+### Added
+- Streams group contents: every dated content belongs to a stream on the
+  calendar. Streams planned by hand keep their title, category, tags and
+  fixed message; the others are made around their contents and go away
+  when empty. Two streams never overlap.
+- When a change would make two streams overlap, a window shows four ways
+  out (move one earlier, move the other later, or join them keeping
+  either one's details), each with a picture of the result.
+- The calendar's Streams view: reorder a stream's contents, drag them
+  between streams, to a free day or back to the undated list. On phones
+  an undated item drags after a long press, so swiping still scrolls.
+- The stream form: Twitch category (Just Chatting by default), a tag
+  picker with suggestions from the channel, past streams and the
+  category, and one-click buttons to reuse the last title and fixed
+  message. Profile → Defaults has a "New streams" card for these.
+- Home panel: choose which of today's streams a content goes into, and
+  send any stream to Twitch. A stream that ran past its planned end
+  stays listed while it still has planned content.
+- Going over time on Twitch: while a content is still live past its
+  planned end, it grows, and what comes after it moves later, pushing
+  the next streams as far as needed. When it ends, it is cut back to its
+  real end.
+- Game details: synopsis, Steam news, developers, publishers and price.
+- Content page: an Archived tab with its own search; the "Date
+  conflicts" and "Next 7 days" tiles now filter the list.
+
+### Changed
+- The content list no longer has Cancelled and Finished filters; those
+  contents are in the Archived tab.
+- Counters can count per stream, and finished contents keep their
+  numbers.
+
 ## 0.19.3 — 2026-12-21
 
 ### Changed
