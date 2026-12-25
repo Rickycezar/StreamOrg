@@ -4399,6 +4399,7 @@ td .delta { margin-left: .35rem; }
 .split-part.danger, .split-legend i.danger { background: var(--danger); }
 .split-part.muted, .split-legend i.muted { background: var(--border-strong); }
 .hbar.warn .hbar-fill { background: var(--warn); }
+.hbar.danger .hbar-fill { background: var(--danger); }
 
 .kpi-link { display: flex; color: inherit; text-decoration: none; border-radius: var(--radius); }
 .kpi-link > .kpi { flex: 1; transition: border-color .18s, box-shadow .18s, transform .18s var(--ease-out); }
@@ -4410,7 +4411,7 @@ td .delta { margin-left: .35rem; }
 .usage-head .switch { font-size: .85rem; }
 .usage-tabs { margin-top: -.2rem; }
 .usage-sub { margin: 1rem 0 .45rem; font-size: .78rem; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
-.stats-card > .usage-sub:first-of-type { margin-top: .2rem; }
+.stats-card > .card-head + .usage-sub { margin-top: .2rem; }
 .usage-note { margin: .5rem 0 0; }
 .usage-facts { margin-top: .9rem; }
 .usage-facts li > strong { font-variant-numeric: tabular-nums; }
@@ -4434,6 +4435,8 @@ td .delta { margin-left: .35rem; }
 .geo-table td:nth-child(2) { width: 42%; white-space: nowrap; }
 .geo-credit { margin-top: .4rem; text-align: right; }
 .sec-path { display: inline-block; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; font-size: .78rem; }
+.sec-tried small > span, .sec-tried details > span { display: block; width: fit-content; margin-bottom: .2rem; overflow-wrap: anywhere; }
+.sec-tried summary { cursor: pointer; color: var(--accent); }
 .sec-ua { display: block; max-width: 260px; overflow-wrap: anywhere; }
 .badge.sec-scanner, .badge.sec-ev-blocked { background: var(--danger-bg); color: var(--danger); border-color: transparent; }
 .badge.sec-tool, .badge.sec-ev-failed { background: var(--warn-bg); color: var(--warn); border-color: transparent; }

@@ -63,6 +63,7 @@ final class AuthController
             redirect($back);
         }
 
+        SecurityLog::forgetTyped($password);
         unset($_SESSION['login_username']);
 
         $viewer = Viewers::current();

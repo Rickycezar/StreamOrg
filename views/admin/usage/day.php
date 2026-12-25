@@ -57,7 +57,7 @@ $weekday = __('ui.weekday_short.' . ((int) $start->format('N')));
                     <tr>
                         <td data-col="at" data-card-title data-sort="<?= e((string) $ev['at']) ?>"><?= e(fmt_datetime((string) $ev['at'], 'd/m H:i:s')) ?></td>
                         <td data-col="kind"><span class="badge sec-ev-<?= e((string) $ev['kind']) ?>"><?= e(UsageView::label('event', (string) $ev['kind'])) ?></span> <small class="muted"><?= e(UsageView::label('scope', (string) $ev['scope'])) ?></small></td>
-                        <td data-col="who"><?= $ev['id'] !== null ? UsageView::person($ev) : '<small>' . e((string) $ev['subject']) . '</small>' ?></td>
+                        <td data-col="who"><?= $ev['id'] !== null ? UsageView::person($ev) : '<small>' . UsageView::typed($ev) . '</small>' ?></td>
                         <td data-col="ip"><?= UsageView::address($ev['ip'], (string) $ev['country'], (string) $ev['asn']) ?></td>
                         <td data-col="ua"><small class="muted"><?= e(UserInsights::agent((string) $ev['user_agent'])) ?></small></td>
                     </tr>
@@ -80,7 +80,7 @@ $weekday = __('ui.weekday_short.' . ((int) $start->format('N')));
                 <?php foreach ($security['ips'] as $i): ?>
                     <tr>
                         <td data-col="ip" data-card-title data-sort="<?= e((string) $i['ip']) ?>"><?= UsageView::address((string) $i['ip'], (string) $i['country'], (string) $i['asn']) ?></td>
-                        <td data-col="class"><span class="badge sec-<?= e((string) $i['class']) ?>"><?= e($T('class_' . $i['class'])) ?></span> <small class="muted"><?= e((string) $i['agent']) ?></small></td>
+                        <td data-col="class"><?= UsageView::visitor($i) ?></td>
                         <td data-col="hits" class="num"><?= e(StatsView::num($i['hits'])) ?></td>
                         <td data-col="errors" class="num"><?= e(StatsView::num($i['errors'])) ?></td>
                         <td data-col="path"><code class="sec-path"><?= e((string) $i['last_path']) ?></code></td>

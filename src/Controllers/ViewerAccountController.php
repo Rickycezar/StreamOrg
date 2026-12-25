@@ -505,6 +505,7 @@ final class ViewerAccountController
             redirect('/login?as=viewer');
         }
 
+        SecurityLog::forgetTyped((string) ($_POST['password'] ?? ''));
         Viewers::signIn((int) $viewer['id']);
         redirect('/prizes');
     }

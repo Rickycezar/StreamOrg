@@ -5,6 +5,23 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.21.1 — 2026-12-25
+
+### Added
+- Administration → Usage → Security: suspicious addresses (several
+  different names, or many tries on the same one), names that are real
+  accounts, and what scanners look for.
+- `robots.txt`, keeping personal links and overlays out of search engines.
+- A link to the source code in the landing page's footer.
+
+### Changed
+- A name typed in a failed sign-in that is no account's is encrypted and
+  erased after a day, unless its address proves suspicious.
+
+### Fixed
+- Requests for missing `.php` files reach the security log.
+- Two tables of the security screen ran off the screen on phones.
+
 ## 0.21.0 — 2026-12-25
 
 ### Added

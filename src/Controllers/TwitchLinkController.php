@@ -108,6 +108,7 @@ final class TwitchLinkController
             self::back($link);
         }
 
+        SecurityLog::forgetTyped((string) ($_POST['password'] ?? ''));
         unset($_SESSION[self::KEY], $_SESSION['twitch_viewer']);
         Database::connection()->prepare('UPDATE users SET twitch_signin = true, updated_at = now() WHERE id = ?')->execute([Auth::id()]);
         $connected = TwitchUser::connection((int) Auth::id());

@@ -424,6 +424,8 @@ body.landing .lp-btn.viewer:hover { transform: translateY(-2px); text-decoration
 body.landing .lp-footer-mail { color: var(--lp-muted); }
 body.landing .lp-footer-mail:hover { color: var(--lp-text); }
 .lp-footer-mail svg { width: 16px; height: 16px; }
+.lp-footer-github { white-space: nowrap; }
+.lp-footer-github svg { width: 15px; height: 15px; margin-right: .35rem; vertical-align: -2px; }
 
 @keyframes lp-float-in { from { opacity: 0; transform: rotateY(-24deg) rotateX(12deg) translateY(30px); } }
 @keyframes lp-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }

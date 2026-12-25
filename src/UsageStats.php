@@ -562,6 +562,9 @@ final class UsageStats
               ORDER BY e.at DESC LIMIT 20"
         );
 
+        $suspects  = $this->addresses($events, true);
+        $attackers = $this->addresses($events, false);
+
         return [
             'kpis' => [
                 'requests' => $this->pair('SELECT coalesce(sum(hits), 0) FROM security_days d WHERE d.day >= :a AND d.day < :b'),
@@ -586,20 +589,20 @@ final class UsageStats
                    FROM security_days d WHERE d.class IN ('bot', 'tool') AND d.day >= :a AND d.day < :b GROUP BY 1, 2 ORDER BY hits DESC LIMIT 25"
             ),
             'status' => $this->pairs("SELECT d.status::text, sum(d.hits) FROM security_days d WHERE d.class IN ('bot', 'tool', 'scanner') AND d.day >= :a AND d.day < :b GROUP BY 1 ORDER BY 1"),
+            'probes' => $this->rows(
+                "SELECT d.agent AS target, sum(d.hits) AS hits, count(DISTINCT nullif(d.country, '')) AS countries, max(d.day) AS last
+                   FROM security_days d WHERE d.class = 'scanner' AND d.day >= :a AND d.day < :b GROUP BY 1 ORDER BY hits DESC"
+            ),
             'ips' => $this->rows(
-                "SELECT i.ip, (array_agg(i.class ORDER BY i.day DESC))[1] AS class, (array_agg(i.agent ORDER BY i.day DESC))[1] AS agent,
+                "SELECT i.ip, (array_agg(i.class ORDER BY i.class = 'scanner' DESC, i.day DESC))[1] AS class, (array_agg(i.agent ORDER BY i.class = 'scanner' DESC, i.day DESC))[1] AS agent,
                         max(i.country) AS country, max(i.asn) AS asn, sum(i.hits) AS hits, sum(i.errors) AS errors, max(i.last_at) AS last_at,
                         (array_agg(i.last_path ORDER BY i.last_at DESC))[1] AS last_path, count(*) AS days
-                   FROM security_ips i WHERE i.day >= :a AND i.day < :b GROUP BY i.ip ORDER BY hits DESC LIMIT 20"
+                   FROM security_ips i WHERE i.day >= :a AND i.day < :b GROUP BY i.ip ORDER BY bool_or(i.class = 'scanner') DESC, hits DESC LIMIT 25"
             ),
             'kinds' => $this->pairs("SELECT e.kind, count(*) FROM ($events) e WHERE e.at >= :a AND e.at < :b GROUP BY 1 ORDER BY 2 DESC"),
             'scopes' => $this->pairs("SELECT e.scope, count(*) FROM ($events) e WHERE e.kind IN ('failed', 'blocked') AND e.at >= :a AND e.at < :b GROUP BY 1 ORDER BY 2 DESC"),
-            'attackers' => $this->rows(
-                "SELECT e.ip, max(e.country) AS country, max(e.asn) AS asn, count(*) AS attempts, count(*) FILTER (WHERE e.kind = 'blocked') AS blocked,
-                        count(DISTINCT e.subject) AS subjects, string_agg(DISTINCT nullif(e.subject, ''), ', ') AS tried, max(e.at) AS last
-                   FROM ($events) e WHERE e.kind IN ('failed', 'blocked') AND e.at >= :a AND e.at < :b
-                  GROUP BY e.ip ORDER BY attempts DESC LIMIT 15"
-            ),
+            'suspects' => $suspects,
+            'attackers' => $attackers,
             'login_countries' => $this->rows(
                 "SELECT e.country, count(*) AS logins, count(DISTINCT e.user_id) AS people FROM ($events) e
                   WHERE e.kind = 'login' AND e.at >= :a AND e.at < :b GROUP BY 1 ORDER BY logins DESC LIMIT 12"
@@ -608,6 +611,122 @@ final class UsageStats
             'since'   => $this->value('SELECT least((SELECT min(day) FROM security_days), (SELECT min(at)::date FROM security_events))'),
             'geoip'   => GeoIp::available(),
         ];
+    }
+
+    /**
+     * Addresses with failed sign-ins and the names they tried, real
+     * accounts first: the suspicious ones (SecurityLog::judge) with their
+     * different names and most tries on one, or all the others.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function addresses(string $events, bool $suspicious): array
+    {
+        $flag = $suspicious ? "<> ''" : "= ''";
+        $rows = $this->rows(
+            "SELECT e.ip, max(e.country) AS country, max(e.asn) AS asn, count(*) AS attempts, count(*) FILTER (WHERE e.kind = 'blocked') AS blocked, max(e.at) AS last,
+                    bool_or(e.flag = 'names') AS by_names, count(DISTINCT nullif(e.who, '')) AS names_n, max(e.same) AS same,
+                    count(*) FILTER (WHERE e.subject = '' AND e.scope IN ('login', 'viewer')) AS unknown,
+                    EXISTS (SELECT 1 FROM security_ips i WHERE i.ip = e.ip AND i.class = 'scanner') AS scanner
+               FROM (SELECT x.*, CASE WHEN x.who <> '' THEN count(*) OVER (PARTITION BY x.ip, x.who) ELSE 0 END AS same
+                       FROM ($events) x WHERE x.kind IN ('failed', 'blocked') AND x.flag $flag AND x.at >= :a AND x.at < :b) e
+              GROUP BY e.ip ORDER BY " . ($suspicious ? 'last' : 'attempts') . ' DESC LIMIT ' . ($suspicious ? 50 : 15)
+        );
+        $tried = $this->withAccounts($this->rows(
+            "SELECT e.ip, e.scope, e.subject, count(*) AS n FROM ($events) e
+              WHERE e.kind IN ('failed', 'blocked') AND e.flag $flag AND e.subject <> '' AND e.at >= :a AND e.at < :b
+                AND e.ip IN (SELECT jsonb_array_elements_text(CAST(:ips AS jsonb)))
+              GROUP BY 1, 2, 3 ORDER BY n DESC LIMIT 5000",
+            ['a' => $this->from, 'b' => $this->until, 'ips' => json_encode(array_values(array_filter(array_column($rows, 'ip'))))]
+        ));
+
+        foreach ($rows as &$row) {
+            $names = array_values(array_filter($tried, static fn (array $t): bool => $t['ip'] === $row['ip'] && $t['typed'] !== ''));
+            usort($names, static fn (array $x, array $y): int => [$y['account'] !== null, (int) $y['n']] <=> [$x['account'] !== null, (int) $x['n']]);
+            $row['names'] = $names;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Adds to sign-in events what was typed ("typed") and the account it
+     * names ("account", or null): a streamer's by username, e-mail or
+     * Twitch channel, else a viewer's. Some forms log the account itself
+     * rather than a name (confirming a password, wrong codes).
+     *
+     * @param list<array<string, mixed>> $events with scope and subject
+     * @return list<array<string, mixed>>
+     */
+    private function withAccounts(array $events): array
+    {
+        $typed = $users = $viewers = [];
+
+        foreach ($events as &$e) {
+            $subject    = (string) $e['subject'];
+            $e['typed'] = $subject;
+            $e['key']   = null;
+
+            if (in_array($e['scope'], ['password', 'vault'], true) && ctype_digit($subject)) {
+                $e['key'] = 'u' . (int) $subject;
+                $users[]  = (int) $subject;
+            } elseif (preg_match($e['scope'] === 'cosmetic_code' ? '/^viewer:(\d+)$/' : '/^viewer#(\d+)$/', $subject, $m)) {
+                $e['key']  = 'v' . (int) $m[1];
+                $viewers[] = (int) $m[1];
+            } elseif ($e['scope'] === 'cosmetic_code') {
+                $e['typed'] = '';
+            } else {
+                $e['typed'] = (string) preg_replace('/^viewer:/', '', $subject);
+                $typed[]    = mb_strtolower($e['typed']);
+            }
+        }
+        unset($e);
+
+        $names = json_encode(array_values(array_unique(array_filter($typed, 'strlen'))), JSON_INVALID_UTF8_SUBSTITUTE);
+        $found = [];
+
+        foreach ($this->rows(
+            "WITH typed AS (SELECT jsonb_array_elements_text(CAST(:names AS jsonb)) AS t)
+             SELECT v.id, coalesce(nullif(v.display_name, ''), v.twitch_login) AS name, v.twitch_user_id, lower(v.username::text) AS k1, lower(v.email::text) AS k2, lower(v.twitch_login) AS k3
+               FROM viewers v
+              WHERE v.id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::bigint)
+                 OR lower(v.username::text) IN (SELECT t FROM typed) OR lower(v.email::text) IN (SELECT t FROM typed) OR lower(v.twitch_login) IN (SELECT t FROM typed)",
+            ['names' => $names, 'ids' => json_encode($viewers)]
+        ) as $v) {
+            $account = ['type' => 'viewer', 'id' => (int) $v['id'], 'name' => $v['name'], 'twitch' => $v['twitch_user_id']];
+            $found['v' . $v['id']] = $account;
+
+            foreach (array_filter([$v['k1'], $v['k2'], $v['k3']]) as $k) {
+                $found['t' . $k] = $account;
+            }
+        }
+
+        foreach ($this->rows(
+            "WITH typed AS (SELECT jsonb_array_elements_text(CAST(:names AS jsonb)) AS t)
+             SELECT u.id, coalesce(nullif(u.display_name, ''), u.username::text) AS name, lower(u.username::text) AS k1, lower(u.email::text) AS k2, lower(tc.twitch_login) AS k3
+               FROM users u LEFT JOIN twitch_connections tc ON tc.user_id = u.id
+              WHERE u.id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::bigint)
+                 OR lower(u.username::text) IN (SELECT t FROM typed) OR lower(u.email::text) IN (SELECT t FROM typed) OR lower(tc.twitch_login) IN (SELECT t FROM typed)",
+            ['names' => $names, 'ids' => json_encode($users)]
+        ) as $u) {
+            $account = ['type' => 'user', 'id' => (int) $u['id'], 'name' => $u['name']];
+            $found['u' . $u['id']] = $account;
+
+            foreach (array_filter([$u['k3'], $u['k2'], $u['k1']]) as $k) {
+                $found['t' . $k] = $account;
+            }
+        }
+
+        foreach ($events as &$e) {
+            $e['account'] = $found[$e['key'] ?? 't' . mb_strtolower($e['typed'])] ?? null;
+
+            if ($e['key'] !== null) {
+                $e['typed'] = $e['account']['name'] ?? '';
+            }
+        }
+        unset($e);
+
+        return $events;
     }
 
     /**
@@ -622,18 +741,18 @@ final class UsageStats
 
         return [
             'ips' => $this->rows(
-                'SELECT i.ip, max(i.class) AS class, max(i.agent) AS agent, max(i.country) AS country, max(i.asn) AS asn, sum(i.hits) AS hits, sum(i.errors) AS errors,
+                'SELECT i.ip, (array_agg(i.class ORDER BY i.class = \'scanner\' DESC, i.day DESC))[1] AS class, (array_agg(i.agent ORDER BY i.class = \'scanner\' DESC, i.day DESC))[1] AS agent, max(i.country) AS country, max(i.asn) AS asn, sum(i.hits) AS hits, sum(i.errors) AS errors,
                         max(i.last_at) AS last_at, (array_agg(i.last_path ORDER BY i.last_at DESC))[1] AS last_path, (array_agg(i.last_ua ORDER BY i.last_at DESC))[1] AS last_ua
-                   FROM security_ips i WHERE i.day >= :a AND i.day < :b GROUP BY i.ip ORDER BY hits DESC LIMIT 200',
+                   FROM security_ips i WHERE i.day >= :a AND i.day < :b GROUP BY i.ip ORDER BY bool_or(i.class = \'scanner\') DESC, hits DESC LIMIT 200',
                 $params
             ),
-            'events' => $this->rows(
+            'events' => $this->withAccounts($this->rows(
                 "SELECT e.at, e.kind, e.scope, e.ip, e.country, e.asn, e.subject, e.user_agent, u.id, coalesce(nullif(u.display_name, ''), u.username) AS name, u.role
                    FROM security_events e LEFT JOIN users u ON u.id = e.user_id
                   WHERE e.at >= :a AND e.at < :b" . $this->notAdmin('e.user_id') . '
                   ORDER BY e.at DESC LIMIT 300',
                 $params
-            ),
+            )),
         ];
     }
 

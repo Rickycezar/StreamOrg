@@ -11,7 +11,7 @@ declare(strict_types=1);
  *   bot      a crawler that says what it is (search engines, AI, SEO tools…)
  *   tool     a script or library (curl, python-requests, an empty agent…)
  *   scanner  a request for things StreamOrg never has (wp-login.php, .env,
- *            .git…), whoever sends it
+ *            .git…), whoever sends it, with what it was after as its agent
  * People's and visitors' calls to the application's own endpoints (not
  * pages) are left out, so the numbers are pages and robots' requests.
  * Robots, scripts and scanners are also kept per address for 30 days
@@ -29,13 +29,35 @@ final class SecurityLog
     /** Days sign-in events are kept. */
     public const KEEP_EVENTS = 90;
 
+    /** Different names tried by an address in a day that make it suspicious. */
+    public const SUSPECT_NAMES = 3;
+
+    /** Failed tries on the same name by an address in a day that make it suspicious. */
+    public const SUSPECT_TRIES = 5;
+
     public const CLASSES = ['person', 'visitor', 'bot', 'tool', 'scanner'];
 
     /** Addresses that are not visits: the health check, overlays in OBS, Twitch's notifications. */
     private const SKIP = '#^/(healthz|twitch/eventsub|overlay(/|$))#';
 
-    /** Paths StreamOrg never serves, asked for by vulnerability scanners. */
-    private const PROBE = '#(^/(wp-|wordpress|xmlrpc|phpmyadmin|pma|myadmin|cgi-bin|boaform|hnap1|actuator|solr|owa/|autodiscover|vendor/|server-status|telescope|_ignition|debug/|console/|admin\.php|setup\.php|shell|webdav|remote/|sdk$|geoserver|\.vscode))|\.(php\d?|asp|aspx|jsp|cgi|env|git|sql|bak|old|ini|ya?ml|log|tar|gz|zip|rar|7z)(/|$)|/\.(env|git|aws|ssh|svn|hg|DS_Store|htaccess|htpasswd)#i';
+    /**
+     * Paths StreamOrg never serves, asked for by vulnerability scanners, by
+     * what they are after; the first that matches names the probe.
+     */
+    private const PROBES = [
+        'wordpress' => '/wp-|/wordpress|/xmlrpc\.php|/wp/|/wlwmanifest\.xml',
+        'source'    => '/\.(git|svn|hg|bzr|DS_Store|vscode|idea)|/(composer|package)(-lock)?\.(json|lock)$',
+        'secrets'   => '/\.(env|aws|ssh|docker|kube|npmrc|netrc|htaccess|htpasswd)|\.env(\.|$)|/(id_rsa|credentials|secrets?|config)(\.(json|ya?ml|php|ini|txt|bak))?$|\.(ini|ya?ml|toml|pem|key)$',
+        'backup'    => '\.(sql|bak|old|backup|dump|tar|t?gz|zip|rar|7z|log)$|/(backups?|dumps?)(/|$)',
+        'dbadmin'   => '/(phpmyadmin|pma|myadmin|mysqladmin|dbadmin|adminer|pgadmin)',
+        'framework' => '/(_ignition|telescope|horizon/|_profiler|app_dev\.php|vendor/|storage/logs|laravel|symfony|rails/|_next/|__debug__|debug/|console(/|$)|elmah)',
+        'cms'       => '/(administrator(/|$)|joomla|drupal|magento|typo3|umbraco|sitecore|prestashop|opencart|bitrix|components/com_|sites/default|user/register|downloader/)',
+        'java'      => '/(actuator|manager/html|jenkins|solr|struts|jmx-console|web-console|invoker/|druid|geoserver|nacos|hudson)|\.(jsp|jspx|do|action)$',
+        'microsoft' => '/(owa(/|$)|ecp(/|$)|autodiscover|_vti_|_layouts|aspnet_client|trace\.axd|webdav)|\.(asp|aspx|ashx|asmx|axd)$',
+        'device'    => '/(cgi-bin|boaform|hnap1|goform|setup\.cgi|gponform|device\.rsp|sdk($|/)|remote/|dana-na|vpn/|sslvpn|global-protect|\+cscoe|webui|evox)|\.cgi$',
+        'server'    => '/(server-status|server-info|phpinfo|nginx_status|metrics$|portainer|grafana|kibana|_cat/|_search$)',
+        'php'       => '\.(php\d?|phtml|phar)(/|$)',
+    ];
 
     /**
      * Robots by the name in their user agent: the pattern, the name shown,
@@ -140,10 +162,16 @@ final class SecurityLog
         return in_array($agent, ['No user agent', 'Other script'], true) ? 'tool' : '';
     }
 
-    /** Whether a path is a scanner's probe. */
-    public static function isProbe(string $path): bool
+    /** What a scanner's probe is after, by its path (a key of PROBES), or '' when it is no probe. */
+    public static function probe(string $path): string
     {
-        return (bool) preg_match(self::PROBE, $path);
+        foreach (self::PROBES as $target => $pattern) {
+            if (preg_match('#' . $pattern . '#i', $path)) {
+                return $target;
+            }
+        }
+
+        return '';
     }
 
     /**
@@ -163,8 +191,11 @@ final class SecurityLog
             $agent  = self::agent($ua);
             $class  = $agent['class'];
 
-            if (self::isProbe($path)) {
-                $class = 'scanner';
+            $probe  = self::probe($path);
+
+            if ($probe !== '') {
+                $class          = 'scanner';
+                $agent['agent'] = $probe;
             } elseif ($class === 'browser') {
                 $class = $session && (Auth::id() !== null || Viewers::current() !== null) ? 'person' : 'visitor';
 
@@ -187,7 +218,8 @@ final class SecurityLog
                     'INSERT INTO security_ips (day, ip, class, agent, country, asn, hits, errors, last_path, last_ua) VALUES (current_date, ?, ?, ?, ?, ?, 1, ?, ?, ?)
                      ON CONFLICT (day, ip) DO UPDATE SET hits = security_ips.hits + 1, errors = security_ips.errors + excluded.errors,
                             class = CASE WHEN excluded.class = \'scanner\' THEN \'scanner\' ELSE security_ips.class END,
-                            agent = excluded.agent, last_at = now(), last_path = excluded.last_path, last_ua = excluded.last_ua'
+                            agent = CASE WHEN security_ips.class = \'scanner\' AND excluded.class <> \'scanner\' THEN security_ips.agent ELSE excluded.agent END,
+                            last_at = now(), last_path = CASE WHEN security_ips.class = \'scanner\' AND excluded.class <> \'scanner\' THEN security_ips.last_path ELSE excluded.last_path END, last_ua = excluded.last_ua'
                 )->execute([$ip, $class, $agent['agent'], $geo['country'], $geo['asn'], $status >= 400 ? 1 : 0, mb_substr($method . ' ' . $path, 0, 200), mb_substr($ua, 0, 300)]);
             }
         } catch (Throwable) {
@@ -197,28 +229,172 @@ final class SecurityLog
     /**
      * Records a sign-in event: 'login' (a session began), 'failed' (wrong
      * credentials or code), 'blocked' (refused for too many attempts).
-     * $scope is the form (login, signup, reset, viewer, cosmetic_code…).
+     * $scope is the form (login, viewer, password, vault, cosmetic_code).
+     *
+     * A typed name is kept when it is an account's. Any other may be a
+     * password typed in the wrong box: it waits encrypted for a day and is
+     * erased, unless the address proves suspicious (judge()).
      */
     public static function event(string $kind, string $scope = '', ?int $userId = null, string $subject = ''): void
     {
         try {
-            $ip  = client_ip();
-            $geo = GeoIp::lookup($ip);
+            $ip     = client_ip();
+            $geo    = GeoIp::lookup($ip);
+            $pdo    = Database::connection();
+            $failed = $kind !== 'login';
 
-            Database::connection()->prepare(
-                'INSERT INTO security_events (kind, scope, ip, country, asn, user_id, subject, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-            )->execute([$kind, $scope, $ip, $geo['country'], $geo['asn'], $userId, mb_substr($subject, 0, 120), mb_substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 300)]);
+            [$subject, $who, $sealed] = $failed ? self::identify($scope, mb_substr($subject, 0, 120)) : ['', '', null];
+
+            $pdo->prepare(
+                'INSERT INTO security_events (kind, scope, ip, country, asn, user_id, subject, who, sealed, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            )->execute([$kind, $scope, $ip, $geo['country'], $geo['asn'], $userId, $subject, $who, $sealed, mb_substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 300)]);
+
+            if ($failed && $ip !== null) {
+                self::judge($ip);
+            }
         } catch (Throwable) {
         }
     }
 
-    /** Drops what is past its keeping time. */
+    /** A keyed code of a typed text: tells equal ones apart from different ones, not what they were. */
+    public static function code(string $typed): string
+    {
+        return substr(hash_hmac('sha256', 'signin-name:' . mb_strtolower(trim($typed)), (string) Config::get('security.app_key', '')), 0, 32);
+    }
+
+    /**
+     * What to keep of the name in a failed attempt: the text (an account's
+     * only), who it stands for (u<id>, v<id>, n:<code> or '') and the
+     * unknown name, encrypted.
+     *
+     * @return array{0:string, 1:string, 2:?string}
+     */
+    private static function identify(string $scope, string $subject): array
+    {
+        if ($scope === 'cosmetic_code') {
+            return [$subject, '', null];
+        }
+
+        if (in_array($scope, ['password', 'vault'], true)) {
+            return [$subject, 'u' . $subject, null];
+        }
+
+        $pdo = Database::connection();
+
+        if (preg_match('/^viewer#(\d+)$/', $subject, $m)) {
+            $owner = $pdo->prepare('SELECT user_id FROM viewers WHERE id = ?');
+            $owner->execute([$m[1]]);
+            $userId = $owner->fetchColumn();
+
+            return [$subject, $userId ? 'u' . $userId : 'v' . $m[1], null];
+        }
+
+        $typed = trim((string) preg_replace('/^viewer:/', '', $subject));
+
+        if ($typed === '') {
+            return ['', '', null];
+        }
+
+        $found = $pdo->prepare(
+            "SELECT 'u' || u.id FROM users u LEFT JOIN twitch_connections tc ON tc.user_id = u.id
+              WHERE u.username = CAST(:t AS citext) OR u.email = CAST(:t AS citext) OR lower(tc.twitch_login) = lower(:t)
+             UNION ALL
+             SELECT CASE WHEN v.user_id IS NULL THEN 'v' || v.id ELSE 'u' || v.user_id END FROM viewers v
+              WHERE v.username = CAST(:t AS citext) OR v.email = CAST(:t AS citext) OR lower(v.twitch_login) = lower(:t)
+             LIMIT 1"
+        );
+        $found->execute(['t' => $typed]);
+        $who = $found->fetchColumn();
+
+        if ($who !== false) {
+            return [$typed, (string) $who, null];
+        }
+
+        return Crypto::isReady() ? ['', 'n:' . self::code($typed), Crypto::encrypt($typed)] : ['', '', null];
+    }
+
+    /**
+     * Whether an address looks suspicious over the last day, marking its
+     * attempts and uncovering the names behind it: SUSPECT_NAMES different
+     * names (one account's username, e-mail and channel count once) mark
+     * all of them; SUSPECT_TRIES on the same name mark that name's only, so
+     * someone who forgot a password uncovers nothing else they typed.
+     */
+    private static function judge(string $ip): void
+    {
+        $pdo  = Database::connection();
+        $mine = "ip = ? AND kind IN ('failed', 'blocked') AND scope <> 'cosmetic_code' AND who <> '' AND at > now() - interval '1 day'";
+
+        $tries = $pdo->prepare("SELECT who, count(*) FROM security_events WHERE $mine GROUP BY who");
+        $tries->execute([$ip]);
+        $tries = array_map('intval', $tries->fetchAll(PDO::FETCH_KEY_PAIR));
+
+        $names   = count($tries) >= self::SUSPECT_NAMES;
+        $suspect = $names ? array_keys($tries) : array_keys(array_filter($tries, static fn (int $n): bool => $n >= self::SUSPECT_TRIES));
+
+        foreach ($suspect as $who) {
+            $pdo->prepare("UPDATE security_events SET flag = ? WHERE $mine AND who = ? AND flag NOT IN (?, 'names')")
+                ->execute([$names ? 'names' : 'account', $ip, $who, $names ? 'names' : 'account']);
+
+            $hidden = $pdo->prepare("SELECT id, sealed FROM security_events WHERE $mine AND who = ? AND sealed IS NOT NULL");
+            $hidden->execute([$ip, $who]);
+
+            foreach ($hidden->fetchAll() as $row) {
+                $pdo->prepare('UPDATE security_events SET subject = ?, sealed = NULL WHERE id = ?')->execute([(string) Crypto::decrypt($row['sealed']), $row['id']]);
+            }
+        }
+    }
+
+    /**
+     * Someone just signed in with $password: when they had typed it as the
+     * name in a failed attempt from the same address in the last day, that
+     * name is erased. Compared in memory; nothing about it is stored.
+     */
+    public static function forgetTyped(#[\SensitiveParameter] string $password): void
+    {
+        try {
+            $ip    = client_ip();
+            $typed = trim($password);
+
+            if ($ip === null || $typed === '') {
+                return;
+            }
+
+            Database::connection()->prepare(
+                "UPDATE security_events SET subject = '', sealed = NULL, who = ''
+                  WHERE ip = ? AND who = ? AND at > now() - interval '1 day'"
+            )->execute([$ip, 'n:' . self::code(mb_substr($typed, 0, 120))]);
+        } catch (Throwable) {
+        }
+    }
+
+    /** Sorts the names recorded before they were sealed (who is NULL), as event() would have. */
+    private static function sortOld(): void
+    {
+        $pdo = Database::connection();
+        $ips = [];
+
+        foreach ($pdo->query("SELECT id, scope, ip, subject FROM security_events WHERE who IS NULL AND kind IN ('failed', 'blocked') ORDER BY id LIMIT 5000")->fetchAll() as $row) {
+            [$subject, $who, $sealed] = self::identify((string) $row['scope'], (string) $row['subject']);
+            $pdo->prepare('UPDATE security_events SET subject = ?, who = ?, sealed = ? WHERE id = ?')->execute([$subject, $who, $sealed, $row['id']]);
+            $ips[(string) $row['ip']] = true;
+        }
+
+        foreach (array_keys(array_diff_key($ips, ['' => true])) as $ip) {
+            self::judge((string) $ip);
+        }
+    }
+
+    /** Drops what is past its keeping time, and the unknown names whose day passed without their address proving suspicious. */
     public static function prune(): void
     {
         $pdo = Database::connection();
         $pdo->exec('DELETE FROM security_days WHERE day < current_date - ' . self::KEEP_DAYS);
         $pdo->exec('DELETE FROM security_ips WHERE day < current_date - ' . self::KEEP_IPS);
         $pdo->exec("DELETE FROM security_events WHERE at < now() - interval '" . self::KEEP_EVENTS . " days'");
+
+        self::sortOld();
+        $pdo->exec("UPDATE security_events SET sealed = NULL, who = '' WHERE sealed IS NOT NULL AND at < now() - interval '1 day'");
     }
 
     /** Whether the answer was a page (HTML) to a GET, rather than a call from a page. */

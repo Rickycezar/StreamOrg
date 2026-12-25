@@ -59,6 +59,7 @@ $robotShare = $k['requests'][0] > 0 ? UsageView::share($k['robots'][0] + $k['sca
         <?php if ($report['countries'] === []): ?>
             <p class="empty"><?= e($T('security_starts')) ?></p>
         <?php else: ?>
+            <div class="table-wrap">
             <table class="stats-table compact geo-table">
                 <thead><tr><th><?= e($T('col_country')) ?></th><th><?= e($T('col_requests')) ?></th><th class="num"><?= e($T('class_person')) ?></th><th class="num"><?= e($T('class_visitor')) ?></th><th class="num"><?= e($T('col_robots')) ?></th></tr></thead>
                 <tbody>
@@ -80,6 +81,7 @@ $robotShare = $k['requests'][0] > 0 ? UsageView::share($k['robots'][0] + $k['sca
                 <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
         <?php endif; ?>
     </section>
 
@@ -103,6 +105,19 @@ $robotShare = $k['requests'][0] > 0 ? UsageView::share($k['robots'][0] + $k['sca
 </div>
 
 <section class="card stats-card">
+    <div class="card-head"><h2><?= e($T('probes_title')) ?></h2><small class="muted"><?= e($T('probes_hint')) ?></small></div>
+    <?php if ($report['probes'] === []): ?>
+        <p class="empty small"><?= e($T('no_probes')) ?></p>
+    <?php else: ?>
+        <ul class="bar-list">
+            <?php foreach ($report['probes'] as $p): ?>
+                <li><span><?= e(UsageView::probe((string) $p['target'])) ?></span><?= StatsView::bar((float) $p['hits'], (float) $report['probes'][0]['hits'], sprintf($T('robot_line'), StatsView::num($p['hits']), StatsView::num($p['countries'])), 'danger') ?></li>
+            <?php endforeach; ?>
+        </ul>
+    <?php endif; ?>
+</section>
+
+<section class="card stats-card">
     <div class="card-head"><h2><?= e($T('ips_title')) ?></h2><small class="muted"><?= e(sprintf($T('ips_hint'), SecurityLog::KEEP_IPS)) ?></small></div>
     <?php if ($report['ips'] === []): ?>
         <p class="empty"><?= e($T('nothing')) ?></p>
@@ -122,12 +137,47 @@ $robotShare = $k['requests'][0] > 0 ? UsageView::share($k['robots'][0] + $k['sca
                 <?php foreach ($report['ips'] as $i): ?>
                     <tr>
                         <td data-col="ip" data-card-title data-sort="<?= e((string) $i['ip']) ?>"><?= UsageView::address((string) $i['ip'], (string) $i['country'], (string) $i['asn']) ?></td>
-                        <td data-col="class"><span class="badge sec-<?= e((string) $i['class']) ?>"><?= e($T('class_' . $i['class'])) ?></span> <small class="muted"><?= e((string) $i['agent']) ?></small></td>
+                        <td data-col="class"><?= UsageView::visitor($i) ?></td>
                         <td data-col="hits" class="num"><?= e(StatsView::num($i['hits'])) ?></td>
                         <td data-col="errors" class="num<?= (int) $i['errors'] > 0 ? ' warn' : '' ?>"><?= e(StatsView::num($i['errors'])) ?></td>
                         <td data-col="days" class="num"><?= e(StatsView::num($i['days'])) ?></td>
                         <td data-col="path"><code class="sec-path"><?= e((string) $i['last_path']) ?></code></td>
                         <td data-col="last" data-sort="<?= e((string) $i['last_at']) ?>"><?= e(fmt_datetime((string) $i['last_at'])) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</section>
+
+<section class="card stats-card">
+    <div class="card-head"><h2><?= e($T('suspects')) ?></h2><small class="muted"><?= e(sprintf($T('suspects_hint'), SecurityLog::SUSPECT_NAMES, SecurityLog::SUSPECT_TRIES)) ?></small></div>
+    <?php if ($report['suspects'] === []): ?>
+        <p class="empty small"><?= e($T('no_suspects')) ?></p>
+    <?php else: ?>
+        <div class="table-wrap">
+            <table class="stats-table" data-sortable data-table="usage_security_suspects">
+                <thead><tr><th data-col="ip"><?= e($T('col_address')) ?></th><th data-col="why"><?= e($T('col_why')) ?></th><th data-col="names"><?= e($T('col_tried')) ?></th><th data-col="attempts" class="num"><?= e($T('col_attempts')) ?></th><th data-col="last"><?= e($T('col_last')) ?></th></tr></thead>
+                <tbody>
+                <?php foreach ($report['suspects'] as $a): $real = count(array_filter($a['names'], static fn (array $n): bool => $n['account'] !== null)); ?>
+                    <tr>
+                        <td data-col="ip" data-card-title data-sort="<?= e((string) $a['ip']) ?>"><?= UsageView::address($a['ip'], (string) $a['country'], (string) $a['asn']) ?><?php if ($a['scanner']): ?><span class="badge sec-scanner">⚑ <?= e($T('also_scans')) ?></span><?php endif; ?></td>
+                        <td data-col="why" class="sec-tried"><small>
+                            <?php if ($a['by_names']): ?><span class="badge danger"><?= e(sprintf($T('why_names'), StatsView::num($a['names_n']))) ?></span><?php endif; ?>
+                            <?php if ((int) $a['same'] >= SecurityLog::SUSPECT_TRIES): ?><span class="badge warn"><?= e(sprintf($T('why_account'), StatsView::num($a['same']))) ?></span><?php endif; ?>
+                        </small></td>
+                        <td data-col="names" class="sec-tried"><small>
+                            <?php foreach (array_slice($a['names'], 0, 12) as $name): ?><span><?= UsageView::typed($name) ?><?= (int) $name['n'] > 1 ? ' <span class="muted">×' . e(StatsView::num($name['n'])) . '</span>' : '' ?></span><?php endforeach; ?>
+                            <?php if (count($a['names']) > 12): ?>
+                                <details><summary><?= e(sprintf($T('more_names'), StatsView::num(count($a['names']) - 12))) ?></summary>
+                                    <?php foreach (array_slice($a['names'], 12, 300) as $name): ?><span><?= UsageView::typed($name) ?></span><?php endforeach; ?>
+                                </details>
+                            <?php endif; ?>
+                            <?php if (count($a['names']) > 1): ?><span class="muted"><?= e(sprintf($T('tried_real'), StatsView::num($real), StatsView::num(count($a['names'])))) ?></span><?php endif; ?>
+                        </small></td>
+                        <td data-col="attempts" class="num" data-sort="<?= (int) $a['attempts'] ?>"><?= e(StatsView::num($a['attempts'])) ?><?= (int) $a['blocked'] > 0 ? ' <small class="badge danger">' . e(sprintf($T('blocked_n'), StatsView::num($a['blocked']))) . '</small>' : '' ?></td>
+                        <td data-col="last" data-sort="<?= e((string) $a['last']) ?>"><?= e(fmt_datetime((string) $a['last'])) ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
@@ -148,19 +198,24 @@ $robotShare = $k['requests'][0] > 0 ? UsageView::share($k['robots'][0] + $k['sca
         <?php if ($report['attackers'] === []): ?>
             <p class="empty small"><?= e($T('no_failed')) ?></p>
         <?php else: ?>
+            <div class="table-wrap">
             <table class="stats-table compact">
                 <thead><tr><th><?= e($T('col_address')) ?></th><th class="num"><?= e($T('col_attempts')) ?></th><th><?= e($T('col_tried')) ?></th><th><?= e($T('col_last')) ?></th></tr></thead>
                 <tbody>
                 <?php foreach ($report['attackers'] as $a): ?>
                     <tr>
-                        <td><?= UsageView::address($a['ip'], (string) $a['country'], (string) $a['asn']) ?></td>
+                        <td><?= UsageView::address($a['ip'], (string) $a['country'], (string) $a['asn']) ?><?php if ($a['scanner']): ?><span class="badge sec-scanner">⚑ <?= e($T('also_scans')) ?></span><?php endif; ?></td>
                         <td class="num"><?= e(StatsView::num($a['attempts'])) ?><?= (int) $a['blocked'] > 0 ? ' <small class="badge danger">' . e(sprintf($T('blocked_n'), StatsView::num($a['blocked']))) . '</small>' : '' ?></td>
-                        <td><small><?= e(mb_strimwidth((string) $a['tried'], 0, 80, '…')) ?></small></td>
+                        <td class="sec-tried"><small>
+                            <?php foreach (array_slice($a['names'], 0, 6) as $name): ?><span><?= UsageView::typed($name) ?></span><?php endforeach; ?>
+                            <?php if ((int) $a['unknown'] > 0): ?><span class="muted"><?= e(sprintf($T('unknown_n'), StatsView::num($a['unknown']))) ?></span><?php endif; ?>
+                        </small></td>
                         <td><small><?= e(fmt_datetime((string) $a['last'])) ?></small></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
         <?php endif; ?>
     </section>
 
