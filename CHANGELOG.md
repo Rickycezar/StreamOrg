@@ -5,6 +5,20 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.21.0 — 2026-12-25
+
+### Added
+- Administration → Usage: how StreamOrg is used, by section (overview,
+  planning, chat bot, vault, giveaways, game, access, security), with
+  charts that open a day's detail and a switch to include administrators.
+- Page visits are counted per area and day, on StreamOrg's own server.
+- Sign-ins and failed sign-ins are kept for 90 days, to protect accounts.
+
+### Changed
+- The privacy policy is clearer and more complete, and the text shown
+  before deleting a viewer profile says which histories remain.
+- Overlay fonts are served by StreamOrg instead of Google Fonts.
+
 ## 0.20.2 — 2026-12-23
 
 ### Fixed

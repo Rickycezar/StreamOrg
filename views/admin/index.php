@@ -1,11 +1,12 @@
 <?php
 /**
- * Administration → Overview: what needs an administrator now, how
- * StreamOrg is being used, the newest accounts and the latest things
+ * Administration → Overview: what needs an administrator now, the last
+ * 30 days of use (each number opening its Usage tab), how StreamOrg is
+ * being used, the newest accounts and the latest things
  * people added, and every administration page grouped by subject (the
  * same groups as the menu), with its count where it has one.
  *
- * @var array $attention @var array $activity @var list<array> $accounts @var list<array> $latest @var array<string,Provider> $providers
+ * @var array $attention @var array $activity @var list<array> $accounts @var list<array> $latest @var array<string,Provider> $providers @var UsageStats $usage
  */
 $mb = static fn (int $bytes): string => local_number($bytes / 1048576, 1);
 $botLabel = __('ui.admin_overview.bot_' . (in_array($attention['bot'], ['none', 'off', 'offline', 'connected'], true) ? $attention['bot'] : 'other'));
@@ -13,7 +14,7 @@ $tile = static function (string $href, int|string $value, string $label, string 
     return '<a class="tile' . ($level !== '' ? ' tile-' . $level : '') . (is_string($value) && !preg_match('/^[\d.\/]+$/', $value) ? ' tile-text' : '') . '" href="' . e(url($href)) . '"><span class="tile-value">' . e((string) $value) . '</span><span class="tile-label">' . e($label) . '</span></a>';
 };
 $groups = [
-    'ui.nav.admin_people'    => ['/admin/users' => ['ui.nav.users', $activity['accounts']], '/admin/data' => ['ui.admin_data.title', null], '/admin/channels' => ['ui.channel_stats.title', null], '/admin/viewers' => ['ui.audience.viewers_title', null], '/admin/categories' => ['ui.categories.title', null]],
+    'ui.nav.admin_people'    => ['/admin/users' => ['ui.nav.users', $activity['accounts']], '/admin/usage' => ['ui.usage.title', null], '/admin/data' => ['ui.admin_data.title', null], '/admin/channels' => ['ui.channel_stats.title', null], '/admin/viewers' => ['ui.audience.viewers_title', null], '/admin/categories' => ['ui.categories.title', null]],
     'ui.nav.catalog'         => ['/admin/games' => ['ui.nav.games', $activity['games']], '/admin/publishers' => ['ui.nav.publishers', $activity['publishers']],
                                  '/admin/developers' => ['ui.nav.developers', $activity['developers']], '/admin/key-sites' => ['ui.nav.key_sites', $activity['key_sites']],
                                  '/admin/import' => ['ui.nav.import', count(array_filter($providers, static fn ($p) => $p->isAvailable())) . '/' . count($providers)]],
@@ -37,6 +38,21 @@ $groups = [
     <?= $tile('/admin/feedback', $attention['feedback'], __('ui.admin_overview.feedback'), $attention['feedback'] > 0 ? 'warn' : '') ?>
     <?= $tile('/admin/surveys', $attention['surveys'], __('ui.admin_overview.surveys')) ?>
     <?= $tile('/admin/bot', $botLabel, __('ui.nav.chat_bot'), in_array($attention['bot'], ['connected', 'none', 'off'], true) ? '' : 'warn') ?>
+</section>
+
+<?php $sum = $usage->summary(); $logged = $sum['views']['pair'][0] > 0; ?>
+<div class="usage-summary-head">
+    <h2 class="section-title"><?= e(__('ui.usage.summary_title')) ?></h2>
+    <a class="btn small" href="<?= e(url('/admin/usage')) ?>"><?= e(__('ui.usage.open_usage')) ?></a>
+</div>
+<section class="kpis">
+    <?= UsageView::kpi('active', $sum['active']['pair'], $sum['active']['series'], '', url('/admin/usage')) ?>
+    <?= UsageView::kpi('created', $sum['created']['pair'], $sum['created']['series'], '', url('/admin/usage/planning')) ?>
+    <?= UsageView::kpi('actions', $sum['actions']['pair'], $sum['actions']['series'], '', url('/admin/usage/bot'), false) ?>
+    <?= UsageView::kpi('added', $sum['added']['pair'], $sum['added']['series'], '', url('/admin/usage/vault')) ?>
+    <?= UsageView::kpi('g_created', $sum['g_created']['pair'], $sum['g_created']['series'], '', url('/admin/usage/giveaways')) ?>
+    <?= UsageView::kpi('draws', $sum['draws']['pair'], $sum['draws']['series'], '', url('/admin/usage/game')) ?>
+    <?= UsageView::kpi('views', $sum['views']['pair'], $sum['views']['series'], $logged ? '' : __('ui.usage.log_starts'), url('/admin/usage/access'), false) ?>
 </section>
 
 <h2 class="section-title"><?= e(__('ui.admin_overview.activity')) ?></h2>

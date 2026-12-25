@@ -47,10 +47,12 @@ else
 fi
 
 (
-    echo "StreamOrg: e-mail worker and overrun started (every 60s)." >&2
+    echo "StreamOrg: e-mail worker, overrun and usage rollup started (every 60s)." >&2
     while true; do
         $as_web php bin/mail_worker.php || echo "StreamOrg: e-mail worker run failed." >&2
         $as_web php bin/overrun.php || echo "StreamOrg: overrun run failed." >&2
+        $as_web php bin/usage_rollup.php || echo "StreamOrg: usage rollup failed." >&2
+        $as_web php bin/geoip_update.php || echo "StreamOrg: IP location update failed." >&2
         sleep 60
     done
 ) &

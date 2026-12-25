@@ -8,6 +8,8 @@
  *     views: [ { name, series: [ { name, values, type: 'bar'|'line',
  *       axis: 'left'|'right', color: 'ink'|'soft'|'ok'|'warn'|'danger'|'purple',
  *       format: 'int'|'dec'|'hours', stack: 'name', faint: true } ] } ] }
+ * With link (an address with {label} in it), a click on the chart opens
+ * that address for the label clicked, to go down to its detail.
  * With more than one view, buttons switch between them. The chart is an
  * inline SVG drawn to the element's width (again when it resizes), in the
  * theme's chart colours; hovering (or touching) shows every series' value
@@ -208,6 +210,12 @@
                 row.append(dot, name, value);
                 tip.appendChild(row);
             });
+            if (spec.link && spec.linkHint) {
+                const more = document.createElement('small');
+                more.className = 'chart-tip-more';
+                more.textContent = spec.linkHint;
+                tip.appendChild(more);
+            }
             tip.hidden = false;
             const left = x(i) + 14;
             tip.style.left = (left + tip.offsetWidth > width ? x(i) - tip.offsetWidth - 14 : left) + 'px';
@@ -217,6 +225,16 @@
         function hide() {
             guide.setAttribute('visibility', 'hidden');
             tip.hidden = true;
+        }
+
+        if (spec.link) {
+            hit.classList.add('chart-link');
+            hit.addEventListener('click', function (event) {
+                const rect = svg.getBoundingClientRect();
+                const i = Math.max(0, Math.min(n - 1, Math.floor((event.clientX - rect.left - pad.left) / slot)));
+                const href = spec.link.replace('{label}', encodeURIComponent(labels[i]));
+                if (window.Turbo) window.Turbo.visit(href); else window.location.href = href;
+            });
         }
 
         hit.addEventListener('mousemove', show);

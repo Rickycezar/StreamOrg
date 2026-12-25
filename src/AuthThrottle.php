@@ -15,6 +15,9 @@ declare(strict_types=1);
  */
 final class AuthThrottle
 {
+    /** Forms counted on every send, not only on a wrong answer: not failed sign-ins for the security log. */
+    private const REQUESTS = ['signup', 'reset'];
+
     private const WINDOW_MINUTES = 15;
     private const SUBJECT_LIMIT  = 5;
     private const IP_LIMIT       = 30;
@@ -70,6 +73,10 @@ final class AuthThrottle
 
         $pdo->prepare('INSERT INTO auth_attempts (scope, subject, ip, succeeded) VALUES (?, ?, ?, ?)')
             ->execute([$scope, $subject, client_ip(), $succeeded ? 'true' : 'false']);
+
+        if (!$succeeded && !in_array($scope, self::REQUESTS, true)) {
+            SecurityLog::event('failed', $scope, null, $subject);
+        }
 
         if ($succeeded) {
             $pdo->prepare('DELETE FROM auth_attempts WHERE scope = ? AND subject = ? AND NOT succeeded')

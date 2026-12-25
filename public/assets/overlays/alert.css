@@ -9,7 +9,6 @@
  * sparkles, a pop with a blur-in and a light sweeping across once). The
  * .alert-chip and .pastel-deco elements only show in "pastel".
  */
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@600;800&family=Audiowide&family=Montserrat:wght@700;800;900&family=Nunito:wght@700;800&display=swap');
 :root { --alert-accent: #9146ff; --alert-text: #ffffff; --alert-size: 44px; }
 .overlay-stage { display: flex; align-items: center; justify-content: center; padding: 6vh 4vw; box-sizing: border-box; }
 .overlay-stage[data-position="top"] { align-items: flex-start; }

@@ -508,7 +508,8 @@ the repository.
 - **Overlays**: overlay pages are served before any session starts, run
   sandboxed (an origin of their own, no access to StreamOrg's pages or
   cookies), may be framed only by StreamOrg (the preview) and may reach only
-  StreamOrg, Twitch chat and the emote and font services. Their key is kept
+  StreamOrg, Twitch chat, the emote services and Google Fonts (only for a
+  streamer's own CSS; the overlays' fonts are StreamOrg's). Their key is kept
   hashed (to find it) and encrypted (to show the link again).
 - **Webhooks**: Twitch live-tracking messages are accepted only with a valid
   HMAC-SHA256 signature, less than ten minutes old and never twice.
@@ -739,7 +740,7 @@ the schema.
 ```
 public/index.php        front controller and routes; the only PHP file served
 public/assets/          app.css, app.js, theme.js, the landing page and pop-up assets,
-                        and vendor/ (browser libraries and the landing font)
+                        and vendor/ (browser libraries and fonts)
 public/games/           hosted games, each a static package (bin/update_game.php)
 src/                    Config, Database, Auth, sessions, vault, catalogue, helpers
 src/Api/                catalogue providers, Twitch, HTTP client
@@ -786,8 +787,8 @@ The games in `public/games/` (the boss battle draw) are not covered by the
 license: their art, music and sounds are all rights reserved.
 
 Bundled browser libraries keep their own licenses: Turbo and FullCalendar
-(MIT), Tom Select (Apache 2.0), and the Plus Jakarta Sans font (SIL Open Font
-License 1.1).
+(MIT), Tom Select (Apache 2.0), and the Plus Jakarta Sans and overlay fonts (SIL
+Open Font License 1.1, see `public/assets/vendor/fonts/`).
 
 Required Notice: Copyright 2026 Henrique Barros (https://streamorg.com)
 

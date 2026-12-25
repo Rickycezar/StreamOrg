@@ -48,6 +48,7 @@ final class AuthController
         $wait    = AuthThrottle::wait('login', $subject);
 
         if ($wait > 0) {
+            SecurityLog::event('blocked', 'login', null, $subject);
             flash('error', AuthThrottle::message($wait));
             $_SESSION['login_username'] = $username;
             redirect($back);

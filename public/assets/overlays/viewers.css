@@ -8,7 +8,6 @@
  * blob in the accent colour, the icon, number and label stacked inside,
  * pill bumps when the number changes; .offline dims it.
  */
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@600;800&family=Audiowide&family=Montserrat:wght@700;800;900&family=Nunito:wght@700;800&family=Fredoka:wght@500;600;700&display=swap');
 :root { --viewers-accent: #9146ff; --viewers-text: #ffffff; --viewers-size: 40px; }
 .overlay-stage { display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; }
 .viewers-pill { display: inline-flex; align-items: center; gap: .4em; padding: .28em .8em .28em .32em; font-family: 'Outfit', 'Segoe UI', sans-serif; font-size: var(--viewers-size); color: var(--viewers-text); border-radius: 999px; background: rgba(12, 12, 20, .8); border: .09em solid var(--viewers-accent); box-shadow: 0 .3em .9em rgba(0, 0, 0, .45), 0 0 0 .18em color-mix(in srgb, var(--viewers-accent) 25%, transparent); transition: opacity .4s ease; }

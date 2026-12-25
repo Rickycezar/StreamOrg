@@ -18,6 +18,7 @@ $asset = static fn (string $path): string => url($path) . '?v=' . (@filemtime(di
     <meta name="robots" content="noindex">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>StreamOrg overlay</title>
+    <link rel="stylesheet" href="<?= e($asset('/assets/overlay-fonts.css')) ?>">
     <link rel="stylesheet" href="<?= e($asset('/assets/overlay.css')) ?>">
     <link rel="stylesheet" href="<?= e($asset('/assets/overlays/' . $type . '.css')) ?>">
     <style id="overlay-custom-css"></style>
