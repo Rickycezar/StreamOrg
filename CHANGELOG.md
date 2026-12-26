@@ -5,6 +5,15 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.23.2 — 2026-12-26
+
+### Fixed
+- Signing in with a password: a form sent twice (a double tap on a phone)
+  no longer covers the dashboard with "the page expired", and a sign-in
+  page left open for long still works.
+- Reload on the "page expired" screen goes back to the page the form was
+  on; for some forms it opened an address that does not exist.
+
 ## 0.23.1 — 2026-12-26
 
 ### Fixed
