@@ -23,17 +23,54 @@ final class Themes
         'blossom'  => ['blush', 'violet'],
         'coral'    => ['coral-light', 'dim'],
         'harbour'  => ['harbour-light', 'harbour'],
-        'material' => ['material-light', 'material-dark'],
-        'solid'    => ['solid-light', 'solid-dark'],
-        'glass'    => ['glass-light', 'glass-dark'],
-        'bold'     => ['brutal-light', 'brutal-dark'],
         'contrast' => ['contrast', 'midnight'],
+        'material' => ['material-light', 'material-dark'],
+        'material-lime'     => ['material-lime-light', 'material-lime-dark'],
+        'material-graphite' => ['material-graphite-light', 'material-graphite-dark'],
+        'solid'    => ['solid-light', 'solid-dark'],
+        'solid-wine'        => ['solid-wine-light', 'solid-wine-dark'],
+        'solid-graphite'    => ['solid-graphite-light', 'solid-graphite-dark'],
+        'glass'    => ['glass-light', 'glass-dark'],
+        'glass-aurora'      => ['glass-aurora-light', 'glass-aurora-dark'],
+        'glass-smoke'       => ['glass-smoke-light', 'glass-smoke-dark'],
+        'bold'     => ['brutal-light', 'brutal-dark'],
+        'bold-acid'         => ['brutal-acid-light', 'brutal-acid-dark'],
+        'bold-arcade'       => ['brutal-arcade-light', 'brutal-arcade-dark'],
     ];
+
+    /** Families that are a look of their own, each with colour variants named "<look>-<colour>". */
+    public const LOOKS = ['material', 'solid', 'glass', 'bold'];
 
     public const MODES = ['light', 'dark', 'auto'];
 
     public const DEFAULT_FAMILY = 'classic';
     public const DEFAULT_MODE   = 'auto';
+
+    /**
+     * The families by style, for the picker's two steps (a style, then its
+     * colours): the ones that change only colours under "clean", then each
+     * look with its variants.
+     *
+     * @return array<string, array<string, array{0:string, 1:string}>>
+     */
+    public static function groups(): array
+    {
+        $groups = [];
+
+        foreach (self::FAMILIES as $family => $variants) {
+            $groups[self::style($family)][$family] = $variants;
+        }
+
+        return $groups;
+    }
+
+    /** The style a family belongs to: a key of groups(). */
+    public static function style(string $family): string
+    {
+        $look = explode('-', $family)[0];
+
+        return in_array($look, self::LOOKS, true) ? $look : 'clean';
+    }
 
     public static function isFamily(string $family): bool
     {

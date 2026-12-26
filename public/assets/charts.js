@@ -24,7 +24,7 @@
     const NS = 'http://www.w3.org/2000/svg';
     const COLORS = {
         ink: 'var(--chart-ink)', soft: 'var(--chart-ink-soft)', ok: 'var(--ok)', warn: 'var(--warn)',
-        danger: 'var(--danger)', purple: '#8b5cf6', muted: 'var(--muted)'
+        danger: 'var(--danger)', purple: 'var(--chart-3, #8b5cf6)', muted: 'var(--muted)'
     };
     const PAD = { top: 14, right: 14, bottom: 28, left: 44 };
 

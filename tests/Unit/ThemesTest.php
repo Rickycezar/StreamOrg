@@ -40,6 +40,33 @@ final class ThemesTest extends TestCase
         }
     }
 
+    public function testThePickerGroupsEveryFamilyOnceAndEachLookHasItsVariants(): void
+    {
+        $groups = Themes::groups();
+
+        self::assertSame(['clean', ...Themes::LOOKS], array_keys($groups));
+        self::assertSame(array_keys(Themes::FAMILIES), array_merge(...array_values(array_map(array_keys(...), $groups))));
+
+        foreach (Themes::LOOKS as $look) {
+            self::assertCount(3, $groups[$look], $look);
+        }
+    }
+
+    public function testTheDatabaseAcceptsEveryFamily(): void
+    {
+        $files = glob(dirname(__DIR__, 2) . '/db/migrations/*.sql') ?: [];
+        $last  = '';
+
+        foreach ($files as $file) {
+            $sql  = (string) file_get_contents($file);
+            $last = str_contains($sql, 'ADD CONSTRAINT users_theme_check') ? $sql : $last;
+        }
+
+        foreach (array_keys(Themes::FAMILIES) as $family) {
+            self::assertStringContainsString("'{$family}'", $last, $family);
+        }
+    }
+
     public function testEveryTextSizeHasItsRootSizeAndUnknownOnesAreNormal(): void
     {
         $css = (string) file_get_contents(dirname(__DIR__, 2) . '/public/assets/app.css');

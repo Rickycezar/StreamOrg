@@ -74,7 +74,7 @@ final class ProfileController
     {
         Auth::requireLogin();
 
-        self::tab('/profile/appearance', 'profile/appearance', ['families' => Themes::FAMILIES, 'modes' => Themes::MODES]);
+        self::tab('/profile/appearance', 'profile/appearance', ['groups' => Themes::groups(), 'modes' => Themes::MODES]);
     }
 
     public static function defaults(): void

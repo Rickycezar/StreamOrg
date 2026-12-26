@@ -1,5 +1,11 @@
 <?php
-/** @var array $user @var array<string, array{0:string, 1:string}> $families @var list<string> $modes */
+/**
+ * Profile → Appearance: light or dark, text size, and the theme in two
+ * steps, a style and then one of its colours. Every choice previews at
+ * once (app.js) and is kept on saving.
+ *
+ * @var array $user @var array<string, array<string, array{0:string, 1:string}>> $groups @var list<string> $modes
+ */
 
 $current = Themes::forUser($user);
 $family  = Themes::isFamily((string) $user['theme']) ? (string) $user['theme'] : Themes::DEFAULT_FAMILY;
@@ -29,28 +35,45 @@ $family  = Themes::isFamily((string) $user['theme']) ? (string) $user['theme'] :
         <?php endforeach; ?>
     </div>
 
-    <h2 class="appearance-themes"><?= e(__('ui.field.theme')) ?></h2>
-    <div class="themes">
-        <?php foreach ($families as $name => [$light, $dark]): ?>
+    <h2 class="appearance-themes"><?= e(__('ui.theme_group.style')) ?></h2>
+    <?php
+    $style = Themes::style($family);
+    $pair  = static function (array $variants): string {
+        $html = '';
+        foreach ($variants as $variant) {
+            $html .= '<span class="theme-swatch theme-' . e($variant) . '"><span class="sw-bar"></span><span class="sw-body"><span class="sw-line"></span><span class="sw-line short"></span><span class="sw-accent"></span></span></span>';
+        }
+        return '<span class="theme-pair" aria-hidden="true">' . $html . '</span>';
+    };
+    ?>
+    <p class="muted small"><?= e(__('ui.theme_group.style_explain')) ?></p>
+    <div class="themes styles" role="radiogroup" aria-label="<?= e(__('ui.theme_group.style')) ?>">
+        <?php foreach ($groups as $group => $families): ?>
             <label class="theme-option">
-                <input type="radio" name="theme" value="<?= e($name) ?>" <?= $family === $name ? 'checked' : '' ?>
-                       data-light="<?= e($light) ?>" data-dark="<?= e($dark) ?>">
-                <span class="theme-pair">
-                    <?php foreach ([$light, $dark] as $variant): ?>
-                        <span class="theme-swatch theme-<?= e($variant) ?>">
-                            <span class="sw-bar"></span>
-                            <span class="sw-body">
-                                <span class="sw-line"></span>
-                                <span class="sw-line short"></span>
-                                <span class="sw-accent"></span>
-                            </span>
-                        </span>
-                    <?php endforeach; ?>
-                </span>
-                <span class="theme-name"><?= e(code_label('theme', $name)) ?></span>
+                <input type="radio" name="style" value="<?= e($group) ?>" data-theme-style <?= $style === $group ? 'checked' : '' ?>>
+                <?= $pair(reset($families)) ?>
+                <span class="theme-name"><?= e(__('ui.theme_group.' . $group)) ?></span>
+                <span class="theme-hint"><?= e(__('ui.theme_group.' . $group . '_hint')) ?></span>
+                <span class="theme-count"><?= e(sprintf(__('ui.theme_group.count'), count($families))) ?></span>
             </label>
         <?php endforeach; ?>
     </div>
+
+    <h2 class="appearance-themes"><?= e(__('ui.theme_group.colours')) ?></h2>
+    <?php foreach ($groups as $group => $families): ?>
+        <div class="theme-panel<?= $style === $group ? ' open' : '' ?>" data-theme-colours="<?= e($group) ?>">
+            <div class="themes colours" role="radiogroup" aria-label="<?= e(__('ui.theme_group.colours') . ': ' . __('ui.theme_group.' . $group)) ?>">
+                <?php foreach ($families as $name => $variants): ?>
+                    <label class="theme-option">
+                        <input type="radio" name="theme" value="<?= e($name) ?>" <?= $family === $name ? 'checked' : '' ?>
+                               data-light="<?= e($variants[0]) ?>" data-dark="<?= e($variants[1]) ?>">
+                        <?= $pair($variants) ?>
+                        <span class="theme-name"><?= e(code_label('theme', $name)) ?></span>
+                    </label>
+                <?php endforeach; ?>
+            </div>
+        </div>
+    <?php endforeach; ?>
 
     <button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button>
 </form>

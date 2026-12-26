@@ -9398,11 +9398,28 @@
         });
     });
 
-    /** Appearance tab: preview the chosen family, mode and text size before saving. */
+    /**
+     * Appearance tab: preview the chosen theme, mode and text size before
+     * saving. Picking a style shows its colours and takes the one last
+     * picked in it, or its first.
+     */
     document.addEventListener('change', function (event) {
         const form = event.target.closest('[data-appearance]');
 
         if (form) {
+            if (event.target.matches('[data-theme-style]')) {
+                form.querySelectorAll('[data-theme-colours]').forEach(function (panel) {
+                    const open = panel.dataset.themeColours === event.target.value;
+                    const last = panel.querySelector('input[name="theme"]:checked');
+
+                    if (last) panel.dataset.last = last.value;
+                    panel.classList.toggle('open', open);
+                });
+                const panel = form.querySelector('[data-theme-colours].open');
+                const pick = Array.prototype.find.call(panel.querySelectorAll('input[name="theme"]'), function (input) { return input.value === panel.dataset.last; });
+                (pick || panel.querySelector('input[name="theme"]')).checked = true;
+            }
+
             const family = form.querySelector('input[name="theme"]:checked');
             const mode = form.querySelector('input[name="theme_mode"]:checked');
             const size = form.querySelector('input[name="text_size"]:checked');
