@@ -9,7 +9,9 @@ declare(strict_types=1);
  * comparisons with other channels. The channel is the streamer's own (from
  * their sign-in) unless ?channel= names one that granted the person
  * access; anything else is "not found", whether it exists or not.
- * Moderators do not manage access.
+ * Moderators do not manage access. The one page about more than one
+ * channel is global(), for streamers: what is typical across StreamOrg,
+ * which GlobalStats gives without anything that points to a channel.
  */
 final class StatsController
 {
@@ -149,6 +151,22 @@ final class StatsController
             'switcher' => null,
             'links'    => $ctx['links'],
         ] + $ctx, $pairs[0]['category']);
+    }
+
+    /** GET /stats/global — what is typical across StreamOrg, for streamers with a channel (not for moderators or viewers). */
+    public static function global(): void
+    {
+        Auth::requireLogin();
+        $ctx = self::context();
+
+        if ($ctx['mod'] || $ctx['own'] === null) {
+            self::notFound();
+        }
+
+        View::render('stats/global', $ctx + [
+            'days'   => ChannelStats::DEFAULT_PERIOD,
+            'global' => GlobalStats::page($ctx['own'], ChannelStats::zone()),
+        ], __('ui.global_stats.title'));
     }
 
     /** GET /stats/access — the streamer's moderators with access (not for moderators). */

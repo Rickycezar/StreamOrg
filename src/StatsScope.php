@@ -7,7 +7,8 @@ declare(strict_types=1);
  * a caller asks for is ignored, and anything that needs other channels'
  * data (lists across channels, a viewer in other chats, comparisons with
  * other channels) refuses to run. Only the administrators' scope reads
- * across channels. The statistics classes take a scope on every method
+ * across channels, and GlobalStats, which gives streamers only grouped
+ * numbers. The statistics classes take a scope on every method
  * that could reach another channel's rows, so forgetting a filter fails
  * loudly instead of showing someone else's data.
  */

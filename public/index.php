@@ -241,6 +241,7 @@ $routes = [
         '/stats/stream'      => [StatsController::class, 'stream'],
         '/stats/categories'  => [StatsController::class, 'categories'],
         '/stats/category'    => [StatsController::class, 'category'],
+        '/stats/global'      => [StatsController::class, 'global'],
         '/stats/access'      => [StatsController::class, 'access'],
         '/admin/viewers'     => [AudienceController::class, 'index'],
         '/admin/viewers/view' => [AudienceController::class, 'view'],

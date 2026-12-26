@@ -1,7 +1,7 @@
 <?php
 /**
  * The channel statistics area's tabs (overview, audience, categories and,
- * for the streamer, who else has access) and, for someone with access to
+ * for the streamer, StreamOrg's global numbers and who else has access) and, for someone with access to
  * more than one channel, the channel to look at.
  *
  * @var string $active @var int $days @var StatsLinks $links @var list<array> $channels @var int $current
@@ -13,6 +13,7 @@ $tabs = [
 ];
 
 if (!$links->isModerator() && Auth::check()) {
+    $tabs['global'] = [url('/stats/global'), __('ui.global_stats.tab')];
     $tabs['access'] = [url('/stats/access'), __('ui.stats_access.title')];
 }
 ?>
