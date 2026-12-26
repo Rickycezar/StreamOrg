@@ -174,7 +174,7 @@ private preview. Preview access: streamorg@outlook.com.
   under Twitch's limits; a command typed many times at once answers once,
   and long lists go in several messages.
 - **Events**: subscriptions, gifts, bits, raids, watch streaks, charity and
-  follows in the channel, kept 90 days (*Stream tools → Events*). An
+  follows in the channel, kept 12 months (*Stream tools → Events*). An
   administrator can also switch on a daily follower-list check per channel
   to list unfollows (*Stream tools → Unfollows*).
 - **A real Twitch chat bot**: it uses Twitch's chat API (EventSub through a
@@ -682,7 +682,7 @@ channel: one message a second, at most 20 per 30 seconds, a keyed message
 waits, at most 6 waiting, and replies older than a minute dropped. Long
 lists are split into several messages (`splitList`).
 
-**Events** (`channel_events`, 90 days) come from `channel.chat.notification`
+**Events** (`channel_events`, 12 months) come from `channel.chat.notification`
 (subscribed in every readable channel), cheers in `channel.chat.message`,
 and `channel.follow` v2, subscribed with the streamer as moderator when their
 connection has `moderator:read:followers`, else the bot when it moderates

@@ -12,9 +12,6 @@ import { refreshToken } from './twitch.js';
 /** Recorded broadcasts (and their viewer statistics) are kept this long. */
 export const STATS_RETENTION = '12 months';
 
-/** Channel events are kept this long. */
-export const EVENTS_RETENTION = '90 days';
-
 /** A message the site asked the bot to post is dropped when nobody posted it within this. */
 export const OUTBOX_TTL = '5 minutes';
 
@@ -1072,13 +1069,11 @@ export class Store {
     }
 
     /**
-     * Activity is kept for two weeks, viewer statistics for STATS_RETENTION,
-     * events for EVENTS_RETENTION except raids, kept like the statistics
-     * so which raiders' people stay can be compared over months.
+     * Activity is kept for two weeks, viewer statistics and channel events
+     * for STATS_RETENTION.
      */
     async prune() {
         await this.pool.query("DELETE FROM bot_log WHERE at < now() - interval '14 days'");
-        await this.pool.query(`DELETE FROM channel_events WHERE at < now() - interval '${EVENTS_RETENTION}' AND type <> 'raid'`);
         await this.pool.query(`DELETE FROM channel_events WHERE at < now() - interval '${STATS_RETENTION}'`);
         await this.pool.query(`DELETE FROM twitch_broadcasts WHERE started_at < now() - interval '${STATS_RETENTION}'`);
         await this.pool.query(

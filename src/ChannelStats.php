@@ -15,11 +15,11 @@ declare(strict_types=1);
  *   only where the bot is in the chat), without the streamer, StreamOrg's
  *   bot and the accounts administrators set aside (StatsIgnored);
  * - follows, subs, gifts, bits and raids: the bot's events
- *   (channel_events), kept EVENTS_DAYS days, raids STATS_DAYS;
+ *   (channel_events);
  * - giveaways, keys, content, overlays: StreamOrg itself.
  *
  * Periods run from local midnight (useTimezone()) to now. Viewer
- * statistics are kept STATS_DAYS and events EVENTS_DAYS, so "new" people
+ * statistics and events are kept STATS_DAYS, so "new" people
  * are new since the bot's oldest kept data, and a period is compared with
  * the one before only where that one is still kept (comparable()).
  * Nothing secret is read: no tokens, key codes or e-mail addresses.
@@ -31,14 +31,8 @@ final class ChannelStats
 
     public const DEFAULT_PERIOD = 30;
 
-    /** Days the bot keeps channel events, raids apart (see bot/src/store.js). */
-    public const EVENTS_DAYS = 90;
-
-    /** Days the bot keeps lives, chat statistics and raids (12 months, see bot/src/store.js). */
+    /** Days the bot keeps lives, chat statistics and channel events (12 months, see bot/src/store.js). */
     public const STATS_DAYS = 365;
-
-    /** Numbers that come from channel events, kept only EVENTS_DAYS. */
-    public const EVENT_KEYS = ['follows', 'subs', 'gifted', 'bits'];
 
     /** Numbers that StreamOrg keeps for good. */
     public const KEPT_KEYS = ['giveaways', 'winners', 'claimed', 'entries'];
@@ -77,8 +71,7 @@ final class ChannelStats
 
     /**
      * Whether a number can be compared with the period before: only while
-     * the period before is still kept (events EVENTS_DAYS; lives, chat and
-     * raids STATS_DAYS; giveaways for good).
+     * the period before is still kept (STATS_DAYS; giveaways for good).
      */
     public static function comparable(string $key, int $days): bool
     {
@@ -86,7 +79,7 @@ final class ChannelStats
             return true;
         }
 
-        return 2 * $days <= (in_array($key, self::EVENT_KEYS, true) ? self::EVENTS_DAYS : self::STATS_DAYS);
+        return 2 * $days <= self::STATS_DAYS;
     }
 
     /**

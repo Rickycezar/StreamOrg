@@ -115,7 +115,7 @@ $maxC = max([1, ...array_column($categories, 'watch_hours')]);
 
 <div class="stats-grid">
     <section class="card stats-card">
-        <div class="card-head"><h2><?= e($A('activity')) ?></h2><small class="muted"><?= e(sprintf($A('events_kept'), ChannelStats::EVENTS_DAYS)) ?></small></div>
+        <div class="card-head"><h2><?= e($A('activity')) ?></h2></div>
         <?php if ($events === []): ?>
             <p class="empty small"><?= e($A('no_activity')) ?></p>
         <?php else: ?>

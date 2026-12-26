@@ -492,7 +492,7 @@ final class AudienceStats
 
     /**
      * What a viewer did in the channels (follows, subs, gifts, bits, raids,
-     * streaks), newest first (kept EVENTS_DAYS, raids STATS_DAYS).
+     * streaks), newest first (kept ChannelStats::STATS_DAYS).
      *
      * @return list<array<string, mixed>>
      */

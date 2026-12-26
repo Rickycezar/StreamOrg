@@ -67,9 +67,6 @@ $maxAvg = max([1, ...array_column($channels, 'avg_viewers')]);
     <?= StatsView::kpi($L('bits'), $totals['bits'], $b('bits'), 'int', $s['bits']) ?>
     <?= StatsView::kpi($L('giveaways'), $totals['giveaways'], $b('giveaways'), 'int', [], '', sprintf($L('winners_count'), StatsView::num($totals['winners']))) ?>
 </section>
-<?php if ($days > ChannelStats::EVENTS_DAYS): ?>
-    <p class="muted small stats-note"><?= e(sprintf($L('events_kept'), ChannelStats::EVENTS_DAYS)) ?></p>
-<?php endif; ?>
 
 <section class="card stats-card">
     <div class="card-head"><h2><?= e($L('over_time_all')) ?></h2></div>

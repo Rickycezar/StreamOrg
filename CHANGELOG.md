@@ -5,6 +5,27 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.21.6 — 2026-12-26
+
+### Fixed
+- A stream's own fixed message is pinned in chat while the channel is live
+  and no content is on stage; a content's message takes its place, and it
+  comes back when the content finishes (with bot 0.8.5).
+- When a category change ends a content and starts no other, the channel
+  gets its stream's title and tags back. The category stays, and a title
+  typed by hand is never replaced.
+- With the same game planned more than once, the content planned in the
+  stream on air starts first.
+- Statistics: every raid, supporter, event, giveaway and stream of the
+  period is listed; the lists used to stop at the first few.
+
+### Changed
+- Follows, subscriptions and bits are kept for 12 months instead of 90
+  days, like raids and the rest of the statistics.
+
+### Upgrade notes
+- Run the migrations (112), then release bot 0.8.5.
+
 ## 0.21.5 — 2026-12-26
 
 ### Added

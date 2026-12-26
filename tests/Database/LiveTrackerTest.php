@@ -271,11 +271,10 @@ final class LiveTrackerTest extends DatabaseTestCase
         self::assertTrue(LiveTracker::hasPending());
     }
 
-    public function testRaidsCompareForAsLongAsTheyAreKept(): void
+    public function testEventsCompareForAsLongAsTheyAreKept(): void
     {
+        self::assertTrue(ChannelStats::comparable('follows', 90));
         self::assertTrue(ChannelStats::comparable('raids', 90));
-        self::assertTrue(ChannelStats::comparable('raiders', 90));
-        self::assertFalse(ChannelStats::comparable('follows', 90));
-        self::assertFalse(ChannelStats::comparable('raids', 365));
+        self::assertFalse(ChannelStats::comparable('follows', 365));
     }
 }

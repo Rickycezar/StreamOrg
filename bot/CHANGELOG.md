@@ -10,6 +10,19 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
+## 0.8.5 — 2026-12-26
+
+Needs migration 112 (StreamOrg 0.21.6, released with it).
+
+### Fixed
+- The fixed message of a planned stream is pinned while the channel is
+  live and none of its contents is; until now only contents had theirs
+  pinned.
+
+### Changed
+- Follows, subscriptions, bits and the other channel events are kept for
+  12 months, as raids were.
+
 ## 0.8.4 — 2026-12-23
 
 Needs migration 102 (StreamOrg 0.20.2, released first).

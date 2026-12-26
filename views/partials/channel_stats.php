@@ -32,7 +32,6 @@ $maxTopW = max([1, ...array_column($audience['top'], 'watch_hours')]);
 $types   = $events['types'];
 $t       = static fn (string $type): int => $types[$type]['count'] ?? 0;
 $a       = static fn (string $type): int => $types[$type]['amount'] ?? 0;
-$eventsCut = $days > ChannelStats::EVENTS_DAYS;
 $per       = static fn (float $now, ?float $before, string $format = 'dec'): string => StatsView::perStream($now, $c['broadcasts'], $before, $p('broadcasts'), $format);
 $join      = static fn (string ...$parts): string => implode(' · ', array_filter($parts, static fn (string $x): bool => $x !== ''));
 ?>
@@ -63,9 +62,6 @@ $join      = static fn (string ...$parts): string => implode(' · ', array_filte
     <?= StatsView::kpi($L('bits'), $c['bits'], $p('bits'), 'int', $s['bits'], '', $per($c['bits'], $p('bits'))) ?>
     <?= StatsView::kpi($L('raids'), $c['raids'], $p('raids'), 'int', $s['raids'], '', sprintf($L('raiders'), StatsView::num($c['raiders']))) ?>
 </section>
-<?php if ($eventsCut): ?>
-    <p class="muted small stats-note"><?= e(sprintf($L('events_kept'), ChannelStats::EVENTS_DAYS)) ?></p>
-<?php endif; ?>
 
 <section class="card stats-card">
     <div class="card-head"><h2><?= e($L('over_time')) ?></h2></div>
