@@ -5,6 +5,25 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.23.0 — 2026-12-26
+
+### Added
+- Twitch's own numbers next to yours: every hour StreamOrg adds up the
+  live streams of the categories its streamers use (how many, their
+  viewers and the median), in all languages and in Portuguese, and keeps
+  the sums for 12 months. No channel is stored.
+- A stream's page compares each category with Twitch at the same hours;
+  Global and Categories show the average of the hours collected. Where
+  nothing was collected at the time, the closest hour is used, with its
+  date. Portuguese shows for channels that stream in it.
+
+### Changed
+- Global statistics no longer show how many channels are counted.
+
+### Upgrade notes
+- Run the migrations (113). The container collects by itself; elsewhere,
+  run `php bin/twitch_hours.php` every minute.
+
 ## 0.22.0 — 2026-12-26
 
 ### Added
