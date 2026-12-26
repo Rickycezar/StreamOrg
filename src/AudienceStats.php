@@ -453,7 +453,7 @@ final class AudienceStats
                FROM chat_viewer_stats s JOIN twitch_broadcasts tb ON tb.id = s.broadcast_id JOIN users u ON u.id = tb.user_id
               WHERE s.viewer_id = :id AND tb.started_at > now() - make_interval(days => :days) AND (CAST(:ch AS int) IS NULL OR s.user_id = CAST(:ch AS int)) AND " . self::OWN . "
               GROUP BY tb.id, u.id
-              ORDER BY tb.started_at DESC LIMIT 200"
+              ORDER BY tb.started_at DESC"
         );
         $statement->execute(['id' => $id, 'days' => $days, 'ch' => $channel]);
 
@@ -492,7 +492,7 @@ final class AudienceStats
 
     /**
      * What a viewer did in the channels (follows, subs, gifts, bits, raids,
-     * streaks), newest first (at most 100; events are kept EVENTS_DAYS).
+     * streaks), newest first (kept EVENTS_DAYS, raids STATS_DAYS).
      *
      * @return list<array<string, mixed>>
      */
@@ -505,7 +505,7 @@ final class AudienceStats
                FROM channel_events e JOIN users u ON u.id = e.user_id
               WHERE e.actor_id = :id AND e.at > now() - make_interval(days => :days) AND (CAST(:ch AS int) IS NULL OR e.user_id = CAST(:ch AS int))
                 AND e.user_id NOT IN (SELECT user_id FROM twitch_connections WHERE twitch_user_id = :id)
-              ORDER BY e.at DESC LIMIT 100"
+              ORDER BY e.at DESC"
         );
         $statement->execute(['id' => $id, 'days' => $days, 'ch' => $channel]);
 
@@ -517,8 +517,7 @@ final class AudienceStats
     }
 
     /**
-     * The giveaways a viewer entered or won (all time, newest first, at most
-     * 100): the channel, the giveaway, and whether they won and claimed.
+     * The giveaways a viewer entered or won (all time, newest first): the channel, the giveaway, and whether they won and claimed.
      *
      * @return list<array<string, mixed>>
      */
@@ -539,7 +538,7 @@ final class AudienceStats
                LEFT JOIN giveaway_winners w ON w.giveaway_id = g.id AND w.twitch_user_id = :id
               WHERE (CAST(:ch AS int) IS NULL OR g.user_id = CAST(:ch AS int))
               GROUP BY g.id, u.id
-              ORDER BY at DESC LIMIT 100"
+              ORDER BY at DESC"
         );
         $statement->execute(['id' => $id, 'ch' => $channel]);
 

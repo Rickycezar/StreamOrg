@@ -4491,6 +4491,7 @@ td .delta { margin-left: .35rem; }
 .stats-facts dt { color: var(--muted); }
 .stats-facts dd { margin: 0; }
 .stats-scroll { max-height: 36rem; overflow-y: auto; }
+.stats-scroll.is-short { max-height: 19rem; margin-bottom: 1rem; }
 .stats-scroll thead th { position: sticky; top: 0; z-index: 3; background: var(--surface); }
 .stats-card .plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
 

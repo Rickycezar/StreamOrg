@@ -221,4 +221,61 @@ final class LiveTrackerTest extends DatabaseTestCase
         LiveTracker::categoryChanged($this->user, '777', 'Anomaly Inspector Simulator', $this->at('+19 hours 05 minutes'));
         self::assertSame('live', $this->stateOf($planned)['status'], 'It starts on its own title.');
     }
+
+    private function stream(string $from, string $to, ?string $title = null): int
+    {
+        $this->pdo->exec("SET LOCAL streamorg.settle = 'off'");
+        $stmt = $this->pdo->prepare('INSERT INTO planned_streams (user_id, starts_at, ends_at, title, pin_message) VALUES (?, ?, ?, ?, ?) RETURNING id');
+        $stmt->execute([$this->user, $this->at($from)->format(DATE_ATOM), $this->at($to)->format(DATE_ATOM), $title, 'Welcome!']);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function testContentOfTheStreamOnAirStartsBeforeANearerOne(): void
+    {
+        $this->stream('+18 hours', '+22 hours');
+        $this->stream('+22 hours', '+23 hours');
+        $hades = $this->game('Hades', '111');
+        $inside = $this->content('Hades now', 'planned', '+18 hours', [$hades]);
+        $nearer = $this->content('Hades later', 'planned', '+22 hours 10 minutes', [$hades]);
+
+        LiveTracker::online($this->user, $this->at('+21 hours 30 minutes'), '111', 'Hades');
+
+        self::assertSame('live', $this->stateOf($inside)['status']);
+        self::assertSame('planned', $this->stateOf($nearer)['status']);
+    }
+
+    public function testTheStreamOnAirHoldsForAnEarlyStartAndALateEnd(): void
+    {
+        $first  = $this->stream('+18 hours', '+20 hours');
+        $second = $this->stream('+23 hours', '+24 hours');
+        $onAir  = fn (string $at, string $since): ?int => PlannedStreams::onAir($this->user, $this->at($at), $this->at($since))['id'] ?? null;
+
+        self::assertSame($first, $onAir('+17 hours 45 minutes', '+17 hours 45 minutes'));
+        self::assertSame($first, $onAir('+20 hours 40 minutes', '+18 hours'), 'The live runs late.');
+        self::assertNull($onAir('+21 hours', '+20 hours 50 minutes'), 'A new live after the stream was over.');
+        self::assertSame($second, $onAir('+23 hours 5 minutes', '+18 hours'));
+    }
+
+    public function testAContentEndedByItsCategoryHandsTheChannelBackAfterTheCommit(): void
+    {
+        $this->stream('+18 hours', '+23 hours', 'Friday');
+        $hades = $this->game('Hades', '111');
+        $run   = $this->content('Hades run', 'live', '+20 hours', [$hades]);
+        $this->pdo->prepare("UPDATE twitch_connections SET is_live = true, live_since = ?, category_id = '111' WHERE user_id = ?")
+            ->execute([$this->at('+18 hours')->format(DATE_ATOM), $this->user]);
+
+        LiveTracker::categoryChanged($this->user, LiveTracker::JUST_CHATTING, 'Just Chatting', $this->at('+21 hours'));
+
+        self::assertSame('done', $this->stateOf($run)['status']);
+        self::assertTrue(LiveTracker::hasPending());
+    }
+
+    public function testRaidsCompareForAsLongAsTheyAreKept(): void
+    {
+        self::assertTrue(ChannelStats::comparable('raids', 90));
+        self::assertTrue(ChannelStats::comparable('raiders', 90));
+        self::assertFalse(ChannelStats::comparable('follows', 90));
+        self::assertFalse(ChannelStats::comparable('raids', 365));
+    }
 }

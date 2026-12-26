@@ -249,6 +249,28 @@ final class TwitchPush
     }
 
     /**
+     * Gives the channel its planned stream's title and tags back after a
+     * content ended because the category changed. The category stays as
+     * the streamer just set it, and nothing is sent when the channel no
+     * longer shows the content's title: they already wrote another.
+     *
+     * @return bool whether something was sent
+     * @throws UserError with a user-facing message
+     */
+    public static function handBack(int $userId, array $planned, string $contentTitle): bool
+    {
+        $planned['category_id'] = null;
+        $plan  = self::streamPlan($userId, $planned);
+        $plain = static fn (string $title): string => trim((string) preg_replace('/\s+/u', ' ', $title));
+
+        if ($plan === null || $plain((string) $plan['current_title']) !== $plain($contentTitle)) {
+            return false;
+        }
+
+        return self::pushStream($userId, $planned) !== null;
+    }
+
+    /**
      * Ends a live content now ("Finish content") and hands the channel
      * back to the planned stream it is in, when that stream has a title,
      * category or tags of its own. The content stays finished even when

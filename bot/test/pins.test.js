@@ -14,10 +14,10 @@ function setup({ rows = [], botProbe = 200, streamerProbe = 200, pin = 204, unpi
         rows,
         logs: [],
         tried: [],
-        pinContents: async () => store.rows.map((r) => ({ ...r })),
-        setPin: async (id, messageId, text, by) => Object.assign(store.rows.find((x) => x.id === id), { pinnedMessageId: messageId, pinnedText: text, pinnedBy: by, pinTriedAt: null }),
-        clearPin: async (id) => Object.assign(store.rows.find((x) => x.id === id), { pinnedMessageId: null, pinnedText: null, pinnedBy: null }),
-        pinTried: async (id) => { store.tried.push(id); store.rows.find((x) => x.id === id).pinTriedAt = clock; },
+        pinTargets: async () => store.rows.map((r) => ({ ...r })),
+        setPin: async ({ id }, messageId, text, by) => Object.assign(store.rows.find((x) => x.id === id), { pinnedMessageId: messageId, pinnedText: text, pinnedBy: by, pinTriedAt: null }),
+        clearPin: async ({ id }) => Object.assign(store.rows.find((x) => x.id === id), { pinnedMessageId: null, pinnedText: null, pinnedBy: null }),
+        pinTried: async ({ id }) => { store.tried.push(id); store.rows.find((x) => x.id === id).pinTriedAt = clock; },
         log: async (userId, level, message) => { store.logs.push([level, message]); },
     };
     const helix = {
@@ -144,4 +144,42 @@ test('a pin a moderator replaced is not touched: unpinning ours answers 404 quie
     await pins.sync(channel, true);
     assert.equal(store.logs.length, 0);
     assert.equal(store.rows[0].pinnedMessageId, null);
+});
+
+const planned = (over = {}) => live({ id: 7, kind: 'stream', title: 'Friday stream', pinMessage: 'Welcome!', ...over });
+
+test('a stream\'s message is pinned while no content is live, gives way to the content\'s and comes back', async () => {
+    const { pins, store, helix } = setup({ rows: [planned()] });
+
+    await pins.sync(channel, true);
+    assert.equal(store.rows[0].pinnedText, 'Welcome!');
+    assert.match(store.logs[0][1], /the stream "Friday stream"/);
+
+    store.rows[0].status = 'waiting';
+    store.rows.unshift(live());
+    await pins.sync(channel, true, true);
+    assert.equal(store.rows[1].pinnedMessageId, null);
+    assert.equal(store.rows[0].pinnedText, 'Keys: !sorteio');
+
+    store.rows[0].status = 'done';
+    store.rows[1].status = 'live';
+    await pins.sync(channel, true, true);
+    assert.equal(store.rows[0].pinnedMessageId, null);
+    assert.equal(store.rows[1].pinnedText, 'Welcome!');
+    assert.equal(helix.calls.filter((c) => c[1] === 'chat/messages').length, 3);
+});
+
+test('a stream\'s message waits for the live, even when the site wakes the bot', async () => {
+    const { pins, helix } = setup({ rows: [planned()] });
+
+    await pins.sync(channel, false, true);
+    assert.equal(helix.calls.length, 0);
+});
+
+test('a stream\'s pin from an earlier live is forgotten and pinned anew', async () => {
+    const { pins, store, helix } = setup({ rows: [planned({ pinnedMessageId: 'old', pinnedText: 'Welcome!', pinnedBy: 'bot', lost: true })] });
+
+    await pins.sync(channel, true);
+    assert.ok(!kinds(helix).includes('DELETE chat/pins'));
+    assert.equal(store.rows[0].pinnedMessageId, 'm2');
 });

@@ -259,7 +259,7 @@ final class CategoryStats
               WHERE s.category_id = :cat AND tb.started_at > now() - make_interval(days => :days)
                 AND (CAST(:user AS int) IS NULL OR s.user_id = CAST(:user AS int)) AND " . ChannelStats::personSql('s') . "
               GROUP BY tb.id, u.id
-              ORDER BY tb.started_at DESC LIMIT 100"
+              ORDER BY tb.started_at DESC"
         );
         $statement->execute(['cat' => $categoryId, 'days' => $days, 'user' => $userId]);
 

@@ -353,11 +353,11 @@ export class Store {
     }
 
     /**
-     * A channel's contents that matter for its fixed message: live ones
-     * with a message to pin, and any whose message the bot pinned; the
-     * latest started first.
+     * What matters for a channel's fixed message, contents first: live
+     * contents with a message to pin, any whose message the bot pinned
+     * (the latest started first), then planned streams (pinStreams).
      */
-    async pinContents(userId) {
+    async pinTargets(userId) {
         const { rows } = await this.pool.query(
             `SELECT id, title, status, pin_message, pinned_message_id, pinned_text, pinned_by, pin_tried_at
                FROM streams
@@ -366,7 +366,47 @@ export class Store {
             [userId]
         );
 
-        return rows.map((r) => ({
+        return [...rows.map((r) => this.pinTarget('content', r)), ...(await this.pinStreams(userId)).map((r) => this.pinTarget('stream', r))];
+    }
+
+    /**
+     * The planned stream on air, when it has a message to pin, and any
+     * whose message the bot pinned. On air is the last one started that
+     * is not over, or was not when the live began (a live running late),
+     * else the one starting within half an hour (a live begun early). It
+     * is "live" only while no content is; "lost" is a pin from before the
+     * live on air, gone with the live it was made in.
+     */
+    async pinStreams(userId) {
+        const { rows } = await this.pool.query(
+            `WITH live AS (
+                SELECT max(started_at) AS since FROM twitch_broadcasts WHERE user_id = $1 AND ended_at IS NULL
+             ), current AS (
+                SELECT p.id FROM planned_streams p, live
+                 WHERE p.user_id = $1 AND p.starts_at <= now() + interval '30 minutes'
+                   AND p.ends_at > least(now(), coalesce(live.since, now()))
+              ORDER BY p.starts_at <= now() DESC, abs(extract(epoch FROM p.starts_at - now()))
+                 LIMIT 1
+             )
+             SELECT p.id, p.title, p.pin_message, p.pinned_message_id, p.pinned_text, p.pinned_by, p.pin_tried_at,
+                    CASE WHEN p.id = (SELECT id FROM current)
+                          AND NOT EXISTS (SELECT 1 FROM streams WHERE user_id = $1 AND status = 'live')
+                         THEN 'live' ELSE 'waiting' END AS status,
+                    p.pinned_message_id IS NOT NULL AND coalesce(p.pinned_at < live.since, false) AS lost
+               FROM planned_streams p, live
+              WHERE p.user_id = $1
+                AND ((p.id = (SELECT id FROM current) AND p.pin_message IS NOT NULL) OR p.pinned_message_id IS NOT NULL)
+           ORDER BY p.starts_at DESC`,
+            [userId]
+        );
+
+        return rows;
+    }
+
+    /** @param {'content'|'stream'} kind whether the row is of streams (contents) or planned_streams */
+    pinTarget(kind, r) {
+        return {
+            kind,
             id: Number(r.id),
             title: r.title,
             status: r.status,
@@ -375,22 +415,30 @@ export class Store {
             pinnedText: r.pinned_text,
             pinnedBy: r.pinned_by,
             pinTriedAt: r.pin_tried_at ? new Date(r.pin_tried_at).getTime() : null,
-        }));
+            lost: r.lost === true,
+        };
     }
 
-    async setPin(streamId, messageId, text, by) {
+    async setPin(target, messageId, text, by) {
         await this.pool.query(
-            'UPDATE streams SET pinned_message_id = $2, pinned_text = $3, pinned_by = $4, pin_tried_at = NULL WHERE id = $1',
-            [streamId, messageId, text, by]
+            target.kind === 'stream'
+                ? 'UPDATE planned_streams SET pinned_message_id = $2, pinned_text = $3, pinned_by = $4, pinned_at = now(), pin_tried_at = NULL WHERE id = $1'
+                : 'UPDATE streams SET pinned_message_id = $2, pinned_text = $3, pinned_by = $4, pin_tried_at = NULL WHERE id = $1',
+            [target.id, messageId, text, by]
         );
     }
 
-    async clearPin(streamId) {
-        await this.pool.query('UPDATE streams SET pinned_message_id = NULL, pinned_text = NULL, pinned_by = NULL WHERE id = $1', [streamId]);
+    async clearPin(target) {
+        await this.pool.query(
+            target.kind === 'stream'
+                ? 'UPDATE planned_streams SET pinned_message_id = NULL, pinned_text = NULL, pinned_by = NULL, pinned_at = NULL WHERE id = $1'
+                : 'UPDATE streams SET pinned_message_id = NULL, pinned_text = NULL, pinned_by = NULL WHERE id = $1',
+            [target.id]
+        );
     }
 
-    async pinTried(streamId) {
-        await this.pool.query('UPDATE streams SET pin_tried_at = now() WHERE id = $1', [streamId]);
+    async pinTried(target) {
+        await this.pool.query(`UPDATE ${target.kind === 'stream' ? 'planned_streams' : 'streams'} SET pin_tried_at = now() WHERE id = $1`, [target.id]);
     }
 
     /**

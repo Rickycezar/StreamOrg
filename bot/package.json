@@ -4,7 +4,7 @@
   "private": true,
   "description": "StreamOrg chat bot: answers chat commands in the channels that added it.",
   "streamorg": {
-    "requiresMigration": "102_auto_shoutout_message_overlay"
+    "requiresMigration": "112_stream_pins"
   },
   "type": "module",
   "main": "src/index.js",

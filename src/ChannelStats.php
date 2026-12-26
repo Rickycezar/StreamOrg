@@ -15,7 +15,7 @@ declare(strict_types=1);
  *   only where the bot is in the chat), without the streamer, StreamOrg's
  *   bot and the accounts administrators set aside (StatsIgnored);
  * - follows, subs, gifts, bits and raids: the bot's events
- *   (channel_events), kept EVENTS_DAYS days;
+ *   (channel_events), kept EVENTS_DAYS days, raids STATS_DAYS;
  * - giveaways, keys, content, overlays: StreamOrg itself.
  *
  * Periods run from local midnight (useTimezone()) to now. Viewer
@@ -31,14 +31,14 @@ final class ChannelStats
 
     public const DEFAULT_PERIOD = 30;
 
-    /** Days the bot keeps channel events (see bot/src/store.js). */
+    /** Days the bot keeps channel events, raids apart (see bot/src/store.js). */
     public const EVENTS_DAYS = 90;
 
-    /** Days the bot keeps lives and chat statistics (12 months, see bot/src/store.js). */
+    /** Days the bot keeps lives, chat statistics and raids (12 months, see bot/src/store.js). */
     public const STATS_DAYS = 365;
 
     /** Numbers that come from channel events, kept only EVENTS_DAYS. */
-    public const EVENT_KEYS = ['follows', 'subs', 'gifted', 'bits', 'raids', 'raiders'];
+    public const EVENT_KEYS = ['follows', 'subs', 'gifted', 'bits'];
 
     /** Numbers that StreamOrg keeps for good. */
     public const KEPT_KEYS = ['giveaways', 'winners', 'claimed', 'entries'];
@@ -77,8 +77,8 @@ final class ChannelStats
 
     /**
      * Whether a number can be compared with the period before: only while
-     * the period before is still kept (events EVENTS_DAYS, lives and chat
-     * STATS_DAYS; giveaways for good).
+     * the period before is still kept (events EVENTS_DAYS; lives, chat and
+     * raids STATS_DAYS; giveaways for good).
      */
     public static function comparable(string $key, int $days): bool
     {
@@ -621,15 +621,14 @@ final class ChannelStats
                    AND type IN ('cheer', 'gift_sub', 'community_gift', 'sub', 'resub')
                  GROUP BY actor_id
              ) x
-             ORDER BY bits + 500 * gifted DESC, subs DESC, months DESC NULLS LAST
-             LIMIT 25"
+             ORDER BY bits + 500 * gifted DESC, subs DESC, months DESC NULLS LAST"
         );
         $supporters->execute(['user' => $userId, 'days' => $days]);
 
         $raids = self::prepare(
             "SELECT at, actor_id, coalesce(actor_name, actor_login) AS name, actor_login AS login, coalesce(amount, 0) AS viewers
                FROM channel_events WHERE user_id = :user AND type = 'raid' AND at > now() - make_interval(days => :days)
-              ORDER BY at DESC LIMIT 30"
+              ORDER BY at DESC"
         );
         $raids->execute(['user' => $userId, 'days' => $days]);
 

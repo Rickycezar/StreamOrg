@@ -295,7 +295,7 @@ $join      = static fn (string ...$parts): string => implode(' · ', array_filte
         <?php if ($events['supporters'] === []): ?>
             <p class="empty small"><?= e($L('no_supporters')) ?></p>
         <?php else: ?>
-            <div class="table-wrap">
+            <div class="table-wrap stats-scroll is-short">
                 <table class="stats-table" data-sortable data-table="channel_stats_supporters">
                     <thead><tr>
                         <th data-col="name"><?= e($L('viewer')) ?></th>
@@ -321,9 +321,9 @@ $join      = static fn (string ...$parts): string => implode(' · ', array_filte
 
         <?php if ($events['raids'] !== []): ?>
             <h3 class="stats-sub"><?= e($L('raids_received')) ?></h3>
-            <ul class="bar-list">
-                <?php $maxRaid = max(1, ...array_column($events['raids'], 'viewers')); foreach (array_slice($events['raids'], 0, 12) as $r): ?>
-                    <li><span><?= $who($r) ?> <small class="muted"><?= e(fmt_datetime($r['at'], 'd/m')) ?></small></span><?= StatsView::bar($r['viewers'], $maxRaid, StatsView::num($r['viewers'])) ?></li>
+            <ul class="bar-list stats-scroll is-short">
+                <?php $maxRaid = max(1, ...array_column($events['raids'], 'viewers')); foreach ($events['raids'] as $r): ?>
+                    <li><span><?= $who($r) ?> <small class="muted"><?= e(fmt_datetime($r['at'], $days > 180 ? 'd/m/y' : 'd/m')) ?></small></span><?= StatsView::bar($r['viewers'], $maxRaid, StatsView::num($r['viewers'])) ?></li>
                 <?php endforeach; ?>
             </ul>
         <?php endif; ?>

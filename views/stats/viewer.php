@@ -115,11 +115,11 @@ $maxC = max([1, ...array_column($categories, 'watch_hours')]);
 
 <div class="stats-grid">
     <section class="card stats-card">
-        <div class="card-head"><h2><?= e($A('activity')) ?></h2><small class="muted"><?= e(sprintf($L('events_kept'), ChannelStats::EVENTS_DAYS)) ?></small></div>
+        <div class="card-head"><h2><?= e($A('activity')) ?></h2><small class="muted"><?= e(sprintf($A('events_kept'), ChannelStats::EVENTS_DAYS)) ?></small></div>
         <?php if ($events === []): ?>
             <p class="empty small"><?= e($A('no_activity')) ?></p>
         <?php else: ?>
-            <ul class="plain-list stats-events">
+            <ul class="plain-list stats-events stats-scroll is-short">
                 <?php foreach ($events as $ev): ?>
                     <li>
                         <span class="badge"><?= e($A('ev_' . $ev['type'])) ?></span>
@@ -137,7 +137,7 @@ $maxC = max([1, ...array_column($categories, 'watch_hours')]);
         <?php if ($giveaways === []): ?>
             <p class="empty small"><?= e(__('ui.stats.no_giveaways')) ?></p>
         <?php else: ?>
-            <ul class="plain-list stats-events">
+            <ul class="plain-list stats-events stats-scroll is-short">
                 <?php foreach ($giveaways as $g): ?>
                     <li><?= e($g['title']) ?> <small class="muted"><?= e(fmt_datetime($g['at'], 'd/m/y')) ?></small>
                         <?= $g['won'] ? '<span class="badge ok">' . e($g['claimed'] ? $A('won_claimed') : $A('won')) . '</span>' : '<span class="muted small">' . e($A('entered')) . '</span>' ?></li>

@@ -12,6 +12,8 @@ declare(strict_types=1);
  *   planned for the session that matches the category starts. When
  *   nothing matches the streamer is between games (chatting, say), and
  *   the next change is checked the same way.
+ * - Content planned inside the stream on air (PlannedStreams::onAir) is
+ *   tried before the rest of the session's.
  * - Online: the current category is checked as above.
  * - Offline: live content is finished, and content planned for the
  *   session that never happened goes back to the undated backlog.
@@ -24,7 +26,9 @@ declare(strict_types=1);
  *
  * A content that starts this way and was never sent to Twitch through
  * StreamOrg gets its title and tags sent on its own, and the chat bot is
- * woken to pin its fixed message.
+ * woken to pin its fixed message. When a category change ends a content
+ * and starts no other, the channel gets its stream's title and tags back
+ * (TwitchPush::handBack) and the bot the stream's fixed message.
  *
  * Every action is written to twitch_live_log.
  *
@@ -44,19 +48,30 @@ final class LiveTracker
     /** @var list<array{int, int, DateTimeImmutable}> content started in the current transaction, for afterCommit() */
     private static array $started = [];
 
+    /** @var list<array{int, int, DateTimeImmutable, DateTimeImmutable}> content finished with nothing after it, for afterCommit(): user, content, when, live since */
+    private static array $ended = [];
+
     /**
      * What waits for the transaction to be committed, so Twitch is never
      * called while the connection is locked: content that started and
-     * was never sent to Twitch gets its title and tags sent, and the chat
-     * bot is woken to pin its fixed message. Call it after the commit.
+     * was never sent to Twitch gets its title and tags sent, a channel
+     * left between contents gets its stream's back, and the chat bot is
+     * woken to pin the right fixed message. Call it after the commit.
      */
     public static function afterCommit(): void
     {
-        $started      = self::$started;
+        $started       = self::$started;
+        $ended         = self::$ended;
         self::$started = [];
+        self::$ended   = [];
 
         foreach ($started as [$userId, $streamId, $at]) {
             self::sendUnsent($userId, $streamId, $at);
+            ChatBot::wakePins($userId);
+        }
+
+        foreach ($ended as [$userId, $streamId, $at, $since]) {
+            self::handBack($userId, $streamId, $at, $since);
             ChatBot::wakePins($userId);
         }
     }
@@ -64,13 +79,14 @@ final class LiveTracker
     /** Whether afterCommit() has anything to do. */
     public static function hasPending(): bool
     {
-        return self::$started !== [];
+        return self::$started !== [] || self::$ended !== [];
     }
 
     /** Forgets what afterCommit() would do (the transaction was rolled back). */
     public static function discard(): void
     {
         self::$started = [];
+        self::$ended   = [];
     }
 
     public static function online(int $userId, DateTimeImmutable $at, ?string $categoryId = null, ?string $categoryName = null): void
@@ -332,6 +348,7 @@ final class LiveTracker
     private static function follow(int $userId, string $categoryId, string $categoryName, DateTimeImmutable $at, DateTimeImmutable $since): void
     {
         $stillLive = false;
+        $finished  = null;
 
         foreach (self::liveStreams($userId) as $stream) {
             if (self::matchStream($userId, $stream, $categoryId, $categoryName) !== null) {
@@ -340,6 +357,7 @@ final class LiveTracker
             }
 
             self::finish($userId, $stream, $at);
+            $finished = (int) $stream['id'];
         }
 
         if ($stillLive) {
@@ -347,14 +365,17 @@ final class LiveTracker
         }
 
         [$from, $to] = self::window($userId, $since, $at);
+        $onAir = PlannedStreams::onAir($userId, $at, $since);
 
         $stmt = Database::connection()->prepare(
             "SELECT id, title, category_id FROM streams
               WHERE user_id = ? AND status = 'planned'
                 AND scheduled_start >= ? AND scheduled_start < ?
-           ORDER BY abs(extract(epoch FROM scheduled_start - ?::timestamptz)), scheduled_start"
+           ORDER BY EXISTS (SELECT 1 FROM planned_streams p WHERE p.id = ? AND p.starts_at <= streams.scheduled_start
+                               AND p.ends_at > streams.scheduled_start) DESC,
+                    abs(extract(epoch FROM scheduled_start - ?::timestamptz)), scheduled_start"
         );
-        $stmt->execute([$userId, $from->format(DATE_ATOM), $to->format(DATE_ATOM), $at->format(DATE_ATOM)]);
+        $stmt->execute([$userId, $from->format(DATE_ATOM), $to->format(DATE_ATOM), $onAir['id'] ?? null, $at->format(DATE_ATOM)]);
 
         foreach ($stmt->fetchAll() as $stream) {
             $match = self::matchStream($userId, $stream, $categoryId, $categoryName);
@@ -379,6 +400,10 @@ final class LiveTracker
         }
 
         self::log($userId, 'chatting', null, $categoryName, $at);
+
+        if ($finished !== null) {
+            self::$ended[] = [$userId, $finished, $at, $since];
+        }
     }
 
     private static function finish(int $userId, array $stream, DateTimeImmutable $at): void
@@ -531,6 +556,33 @@ final class LiveTracker
         } catch (Throwable $e) {
             ErrorLog::note('Live tracker send: ' . $e->getMessage());
             self::log($userId, 'send_failed', $streamId, null, $at);
+        }
+    }
+
+    /**
+     * The channel gets the title and tags of the stream on air back,
+     * unless a content went live again meanwhile. A refusal is only logged.
+     */
+    private static function handBack(int $userId, int $contentId, DateTimeImmutable $at, DateTimeImmutable $since): void
+    {
+        $planned = PlannedStreams::onAir($userId, $at, $since);
+
+        if ($planned === null || self::liveStreams($userId) !== []) {
+            return;
+        }
+
+        $stmt = Database::connection()->prepare('SELECT title FROM streams WHERE id = ? AND user_id = ?');
+        $stmt->execute([$contentId, $userId]);
+
+        try {
+            if (TwitchPush::handBack($userId, $planned, (string) $stmt->fetchColumn())) {
+                self::log($userId, 'sent', null, $planned['title'], $at);
+            }
+        } catch (UserError $e) {
+            self::log($userId, 'send_failed', null, $e->getMessage(), $at);
+        } catch (Throwable $e) {
+            ErrorLog::note('Live tracker hand back: ' . $e->getMessage());
+            self::log($userId, 'send_failed', null, null, $at);
         }
     }
 

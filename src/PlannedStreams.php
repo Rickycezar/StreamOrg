@@ -132,6 +132,28 @@ final class PlannedStreams
         return $row === false ? null : self::shape($row);
     }
 
+    /**
+     * The planned stream on air at a moment, for a live that began at
+     * $since: the last one started that is not over, or was not when the
+     * live began (it runs late), else the one starting within half an
+     * hour (it began early). The chat bot picks it the same way
+     * (pinStreams in bot/src/store.js).
+     */
+    public static function onAir(int $userId, DateTimeImmutable $at, DateTimeImmutable $since): ?array
+    {
+        $stmt = Database::connection()->prepare(
+            'SELECT ' . self::COLUMNS . " FROM planned_streams
+              WHERE user_id = :user AND starts_at <= CAST(:at AS timestamptz) + interval '30 minutes'
+                AND ends_at > least(CAST(:at AS timestamptz), CAST(:since AS timestamptz))
+           ORDER BY starts_at <= CAST(:at AS timestamptz) DESC, abs(extract(epoch FROM starts_at - CAST(:at AS timestamptz)))
+              LIMIT 1"
+        );
+        $stmt->execute(['user' => $userId, 'at' => $at->format(DATE_ATOM), 'since' => $since->format(DATE_ATOM)]);
+        $row = $stmt->fetch();
+
+        return $row === false ? null : self::shape($row);
+    }
+
     /** The next content still to go on stage after a content, in the same stream, by start. */
     public static function nextContent(int $userId, int $contentId): ?int
     {

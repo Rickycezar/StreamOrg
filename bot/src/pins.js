@@ -1,6 +1,7 @@
 /**
  * Fixed messages: the text a streamer gave a content to pin in chat while
- * it is live. The bot always posts the message; it pins and unpins it as
+ * it is live, or a planned stream to pin while none of its contents is.
+ * The bot always posts the message; it pins and unpins it as
  * a moderator of the channel when it can, and otherwise with the
  * streamer's own permission (their Twitch connection).
  *
@@ -18,6 +19,9 @@
  *   changed: the message is unpinned by id, with the permission that
  *   pinned it, so a pin a moderator put up since stays. An edited text is
  *   then pinned anew.
+ * - A planned stream's message is wanted only while the channel is live
+ *   and no content is, whether or not that content has a message; one
+ *   pinned in an earlier live is forgotten and pinned anew.
  * - While the channel is offline, a pin of content still live stays (it
  *   was pinned as the streamer got ready); one of finished content is
  *   only forgotten, the stream's end having taken it away.
@@ -50,7 +54,7 @@ export class Pins {
      * @param {boolean} woken the site asked for it now: pin even before Twitch shows the channel live, without waiting to retry
      */
     async sync(channel, live, woken = false) {
-        const rows = await this.store.pinContents(channel.userId);
+        const rows = await this.store.pinTargets(channel.userId);
         if (rows.length === 0) return;
 
         const active = live || woken;
@@ -58,22 +62,29 @@ export class Pins {
 
         for (const row of rows) {
             if (!row.pinnedMessageId) continue;
+
+            if (row.lost) {
+                await this.store.clearPin(row);
+                row.pinnedMessageId = null;
+                continue;
+            }
+
             if (row === wanted && row.pinnedText === row.pinMessage) continue;
 
             if (active) await this.unpin(channel, row);
-            await this.store.clearPin(row.id);
+            await this.store.clearPin(row);
             row.pinnedMessageId = null;
         }
 
-        if (wanted && !wanted.pinnedMessageId && active) await this.pin(channel, wanted, woken);
+        if (wanted && !wanted.pinnedMessageId && (wanted.kind === 'stream' ? live : active)) await this.pin(channel, wanted, woken);
     }
 
     async pin(channel, row, woken) {
         if (!woken && row.pinTriedAt && this.now() - row.pinTriedAt < RETRY_MS) return;
 
         const refuse = async (reason) => {
-            await this.store.pinTried(row.id);
-            await this.store.log(channel.userId, 'warn', `The fixed message of "${row.title}" was not pinned: ${reason}`);
+            await this.store.pinTried(row);
+            await this.store.log(channel.userId, 'warn', `The fixed message of ${this.name(row)} was not pinned: ${reason}`);
         };
 
         const pinner = await this.pinner(channel);
@@ -95,8 +106,8 @@ export class Pins {
 
         if (pinned.status !== 204 && pinned.status !== 409) return refuse(this.why(pinned.status, pinner.by));
 
-        await this.store.setPin(row.id, message.message_id, row.pinMessage, pinner.by);
-        await this.store.log(channel.userId, 'info', `Pinned the fixed message of "${row.title}"${pinner.by === 'streamer' ? ' with the streamer\'s permission' : ''}`);
+        await this.store.setPin(row, message.message_id, row.pinMessage, pinner.by);
+        await this.store.log(channel.userId, 'info', `Pinned the fixed message of ${this.name(row)}${pinner.by === 'streamer' ? ' with the streamer\'s permission' : ''}`);
     }
 
     /**
@@ -147,10 +158,16 @@ export class Pins {
         });
 
         if (result.status === 204) {
-            await this.store.log(channel.userId, 'info', `Unpinned the fixed message of "${row.title}"`);
+            await this.store.log(channel.userId, 'info', `Unpinned the fixed message of ${this.name(row)}`);
         } else if (result.status !== 404) {
-            await this.store.log(channel.userId, 'warn', `The fixed message of "${row.title}" was not unpinned: ${this.why(result.status, row.pinnedBy)}`);
+            await this.store.log(channel.userId, 'warn', `The fixed message of ${this.name(row)} was not unpinned: ${this.why(result.status, row.pinnedBy)}`);
         }
+    }
+
+    /** How the activity log names a content or a planned stream. */
+    name(row) {
+        if (row.kind !== 'stream') return `"${row.title}"`;
+        return row.title ? `the stream "${row.title}"` : 'the stream';
     }
 
     why(status, by) {
