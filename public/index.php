@@ -422,6 +422,7 @@ $routes = [
         '/bot/custom/delete' => [BotController::class, 'deleteCustom'],
         '/bot/timer' => [BotController::class, 'saveTimer'],
         '/bot/shoutouts' => [BotController::class, 'saveShoutouts'],
+        '/bot/timer/switch' => [BotController::class, 'switchTimer'],
         '/bot/timer/delete' => [BotController::class, 'deleteTimer'],
         '/admin/bot/settings' => [BotController::class, 'settings'],
         '/admin/bot/command' => [BotController::class, 'defaultCommand'],

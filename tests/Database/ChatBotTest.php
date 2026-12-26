@@ -287,6 +287,20 @@ final class ChatBotTest extends DatabaseTestCase
         ChatBot::saveTimer($user, (int) $saved['id'], ['at_start' => true] + $timer);
         self::assertTrue((bool) ChatBot::timers($user)[0]['at_start'], 'Posts its first message when the stream starts.');
 
+        ChatBot::setTimer($user, (int) $saved['id'], false);
+        $off = ChatBot::timers($user)[0];
+        self::assertFalse((bool) $off['is_enabled']);
+        self::assertSame(['Follow me!', true], [$off['message'], (bool) $off['at_start']], 'Everything else stays.');
+        ChatBot::setTimer($user, (int) $saved['id'], true);
+        self::assertTrue((bool) ChatBot::timers($user)[0]['is_enabled']);
+
+        try {
+            ChatBot::setTimer($this->createUser('phpunit_bot_timer_other'), (int) $saved['id'], false);
+            self::fail('Switched someone else\'s message.');
+        } catch (UserError) {
+            self::assertTrue((bool) ChatBot::timers($user)[0]['is_enabled']);
+        }
+
         ChatBot::deleteTimer($user, (int) $saved['id']);
         self::assertSame([], ChatBot::timers($user));
     }

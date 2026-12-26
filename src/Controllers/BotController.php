@@ -306,6 +306,24 @@ final class BotController
         redirect('/bot/timers');
     }
 
+    /** POST /bot/timer/switch — turns a timed message on or off from the list. */
+    public static function switchTimer(): void
+    {
+        Auth::requireLogin();
+        Csrf::verify();
+
+        $on = ($_POST['enabled'] ?? '') === '1';
+
+        try {
+            ChatBot::setTimer((int) Auth::id(), filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT) ?: 0, $on);
+            flash('success', __($on ? 'ui.message.bot_timer_on' : 'ui.message.bot_timer_off'));
+        } catch (UserError $e) {
+            flash('error', $e->getMessage());
+        }
+
+        redirect('/bot/timers');
+    }
+
     /** POST /bot/timer/delete */
     public static function deleteTimer(): void
     {

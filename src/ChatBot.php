@@ -1004,6 +1004,24 @@ final class ChatBot
         self::notify();
     }
 
+    /**
+     * Turns a timed message on or off, keeping everything else about it.
+     *
+     * @throws UserError on someone else's timer
+     */
+    public static function setTimer(int $userId, int $id, bool $on): void
+    {
+        $stmt = Database::connection()->prepare('UPDATE bot_timers SET is_enabled = ?, updated_at = now() WHERE id = ? AND user_id = ?');
+        $stmt->execute([$on ? 'true' : 'false', $id, $userId]);
+
+        if ($stmt->rowCount() === 0) {
+            throw new UserError(__('ui.message.not_found'));
+        }
+
+        self::log($userId, 'info', $on ? 'Timed message switched on' : 'Timed message switched off');
+        self::notify();
+    }
+
     public static function deleteTimer(int $userId, int $id): void
     {
         $stmt = Database::connection()->prepare('DELETE FROM bot_timers WHERE id = ? AND user_id = ?');

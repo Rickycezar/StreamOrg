@@ -33,6 +33,12 @@
                 <?php foreach ($timers as $timer): ?>
                     <tr>
                         <td class="rowactions">
+                            <form method="post" action="<?= e(url('/bot/timer/switch')) ?>">
+                                <?= Csrf::field() ?>
+                                <input type="hidden" name="id" value="<?= (int) $timer['id'] ?>">
+                                <input type="hidden" name="enabled" value="<?= $timer['is_enabled'] ? '0' : '1' ?>">
+                                <button type="submit" class="btn small"><?= $timer['is_enabled'] ? icon_label('pause', __('ui.action.bot_timer_off')) : icon_label('play', __('ui.action.bot_timer_on')) ?></button>
+                            </form>
                             <button type="button" class="btn small" data-modal-form="#timer-<?= (int) $timer['id'] ?>"
                                     data-modal-title="<?= e(__('ui.label.bot_timers')) ?>"><?= icon_label('edit', __('ui.action.edit')) ?></button>
                             <form method="post" action="<?= e(url('/bot/timer/delete')) ?>">

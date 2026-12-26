@@ -5,6 +5,12 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.21.3 — 2026-12-26
+
+### Added
+- Chat bot → Timed messages: a button on each message turns it on or off,
+  without opening its form.
+
 ## 0.21.2 — 2026-12-26
 
 ### Added
