@@ -5,6 +5,25 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.21.2 — 2026-12-26
+
+### Added
+- Four new styles in Profile → Appearance: Material, Solid, Glass and Bold,
+  each with its own colours, light and dark. The themes there were are now
+  the style Essential. The picker asks for a style, then its colours.
+- A Cancel button in the pop-ups that add content, keys, collabs, embargoes
+  and streamers, and their buttons stay in sight while scrolling.
+
+### Fixed
+- The button bar of the edit pop-ups fills the whole width and no longer
+  jumps at the end.
+- In card view, only the column being sorted looks selected.
+- Phones: key bundles, new stream and title prefixes no longer run off the
+  screen, the notification panel is not cut off, and tabs that scroll start
+  with the current one in sight.
+- "Report a bug" no longer shows an empty screenshot box.
+- The Columns button is a small button on lists without a header.
+
 ## 0.21.1 — 2026-12-25
 
 ### Added

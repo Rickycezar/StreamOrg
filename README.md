@@ -787,8 +787,8 @@ The games in `public/games/` (the boss battle draw) are not covered by the
 license: their art, music and sounds are all rights reserved.
 
 Bundled browser libraries keep their own licenses: Turbo and FullCalendar
-(MIT), Tom Select (Apache 2.0), and the Plus Jakarta Sans and overlay fonts (SIL
-Open Font License 1.1, see `public/assets/vendor/fonts/`).
+(MIT), Tom Select (Apache 2.0), and the Plus Jakarta Sans, Roboto, Space Grotesk and
+overlay fonts (SIL Open Font License 1.1, see `public/assets/vendor/fonts/`).
 
 Required Notice: Copyright 2026 Henrique Barros (https://streamorg.com)
 
