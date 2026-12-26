@@ -22,10 +22,10 @@ $tone = static fn (?float $v): string => $v === null || abs($v) < 5 ? '' : ($v >
 
 <p class="muted"><?= e($G('explain')) ?></p>
 
-<?php if ($global['channels'] === 0): ?>
+<?php if (!$global['any']): ?>
     <section class="card stats-card"><p class="empty"><?= e($G('none')) ?></p></section>
 <?php else: ?>
-    <h2 class="section-title"><?= e(sprintf($G('average'), StatsView::num($global['channels']))) ?></h2>
+    <h2 class="section-title"><?= e($G('average')) ?></h2>
     <section class="kpis">
         <?php foreach (GlobalStats::NUMBERS as $key => $format): if ($global['numbers'][$key] !== null): ?>
             <?= StatsView::kpi($G($key), $global['numbers'][$key]['average'], null, $format, [], $G($key . '_hint'),
@@ -51,7 +51,6 @@ $tone = static fn (?float $v): string => $v === null || abs($v) < 5 ? '' : ($v >
                 <table class="stats-table" data-sortable data-table="global_stats_categories">
                     <thead><tr>
                         <th data-col="category"><?= e($G('category')) ?></th>
-                        <th data-col="channels" class="num"><?= e($G('channels')) ?></th>
                         <th data-col="lift" class="num"><?= e($G('lift')) ?></th>
                         <th data-col="own" class="num"><?= e($G('own')) ?></th>
                     </tr></thead>
@@ -59,7 +58,6 @@ $tone = static fn (?float $v): string => $v === null || abs($v) < 5 ? '' : ($v >
                     <?php foreach ($global['categories'] as $c): ?>
                         <tr>
                             <td data-col="category" data-card-title><?= game_name($c['category']) ?></td>
-                            <td data-col="channels" class="num"><?= e(StatsView::num($c['channels'])) ?></td>
                             <td data-col="lift" class="num" data-sort="<?= e((string) ($c['lift'] ?? -1000)) ?>"><span class="delta<?= $tone($c['lift']) ?>"><?= e($sign($c['lift'])) ?></span></td>
                             <td data-col="own" class="num cell-last" data-sort="<?= e((string) ($c['own'] ?? -1000)) ?>"><?= e($sign($c['own'])) ?></td>
                         </tr>

@@ -40,11 +40,12 @@ final class GlobalStatsTest extends DatabaseTestCase
         $big = $this->channel(4, 9000, '222', 12);
         $page = GlobalStats::page($own, 'UTC', $this->now);
 
-        self::assertSame(4, $page['channels']);
+        self::assertTrue($page['any']);
+        self::assertArrayNotHasKey('channels', $page);
         self::assertSame(['average' => 9038 / 4, 'median' => 15.5], $page['numbers']['viewers']);
         self::assertSame(4.0, $page['numbers']['length']['average']);
         self::assertSame(7.0, $page['own']['viewers']);
-        self::assertSame([['Game 111', 3], ['Game 222', 1]], array_map(static fn (array $c): array => [$c['category'], $c['channels']], $page['categories']));
+        self::assertSame(['Game 111', 'Game 222'], array_column($page['categories'], 'category'));
         self::assertSame(100.0, $page['heat']['hours'][2][21], 'Tuesday at 21:00: every channel was live that week.');
         self::assertStringNotContainsString('phpunit_global', (string) json_encode($page));
         self::assertNull(GlobalStats::page($big + 1000, 'UTC', $this->now)['own']);
@@ -57,7 +58,7 @@ final class GlobalStatsTest extends DatabaseTestCase
 
         $this->pdo->exec("INSERT INTO stats_ignored_accounts (login) VALUES ('phpunit_global_1')");
         $page = GlobalStats::page($own, 'UTC', $this->now);
-        self::assertSame(0, $page['channels']);
+        self::assertFalse($page['any']);
         self::assertSame([], $page['categories']);
         self::assertSame(0.0, $page['heat']['max']);
     }

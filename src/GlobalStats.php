@@ -5,7 +5,8 @@ declare(strict_types=1);
  * StreamOrg's statistics across every channel, for signed-in streamers
  * (/stats/global). It is the only reader outside Administration that
  * crosses channels (StatsScope pins everything else to one). It returns
- * no channel names, stream titles or viewers; the only channel's own
+ * no channel names, stream titles or viewers, nor how many channels are
+ * behind a number; the only channel's own
  * numbers it gives as such are the asking streamer's.
  *
  * Every channel with a stream in the period counts, once whatever its
@@ -32,8 +33,8 @@ final class GlobalStats
     /**
      * Everything the page shows.
      *
-     * @return array{from:DateTimeImmutable, to:DateTimeImmutable, channels:int, numbers:array<string, ?array{average:float, median:float}>,
-     *               own:?array<string, float>, heat:array, categories:list<array{category:string, channels:int, lift:?float, own:?float}>}
+     * @return array{from:DateTimeImmutable, to:DateTimeImmutable, any:bool, numbers:array<string, ?array{average:float, median:float}>,
+     *               own:?array<string, float>, heat:array, categories:list<array{category:string, lift:?float, own:?float}>}
      */
     public static function page(int $userId, string $timezone, ?DateTimeImmutable $now = null): array
     {
@@ -49,7 +50,7 @@ final class GlobalStats
         return [
             'from'       => $from,
             'to'         => $to,
-            'channels'   => count($channels),
+            'any'        => $channels !== [],
             'numbers'    => $numbers,
             'own'        => $channels[$userId] ?? null,
             'heat'       => self::heat($streams, $channels, $timezone),
@@ -191,7 +192,7 @@ final class GlobalStats
      * comparison.
      *
      * @param list<int> $channels
-     * @return list<array{category:string, channels:int, lift:?float, own:?float}>
+     * @return list<array{category:string, lift:?float, own:?float}>
      */
     private static function categories(array $channels, int $userId, DateTimeImmutable $from, DateTimeImmutable $to): array
     {
@@ -235,6 +236,6 @@ final class GlobalStats
 
         usort($out, static fn (array $a, array $b): int => [$b['channels'], mb_strtolower($a['category'])] <=> [$a['channels'], mb_strtolower($b['category'])]);
 
-        return $out;
+        return array_map(static fn (array $c): array => array_diff_key($c, ['channels' => 0]), $out);
     }
 }
