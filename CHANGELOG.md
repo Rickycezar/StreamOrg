@@ -5,6 +5,13 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.23.3 — 2026-12-26
+
+### Fixed
+- On phones, pop-ups fit the visible part of the screen: with the
+  browser's address bar showing, their title and buttons were cut off.
+  The notifications list and the collab chat got the same fix.
+
 ## 0.23.2 — 2026-12-26
 
 ### Fixed
