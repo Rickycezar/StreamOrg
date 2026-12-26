@@ -70,7 +70,10 @@ $active = array_filter($embargoes, static fn (array $e): bool => (bool) $e['acti
             <span><?= e(__('ui.field.notes')) ?></span>
             <input type="text" name="note">
         </label>
-        <button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button>
+        <div class="card-actions">
+            <button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button>
+            <button type="button" class="btn" data-close-modal><?= e(__('ui.action.cancel')) ?></button>
+        </div>
     </form>
 
     <?php if ($embargoes === []): ?>

@@ -160,7 +160,10 @@ $sendable = static fn (array $key): bool => in_array($key['status'], KeyTransfer
             </label>
         </div>
 
-        <button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button>
+        <div class="card-actions">
+            <button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button>
+            <button type="button" class="btn" data-close-modal><?= e(__('ui.action.cancel')) ?></button>
+        </div>
     </form>
 
     <?php if ($keys === []): ?>

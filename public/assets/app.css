@@ -1744,11 +1744,6 @@ label > .keyfield .key-field { flex: 1; }
     border-top: 0; padding-top: 0; margin-top: 0;
 }
 
-.modal-form .modal-body .editrow-actions {
-    position: sticky; bottom: 0;
-    margin-top: 1.25rem; padding-top: 1rem;
-    background: var(--surface); border-top: 1px solid var(--border-soft);
-}
 
 .modal-form .modal-body > form > .btn:last-child {
     margin-top: 1.25rem;
@@ -4676,7 +4671,12 @@ form.is-locked .shoutout-body { opacity: .55; }
 .key-pick-group li label.key-pick-custom { align-items: center; gap: .6rem; }
 .key-pick-custom .cp-thumb { width: 2.25rem; height: 2.25rem; }
 .key-pick-custom .cp-thumb .icon { width: 1.15rem; height: 1.15rem; }
-.modal-body > form > .card-actions:last-child { position: sticky; bottom: 0; z-index: 3; margin: 1rem -1.25rem -1.25rem; padding: .85rem 1.25rem; background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -6px 14px -10px rgba(var(--shadow-rgb), .5); }
+.modal-body { --modal-pad: 1.25rem; }
+.modal-body > form > .card-actions:last-child,
+.modal-form .modal-body .editrow-actions {
+    position: sticky; bottom: 0; z-index: 3; margin: 1rem calc(-1 * var(--modal-pad)) calc(-1 * var(--modal-pad)); padding: .85rem var(--modal-pad);
+    background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -6px 14px -10px rgba(var(--shadow-rgb), .5);
+}
 .key-pick-flag.is-empty { opacity: .5; cursor: not-allowed; }
 .planner-calendar .fc-timegrid-col-events { margin: 0 2px 0 20px; }
 .planner-calendar .fc-bg-event.planned-stream { background: var(--accent-soft); opacity: .9; border-top: 2px solid var(--accent); }

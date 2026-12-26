@@ -343,7 +343,10 @@ $fcLocale = strtolower(Lang::locale()) === 'pt-br' ? 'pt-br' : 'en';
             <?= View::partial('content/pin_field', ['value' => '']) ?>
         </fieldset>
 
-        <button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button>
+        <div class="card-actions">
+            <button type="submit" class="btn primary"><?= e(__('ui.action.save')) ?></button>
+            <button type="button" class="btn" data-close-modal><?= e(__('ui.action.cancel')) ?></button>
+        </div>
     </form>
 
     <?php $rows = $activeRows; $archivedSet = false; require __DIR__ . '/list_table.php'; ?>
