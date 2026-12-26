@@ -19,10 +19,13 @@ $keyLabel = static fn (array $k): string => code_label('game_platform', $k['plat
 <?php
 $archivedStatuses = ['done', 'cancelled'];
 $activeRows   = array_values(array_filter($content, static fn (array $r): bool => !in_array($r['status'], $archivedStatuses, true)));
-$archivedRows = array_values(array_filter($content, static fn (array $r): bool => in_array($r['status'], $archivedStatuses, true)));
+$archiveSearch = trim((string) ($_GET['aq'] ?? ''));
+$archivedRows = array_values(array_filter($content, static fn (array $r): bool => in_array($r['status'], $archivedStatuses, true)
+    && ($archiveSearch === '' || mb_stripos((string) $r['title'], $archiveSearch) !== false || mb_stripos((string) $r['games'], $archiveSearch) !== false)));
+$listStatuses = array_values(array_diff($statuses, $archivedStatuses));
 $tab = in_array($_GET['tab'] ?? '', ['calendar', 'list', 'archived'], true)
     ? (string) $_GET['tab']
-    : ($filters['status'] !== [] && array_diff($filters['status'], $archivedStatuses) === [] ? 'archived'
+    : ($archiveSearch !== '' ? 'archived' : null) ?? ($filters['status'] !== [] && array_diff($filters['status'], $archivedStatuses) === [] ? 'archived'
         : (array_filter($filters, static fn ($v): bool => $v !== '' && $v !== null && $v !== []) !== [] ? 'list' : 'calendar'));
 $filterActive = array_filter($filters, static fn ($v): bool => $v !== '' && $v !== []) !== [];
 ?>
@@ -117,18 +120,18 @@ $fcLocale = strtolower(Lang::locale()) === 'pt-br' ? 'pt-br' : 'en';
 
 <div data-tab-panel="list" <?= $tab === 'list' ? '' : 'hidden' ?>>
 <section class="tiles">
-    <?php foreach ($statuses as $status): ?>
+    <?php foreach ($listStatuses as $status): ?>
         <a class="tile <?= $filters['status'] === [$status] ? 'active' : '' ?>"
-           href="<?= e(url('/content?' . (in_array($status, $archivedStatuses, true) ? 'tab=archived&' : '') . 'status=' . $status)) ?>">
+           href="<?= e(url('/content?status=' . $status)) ?>">
             <span class="tile-value"><?= (int) ($counts[$status] ?? 0) ?></span>
             <span class="tile-label"><?= e(code_label('stream_status', $status)) ?></span>
         </a>
     <?php endforeach; ?>
 
-    <span class="tile" title="<?= e(__('ui.label.embargoed_hint')) ?>">
+    <a class="tile" href="<?= e(url('/embargoes')) ?>" title="<?= e(__('ui.label.embargoed_hint')) ?>">
         <span class="tile-value"><?= (int) $embargoed ?></span>
         <span class="tile-label"><?= e(__('ui.label.embargoed')) ?></span>
-    </span>
+    </a>
 
     <a class="tile <?= $filters['dated'] === 'undated' ? 'active' : '' ?>"
        href="<?= e(url('/content?dated=undated')) ?>" title="<?= e(__('ui.label.undated_hint')) ?>">
@@ -136,23 +139,25 @@ $fcLocale = strtolower(Lang::locale()) === 'pt-br' ? 'pt-br' : 'en';
         <span class="tile-label"><?= e(__('ui.label.undated')) ?></span>
     </a>
 
-    <span class="tile" title="<?= e(__('ui.label.conflicts_hint')) ?>">
+    <a class="tile <?= $filters['show'] === 'conflicts' ? 'active' : '' ?>"
+       href="<?= e(url('/content?show=conflicts')) ?>" title="<?= e(__('ui.label.conflicts_hint')) ?>">
         <span class="tile-value <?= $warningTotal > 0 ? 'danger' : '' ?>"><?= (int) $warningTotal ?></span>
         <span class="tile-label"><?= e(__('ui.label.conflicts')) ?></span>
-    </span>
+    </a>
 
-    <span class="tile total">
+    <a class="tile total <?= $filters['show'] === 'week' ? 'active' : '' ?>" href="<?= e(url('/content?show=week')) ?>">
         <span class="tile-value"><?= $thisWeek ?></span>
         <span class="tile-label"><?= e(__('ui.label.this_week')) ?></span>
-    </span>
+    </a>
 </section>
 
 <form class="card filters" method="get" action="<?= e(url('/content')) ?>" data-filters>
     <input type="hidden" name="tab" value="list">
+    <?php if ($filters['show'] !== ''): ?><input type="hidden" name="show" value="<?= e($filters['show']) ?>"><?php endif; ?>
     <?= View::partial('partials/filter_search', ['value' => $filters['q']]) ?>
     <?= View::partial('partials/filter_select', [
         'name' => 'status', 'label' => __('ui.field.status'), 'selected' => $filters['status'],
-        'options' => array_combine($statuses, array_map(static fn ($s) => code_label('stream_status', $s), $statuses)),
+        'options' => array_combine($listStatuses, array_map(static fn ($s) => code_label('stream_status', $s), $listStatuses)),
     ]) ?>
     <?= View::partial('partials/filter_select', [
         'name' => 'platform', 'label' => __('ui.field.platform'), 'selected' => $filters['platform'],
@@ -351,7 +356,14 @@ $fcLocale = strtolower(Lang::locale()) === 'pt-br' ? 'pt-br' : 'en';
         <h2><?= e(__('ui.label.tab_archived')) ?> (<?= count($archivedRows) ?>)</h2>
     </div>
     <p class="muted small"><?= e(__('ui.label.archived_hint')) ?></p>
-    <?php $rows = $archivedRows; $archivedSet = true; require __DIR__ . '/list_table.php'; ?>
+    <form class="filters archive-search" method="get" action="<?= e(url('/content')) ?>" data-filters>
+        <input type="hidden" name="tab" value="archived">
+        <?= View::partial('partials/filter_search', ['value' => $archiveSearch, 'name' => 'aq']) ?>
+        <?= View::partial('partials/filter_actions', ['clear' => '/content?tab=archived', 'active' => $archiveSearch !== '']) ?>
+    </form>
+    <?php if ($archivedRows === [] && $archiveSearch !== ''): ?>
+        <p class="empty"><?= e(__('ui.label.archive_no_match')) ?></p>
+    <?php else: $rows = $archivedRows; $archivedSet = true; require __DIR__ . '/list_table.php'; endif; ?>
 </section>
 </div>
 

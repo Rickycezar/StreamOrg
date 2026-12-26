@@ -722,13 +722,13 @@ final class ChatBot
      * or the defaults when never saved: off, nobody on the list, waiting
      * 30 minutes with 10 viewers or 60 minutes whatever the count.
      *
-     * @return array{enabled: bool, logins: list<string>, on_raid: bool, twitch_shoutout: bool, wait_twitch: bool, message: string,
+     * @return array{enabled: bool, logins: list<string>, on_raid: bool, twitch_shoutout: bool, wait_twitch: bool, message: string, message_overlay: ?int,
      *               min_minutes: int, min_viewers: int, max_minutes: int}
      */
     public static function autoShoutouts(int $userId): array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT is_enabled, array_to_json(logins) AS logins, on_raid, twitch_shoutout, wait_twitch, message, min_minutes, min_viewers, max_minutes
+            'SELECT is_enabled, array_to_json(logins) AS logins, on_raid, twitch_shoutout, wait_twitch, message, message_overlay_id, min_minutes, min_viewers, max_minutes
                FROM bot_auto_shoutouts WHERE user_id = ?'
         );
         $stmt->execute([$userId]);
@@ -736,7 +736,7 @@ final class ChatBot
 
         if ($row === false) {
             return ['enabled' => false, 'logins' => [], 'on_raid' => false, 'twitch_shoutout' => false, 'wait_twitch' => false,
-                    'message' => __('ui.auto_shoutout.default_message')] + self::AUTO_SHOUTOUT_LIMITS;
+                    'message' => __('ui.auto_shoutout.default_message'), 'message_overlay' => null] + self::AUTO_SHOUTOUT_LIMITS;
         }
 
         return [
@@ -746,10 +746,29 @@ final class ChatBot
             'twitch_shoutout' => (bool) $row['twitch_shoutout'],
             'wait_twitch'     => (bool) $row['wait_twitch'],
             'message'         => (string) $row['message'],
+            'message_overlay' => $row['message_overlay_id'] !== null ? (int) $row['message_overlay_id'] : null,
             'min_minutes'     => (int) $row['min_minutes'],
             'min_viewers'     => (int) $row['min_viewers'],
             'max_minutes'     => (int) $row['max_minutes'],
         ];
+    }
+
+    /**
+     * A streamer's shoutout overlays that have a chat reply, whose reply the
+     * automatic shoutout can use as its message.
+     *
+     * @return list<array{id: int, name: string, reply: string, enabled: bool}>
+     */
+    public static function shoutoutOverlays(int $userId): array
+    {
+        $stmt = Database::connection()->prepare(
+            "SELECT id, name, settings->>'bot_reply' AS reply, is_enabled FROM overlays
+              WHERE user_id = ? AND type = 'shoutout' AND coalesce(settings->>'bot_reply', '') <> ''
+              ORDER BY created_at, id"
+        );
+        $stmt->execute([$userId]);
+
+        return array_map(static fn (array $r): array => ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'reply' => (string) $r['reply'], 'enabled' => (bool) $r['is_enabled']], $stmt->fetchAll());
     }
 
     /**
@@ -821,8 +840,12 @@ final class ChatBot
      * @throws UserError
      */
     public static function saveAutoShoutouts(int $userId, bool $enabled, string $logins, bool $onRaid, bool $twitchShoutout, string $message,
-                                             array $limits = self::AUTO_SHOUTOUT_LIMITS, bool $waitTwitch = false): void
+                                             array $limits = self::AUTO_SHOUTOUT_LIMITS, bool $waitTwitch = false, ?int $messageOverlay = null): void
     {
+        if ($messageOverlay !== null && !in_array($messageOverlay, array_column(self::shoutoutOverlays($userId), 'id'), true)) {
+            $messageOverlay = null;
+        }
+
         $limits = self::autoShoutoutLimits($limits);
 
         $list = [];
@@ -852,13 +875,14 @@ final class ChatBot
         }
 
         Database::connection()->prepare(
-            'INSERT INTO bot_auto_shoutouts (user_id, is_enabled, logins, on_raid, twitch_shoutout, message, min_minutes, min_viewers, max_minutes, wait_twitch)
-             VALUES (?, ?, CAST(? AS text[]), ?, ?, ?, ?, ?, ?, ?)
+            'INSERT INTO bot_auto_shoutouts (user_id, is_enabled, logins, on_raid, twitch_shoutout, message, min_minutes, min_viewers, max_minutes, wait_twitch, message_overlay_id)
+             VALUES (?, ?, CAST(? AS text[]), ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (user_id) DO UPDATE SET is_enabled = EXCLUDED.is_enabled, logins = EXCLUDED.logins, on_raid = EXCLUDED.on_raid,
                     twitch_shoutout = EXCLUDED.twitch_shoutout, message = EXCLUDED.message, min_minutes = EXCLUDED.min_minutes,
-                    min_viewers = EXCLUDED.min_viewers, max_minutes = EXCLUDED.max_minutes, wait_twitch = EXCLUDED.wait_twitch, updated_at = now()'
+                    min_viewers = EXCLUDED.min_viewers, max_minutes = EXCLUDED.max_minutes, wait_twitch = EXCLUDED.wait_twitch,
+                    message_overlay_id = EXCLUDED.message_overlay_id, updated_at = now()'
         )->execute([$userId, $enabled ? 'true' : 'false', pg_text_array(array_keys($list)), $onRaid ? 'true' : 'false', $twitchShoutout ? 'true' : 'false',
-                    mb_substr($message, 0, 300), $limits['min_minutes'], $limits['min_viewers'], $limits['max_minutes'], $waitTwitch ? 'true' : 'false']);
+                    mb_substr($message, 0, 300), $limits['min_minutes'], $limits['min_viewers'], $limits['max_minutes'], $waitTwitch ? 'true' : 'false', $messageOverlay]);
 
         self::notify();
     }

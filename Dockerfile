@@ -35,7 +35,7 @@ COPY docker/php.ini "$PHP_INI_DIR/conf.d/zz-streamorg.ini"
 
 # Apache: document root is public/, everything else unreachable over HTTP.
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
-RUN a2enmod headers \
+RUN a2enmod headers rewrite \
  && sed -ri 's/^ServerTokens .*/ServerTokens Prod/; s/^ServerSignature .*/ServerSignature Off/' \
         /etc/apache2/conf-available/security.conf
 

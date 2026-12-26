@@ -70,6 +70,8 @@ final class UserSessions
             ->execute([$userId, hash('sha256', $token), self::ip(), self::agent()]);
 
         $_SESSION[self::TOKEN] = $token;
+
+        SecurityLog::event('login', 'login', $userId);
     }
 
     /**

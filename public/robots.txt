@@ -1,0 +1,7 @@
+# StreamOrg: personal links and overlays are not for search engines.
+User-agent: *
+Disallow: /claim
+Disallow: /overlay/
+Disallow: /me
+Disallow: /password
+Disallow: /email

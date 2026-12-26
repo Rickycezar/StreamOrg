@@ -24,6 +24,16 @@ export function holdsRole(roles, badges) {
     return roles.some((role) => (ROLE_BADGES[role] || []).some((badge) => badge in badges));
 }
 
+/**
+ * A big watch streak: one on the big list, or (bigEvery) every that many
+ * past the list's highest, as the overlay page decides it.
+ */
+export function isBigStreak(rule, count) {
+    if (rule.big.has(count)) return true;
+    const top = rule.big.size ? Math.max(...rule.big) : 0;
+    return rule.bigEvery > 0 && count > top && (count - top) % rule.bigEvery === 0;
+}
+
 export class OverlayReplies {
     constructor() {
         this.alerts = new Map();
@@ -65,6 +75,7 @@ export class OverlayReplies {
                     reply: String(settings.bot_reply || ''),
                     replyBig: String(settings.bot_reply_big || ''),
                     big: new Set((settings.big_streaks || []).map(Number)),
+                    bigEvery: Number(settings.big_every) || 0,
                 });
             }
         }
@@ -109,7 +120,7 @@ export class OverlayReplies {
         const rule = this.streaks.get(userId);
         if (!rule) return null;
 
-        const text = rule.big.has(Number(count)) ? rule.replyBig : rule.reply;
+        const text = isBigStreak(rule, Number(count)) ? rule.replyBig : rule.reply;
         return text.trim() ? text : null;
     }
 }

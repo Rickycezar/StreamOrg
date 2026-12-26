@@ -271,6 +271,8 @@ final class TwitchPush
             throw new UserError(__('ui.planned_stream.error_not_live'));
         }
 
+        LiveTracker::trimOverrun($streamId);
+
         $planned = $start !== null ? PlannedStreams::holding($userId, (string) $start) : null;
         $sent = null;
         $error = null;

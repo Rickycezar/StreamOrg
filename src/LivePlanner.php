@@ -45,6 +45,9 @@ final class LivePlanner
 
     private static ?int $focus = null;
 
+    /** @var array<int,string> the "of" forms of the names below (see nameOf) */
+    private static array $namesOf = [];
+
     /** @var array<int,string> the streams' names as asked, while the ways out are tried */
     private static array $names = [];
     private static bool $trying = false;
@@ -323,6 +326,24 @@ final class LivePlanner
         return $title !== '' ? '“' . $title . '”' : sprintf(__('ui.live_conflict.unnamed'), fmt_datetime((string) $live['starts_at'], 'd/m H:i'));
     }
 
+    /** Names the content a change is about, for the overlap window's message (the first one named stays). */
+    public static function focus(int $contentId): void
+    {
+        self::$focus ??= $contentId;
+    }
+
+    /** A stream's name after "of" ("of “Night”", "of the stream at 22/12 19:00"), for the languages that join the two. */
+    public static function nameOf(array $live): string
+    {
+        if (isset($live['id'], self::$namesOf[(int) $live['id']])) {
+            return self::$namesOf[(int) $live['id']];
+        }
+
+        return trim((string) ($live['title'] ?? '')) !== ''
+            ? sprintf(__('ui.live_conflict.of_named'), self::name($live))
+            : sprintf(__('ui.live_conflict.of_unnamed'), fmt_datetime((string) $live['starts_at'], 'd/m H:i'));
+    }
+
     private static function attempt(int $userId, array $choices, callable $action, ?callable $after = null): mixed
     {
         return Database::transaction(static function (PDO $pdo) use ($userId, $choices, $action, $after): mixed {
@@ -355,7 +376,8 @@ final class LivePlanner
     private static function options(int $userId, array $choices, callable $action, array $info): array
     {
         self::$trying = true;
-        self::$names  = array_column($info['asked'], 'name', 'id');
+        self::$names   = array_column($info['asked'], 'name', 'id');
+        self::$namesOf = array_column($info['asked'], 'of', 'id');
         $options = [];
 
         try {
@@ -388,7 +410,8 @@ final class LivePlanner
             }
         } finally {
             self::$trying = false;
-            self::$names  = [];
+            self::$names   = [];
+            self::$namesOf = [];
         }
 
         return $options;
@@ -468,8 +491,10 @@ final class LivePlanner
      */
     private static function join(PDO $pdo, int $userId, array $keep, array $drop): int
     {
-        $start = min($keep['s'], $drop['s']);
-        $end   = max($keep['e'], $drop['e']);
+        [$ks, $ke] = self::fittedSpan($pdo, $userId, $keep);
+        [$ds, $de] = self::fittedSpan($pdo, $userId, $drop);
+        $start = min($ks, $ds);
+        $end   = max($ke, $de);
 
         if ($end - $start > self::MAX_SECONDS) {
             throw new UserError(sprintf(__('ui.live_conflict.cannot_join_long'), PlannedStreams::MAX_DAYS));
@@ -485,6 +510,30 @@ final class LivePlanner
         )->execute([$start, $end, $drop['auto'] ? 'true' : 'false', $drop['fitted'] ? 'true' : 'false', $keep['id']]);
 
         return $keep['id'];
+    }
+
+    /**
+     * A stream's span as epoch seconds; an automatic one's is that of its
+     * contents (its stored span may not have caught up with a change yet).
+     *
+     * @return array{0:int, 1:int}
+     */
+    private static function fittedSpan(PDO $pdo, int $userId, array $live): array
+    {
+        if (!$live['auto']) {
+            return [(int) $live['s'], (int) $live['e']];
+        }
+
+        $stmt = $pdo->prepare(
+            "SELECT min(extract(epoch FROM s.scheduled_start))::bigint AS s,
+                    max(extract(epoch FROM s.scheduled_start + make_interval(mins => coalesce(s.planned_minutes, u.content_minutes))))::bigint AS e
+               FROM streams s JOIN users u ON u.id = s.user_id
+              WHERE s.id = ANY(CAST(? AS bigint[]))"
+        );
+        $stmt->execute([pg_int_array(self::track($pdo, $userId, $live))]);
+        $row = $stmt->fetch();
+
+        return $row && $row['s'] !== null ? [(int) $row['s'], (int) $row['e']] : [(int) $live['s'], (int) $live['e']];
     }
 
     private static function liveWhere(PDO $pdo, int $userId, string $where, array $params): ?array
@@ -527,8 +576,8 @@ final class LivePlanner
         return [
             'title'   => __('ui.live_conflict.title'),
             'message' => self::message($pdo, $earlier, $later, $changed),
-            'earlier' => ['id' => $earlier['id'], 'name' => self::name($earlier)],
-            'later'   => ['id' => $later['id'], 'name' => self::name($later)],
+            'earlier' => ['id' => $earlier['id'], 'name' => self::name($earlier), 'of' => self::nameOf($earlier)],
+            'later'   => ['id' => $later['id'], 'name' => self::name($later), 'of' => self::nameOf($later)],
             'changed' => $changed,
             'focus'   => self::$focus,
             'overlap' => [self::wall(max($earlier['s'], $later['s'])), self::wall(min($earlier['e'], $later['e']))],
@@ -600,6 +649,7 @@ final class LivePlanner
             $out[(int) $live['id']] = [
                 'id'       => (int) $live['id'],
                 'name'     => self::name($live),
+                'of'       => self::nameOf($live),
                 'own'      => $live['title'] !== null || $live['category_name'] !== null || (int) $live['tag_count'] > 0 || $live['pin_message'] !== null,
                 'auto'     => (bool) $live['auto'],
                 'start'    => ContentController::toWall((string) $live['starts_at']),
@@ -634,6 +684,14 @@ final class LivePlanner
             }
         }
 
+        foreach ($out as &$live) {
+            if ($live['auto'] && $live['contents'] !== []) {
+                $live['start'] = min(array_column($live['contents'], 'start'));
+                $live['end']   = max(array_column($live['contents'], 'end'));
+            }
+        }
+        unset($live);
+
         return array_values($out);
     }
 
@@ -642,8 +700,8 @@ final class LivePlanner
         return match ($choice) {
             'push_earlier' => sprintf(__('ui.live_conflict.push_earlier'), $info['earlier']['name']),
             'push_later'   => sprintf(__('ui.live_conflict.push_later'), $info['later']['name']),
-            'join_earlier' => sprintf(__('ui.live_conflict.join_keep'), $info['earlier']['name']),
-            'join_later'   => sprintf(__('ui.live_conflict.join_keep'), $info['later']['name']),
+            'join_earlier' => sprintf(__('ui.live_conflict.join_keep'), $info['earlier']['of']),
+            'join_later'   => sprintf(__('ui.live_conflict.join_keep'), $info['later']['of']),
         };
     }
 
@@ -676,9 +734,13 @@ final class LivePlanner
                 );
             }
 
-            $lines[] = __('ui.live_conflict.contents_follow');
+            $moves = self::contentMoves($info['asked'], $after);
 
-            return $lines;
+            if ($lines !== [] && $moves === []) {
+                $lines[] = __('ui.live_conflict.contents_follow');
+            }
+
+            return array_map([self::class, 'sentence'], array_merge($lines, $moves));
         }
 
         [$keepId, $dropId] = $choice === 'join_earlier' ? [$info['earlier']['id'], $info['later']['id']] : [$info['later']['id'], $info['earlier']['id']];
@@ -690,7 +752,7 @@ final class LivePlanner
             $lines[] = $was !== null && ($was['start'] !== $kept['start'] || $was['end'] !== $kept['end'])
                 ? sprintf(__('ui.live_conflict.joined_span_was'), $kept['name'], self::span($kept['start'], $kept['end']), self::span($was['start'], $was['end']))
                 : sprintf(__('ui.live_conflict.joined_span'), $kept['name'], self::span($kept['start'], $kept['end']));
-            $lines[] = sprintf(__('ui.live_conflict.joined_keeps'), $kept['name']);
+            $lines[] = sprintf(__('ui.live_conflict.joined_keeps'), $kept['of']);
         }
 
         if ($dropped !== null) {
@@ -703,18 +765,74 @@ final class LivePlanner
             $items = $kept['contents'];
 
             for ($i = 1, $n = count($items); $i < $n; $i++) {
-                if (strtotime($items[$i]['start']) < strtotime($items[$i - 1]['end'])) {
-                    $lines[] = sprintf(
-                        __('ui.live_conflict.clash'),
-                        '“' . $items[$i - 1]['title'] . '”',
-                        '“' . $items[$i]['title'] . '”',
-                        self::span($items[$i]['start'], min($items[$i - 1]['end'], $items[$i]['end']))
-                    );
+                for ($j = 0; $j < $i; $j++) {
+                    if (strtotime($items[$i]['start']) < strtotime($items[$j]['end'])) {
+                        $lines[] = sprintf(
+                            __('ui.live_conflict.clash'),
+                            '“' . $items[$j]['title'] . '”',
+                            '“' . $items[$i]['title'] . '”',
+                            self::span($items[$i]['start'], min($items[$j]['end'], $items[$i]['end']))
+                        );
+                    }
                 }
             }
         }
 
+        return array_map([self::class, 'sentence'], $lines);
+    }
+
+    /**
+     * The contents a way out moves otherwise than their stream (or whose
+     * stream does not move), in words.
+     *
+     * @return list<string>
+     */
+    private static function contentMoves(array $before, array $after): array
+    {
+        $was = [];
+
+        foreach ($before as $live) {
+            foreach ($live['contents'] as $content) {
+                $was[$content['id']] = $content;
+            }
+        }
+
+        $beforeLives = array_column($before, null, 'id');
+        $lines = [];
+
+        foreach ($after as $live) {
+            $old = $beforeLives[$live['id']] ?? null;
+            $liveShift = $old !== null ? strtotime($live['start']) - strtotime($old['start']) : null;
+
+            foreach ($live['contents'] as $content) {
+                $prev = $was[$content['id']] ?? null;
+
+                if ($prev === null || $prev['start'] === $content['start']) {
+                    continue;
+                }
+
+                $shift = strtotime($content['start']) - strtotime($prev['start']);
+
+                if ($shift === $liveShift) {
+                    continue;
+                }
+
+                $lines[] = sprintf(
+                    __($shift < 0 ? 'ui.live_conflict.moves_earlier' : 'ui.live_conflict.moves_later'),
+                    '“' . $content['title'] . '”',
+                    self::duration(abs($shift)),
+                    self::span($content['start'], $content['end'])
+                );
+            }
+        }
+
         return $lines;
+    }
+
+    /** A line of the popup with its first letter in capitals (names like "the stream at…" lead some). */
+    private static function sentence(string $line): string
+    {
+        return mb_strtoupper(mb_substr($line, 0, 1)) . mb_substr($line, 1);
     }
 
     /** "22/12 18:30–21:00", or "22/12 23:00–23/12 02:00" over midnight (12/22 in English). */

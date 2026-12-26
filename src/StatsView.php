@@ -192,11 +192,12 @@ final class StatsView
     /**
      * When the channel is live, weekday × hour: each cell's shade is the
      * time live in that hour of the week, its tooltip the average viewers
-     * ($cell: the tooltip's text, with the hours and the viewers).
+     * ($cell: the tooltip's text, with the hours and the viewers; $format:
+     * how the first number is shown, for maps of counts rather than hours).
      *
      * @param array{hours:array<int, array<int, float>>, viewers:array<int, array<int, float>>, max:float} $heat
      */
-    public static function heatmap(array $heat, string $cell = 'ui.channel_stats.heat_cell', string $empty = 'ui.channel_stats.no_lives'): string
+    public static function heatmap(array $heat, string $cell = 'ui.channel_stats.heat_cell', string $empty = 'ui.channel_stats.no_lives', string $format = 'hours'): string
     {
         if ($heat['max'] <= 0) {
             return '<p class="empty small">' . e(__($empty)) . '</p>';
@@ -216,7 +217,7 @@ final class StatsView
                 $hours = $heat['hours'][$day][$h];
                 $level = $hours > 0 ? max(0.12, $hours / $heat['max']) : 0;
                 $title = __('ui.weekday_short.' . ($day === 0 ? 7 : $day)) . ' ' . sprintf('%02d:00', $h) . ' — '
-                    . ($hours > 0 ? sprintf(__($cell), self::num($hours, 'hours'), self::num($heat['viewers'][$day][$h], 'dec')) : __('ui.channel_stats.heat_empty'));
+                    . ($hours > 0 ? sprintf(__($cell), self::num($hours, $format), self::num($heat['viewers'][$day][$h], 'dec')) : __('ui.channel_stats.heat_empty'));
                 $html .= '<span class="heat-cell" style="--level:' . round($level, 3) . '" title="' . e($title) . '"></span>';
             }
         }

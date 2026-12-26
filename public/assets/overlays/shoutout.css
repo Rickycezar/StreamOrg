@@ -19,7 +19,6 @@
  * light sweeps across once). The .so-backdrop layer is the card or the
  * banner; classic hides it. The .pastel-deco layer only shows in "pastel".
  */
-@import url('https://fonts.googleapis.com/css2?family=Varela+Round&family=Fredoka+One&family=Outfit:wght@500;700;800&family=Audiowide&family=Montserrat:wght@700;800;900&family=Nunito:wght@700;800&display=swap');
 
 * {
     box-sizing: border-box;

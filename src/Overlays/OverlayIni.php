@@ -495,7 +495,7 @@ final class OverlayIni
             case 'list':
                 if (($field['items'] ?? '') === 'int') {
                     foreach (preg_split('/[\s,;]+/', $value) ?: [] as $item) {
-                        if ($item !== '' && !preg_match('/^\d{1,6}$/', $item)) {
+                        if ($item !== '' && (!preg_match('/^\d{1,6}$/', $item) || (isset($field['choices']) && !in_array((int) $item, $field['choices'], true)))) {
                             $warn($no, 'bad_list_item', $item);
                         }
                     }

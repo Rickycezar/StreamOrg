@@ -11,10 +11,14 @@ declare(strict_types=1);
  * clears the account's failures.
  *
  * Call wait() before verifying a password and refuse while it is above
- * zero; call record() with the outcome afterwards.
+ * zero; call record() with the outcome afterwards. What was typed is kept
+ * only as a keyed code (SecurityLog::code), never as text.
  */
 final class AuthThrottle
 {
+    /** Forms counted on every send, not only on a wrong answer: not failed sign-ins for the security log. */
+    private const REQUESTS = ['signup', 'reset'];
+
     private const WINDOW_MINUTES = 15;
     private const SUBJECT_LIMIT  = 5;
     private const IP_LIMIT       = 30;
@@ -32,7 +36,7 @@ final class AuthThrottle
               WHERE scope = ? AND subject = ? AND NOT succeeded
                 AND attempted_at > now() - make_interval(mins => ?)"
         );
-        $stmt->execute([$scope, $subject, self::WINDOW_MINUTES]);
+        $stmt->execute([$scope, SecurityLog::code($subject), self::WINDOW_MINUTES]);
         $row = $stmt->fetch();
 
         $wait = 0;
@@ -69,11 +73,15 @@ final class AuthThrottle
         $pdo = Database::connection();
 
         $pdo->prepare('INSERT INTO auth_attempts (scope, subject, ip, succeeded) VALUES (?, ?, ?, ?)')
-            ->execute([$scope, $subject, client_ip(), $succeeded ? 'true' : 'false']);
+            ->execute([$scope, SecurityLog::code($subject), client_ip(), $succeeded ? 'true' : 'false']);
+
+        if (!$succeeded && !in_array($scope, self::REQUESTS, true)) {
+            SecurityLog::event('failed', $scope, null, $subject);
+        }
 
         if ($succeeded) {
             $pdo->prepare('DELETE FROM auth_attempts WHERE scope = ? AND subject = ? AND NOT succeeded')
-                ->execute([$scope, $subject]);
+                ->execute([$scope, SecurityLog::code($subject)]);
         }
 
         if (random_int(1, 50) === 1) {

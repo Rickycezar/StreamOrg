@@ -4,7 +4,8 @@
  * one person on Twitch, without a giveaway. They get a claim link, as a
  * giveaway winner would (see Giveaways::giveDirect and giveCustom). The
  * choice is made in the shared key picker, single choice, with its tabs
- * and quick filters; the vault's Give button picks its key at once.
+ * and quick filters; the vault's Give button picks its key at once. The
+ * person comes first, above the long picker, so it is never scrolled away.
  *
  * @var list<array> $rows KeyPicker::rows(…, 'prize') @var list<array> $custom CustomPrizes::available()
  */
@@ -12,7 +13,6 @@
 <form id="give-key" method="post" action="<?= e(url('/keys/give')) ?>" class="subform hidden" autocomplete="off">
     <?= Csrf::field() ?>
     <p class="muted small"><?= e(__('ui.message.give_key_explain')) ?></p>
-    <?= View::partial('partials/key_pick', ['rows' => $rows, 'name' => 'key_id', 'custom' => $custom, 'customName' => 'custom_id', 'single' => true]) ?>
     <div class="twitch-pick" data-twitch-pick data-search-url="<?= e(url('/giveaways/winners/search')) ?>" data-empty="<?= e(__('ui.label.picker_none')) ?>">
         <label>
             <span><?= e(__('ui.field.twitch_user')) ?></span>
@@ -26,6 +26,7 @@
         </div>
         <div class="cast-add-results twitch-pick-results" data-twitch-pick-results></div>
     </div>
+    <?= View::partial('partials/key_pick', ['rows' => $rows, 'name' => 'key_id', 'custom' => $custom, 'customName' => 'custom_id', 'single' => true]) ?>
     <label>
         <span><?= e(__('ui.field.claim_days')) ?></span>
         <span class="input-suffix">

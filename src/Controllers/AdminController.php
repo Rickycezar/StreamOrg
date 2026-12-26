@@ -8,12 +8,16 @@ final class AdminController
     {
         Auth::requireAdmin();
 
+        $usage    = new UsageStats(30, UsageController::admins());
+        $activity = ['active_week' => $usage->activeSince(7)] + AdminOverview::activity();
+
         View::render('admin/index', [
             'attention' => AdminOverview::attention(),
-            'activity'  => AdminOverview::activity(),
+            'activity'  => $activity,
             'accounts'  => AdminOverview::newestAccounts(),
             'latest'    => AdminOverview::latest(),
             'providers' => Providers::all(),
+            'usage'     => $usage,
         ], __('ui.nav.admin'));
     }
 

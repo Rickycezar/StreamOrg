@@ -55,6 +55,9 @@ final class GameFiles
                 return true;
             }
 
+            $channel = strtolower(is_string($_GET['channel'] ?? null) ? $_GET['channel'] : '');
+            UsageLog::count('game_profiles', $m[1] . ':' . (preg_match('/^[a-z0-9_]{1,25}$/', $channel) ? $channel : ''), count($answer));
+
             header('Cache-Control: public, max-age=60');
             echo json_encode(['profiles' => $answer]);
             return true;

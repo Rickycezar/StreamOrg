@@ -10,6 +10,16 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
+## 0.8.4 — 2026-12-23
+
+Needs migration 102 (StreamOrg 0.20.2, released first).
+
+### Added
+- Watch streaks: the big reply also goes every "big alert again" streams
+  after the highest big streak, as the overlay shows it.
+- Automatic shoutouts use the chosen shoutout overlay's chat reply when
+  the streamer picked one.
+
 ## 0.8.3 — 2026-12-21
 
 Needs migration 097 (StreamOrg 0.19.3, released first).

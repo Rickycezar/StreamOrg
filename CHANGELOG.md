@@ -5,6 +5,94 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.21.1 — 2026-12-25
+
+### Added
+- Administration → Usage → Security: suspicious addresses (several
+  different names, or many tries on the same one), names that are real
+  accounts, and what scanners look for.
+- `robots.txt`, keeping personal links and overlays out of search engines.
+- A link to the source code in the landing page's footer.
+
+### Changed
+- A name typed in a failed sign-in that is no account's is encrypted and
+  erased after a day, unless its address proves suspicious.
+
+### Fixed
+- Requests for missing `.php` files reach the security log.
+- Two tables of the security screen ran off the screen on phones.
+
+## 0.21.0 — 2026-12-25
+
+### Added
+- Administration → Usage: how StreamOrg is used, by section (overview,
+  planning, chat bot, vault, giveaways, game, access, security), with
+  charts that open a day's detail and a switch to include administrators.
+- Page visits are counted per area and day, on StreamOrg's own server.
+- Sign-ins and failed sign-ins are kept for 90 days, to protect accounts.
+
+### Changed
+- The privacy policy is clearer and more complete, and the text shown
+  before deleting a viewer profile says which histories remain.
+- Overlay fonts are served by StreamOrg instead of Google Fonts.
+
+## 0.20.2 — 2026-12-23
+
+### Fixed
+- The stream form dims while it saves, and the calendar dims while it
+  loads or saves, so nothing is clicked twice meanwhile.
+- Watch streak overlay: big streaks are picked from the numbers Twitch
+  announces (3, 7, 10, then every 5); other numbers never showed.
+
+### Added
+- Watch streak overlay: "Big alert again" repeats the big alert every
+  5 to 50 streams after the highest big streak.
+- Automatic shoutouts: the message can be a shoutout overlay's chat
+  reply instead of its own text.
+- Twitch tags and the big streak picker share the same chip look.
+
+## 0.20.1 — 2026-12-23
+
+### Fixed
+- "Give a key": the viewer field comes first, above the list of keys,
+  so it is never scrolled out of sight.
+- Custom prizes: the gap between a prize's status and its buttons in the
+  table is gone.
+
+## 0.20.0 — 2026-12-23
+
+### Added
+- Streams group contents: every dated content belongs to a stream on the
+  calendar. Streams planned by hand keep their title, category, tags and
+  fixed message; the others are made around their contents and go away
+  when empty. Two streams never overlap.
+- When a change would make two streams overlap, a window shows four ways
+  out (move one earlier, move the other later, or join them keeping
+  either one's details), each with a picture of the result.
+- The calendar's Streams view: reorder a stream's contents, drag them
+  between streams, to a free day or back to the undated list. On phones
+  an undated item drags after a long press, so swiping still scrolls.
+- The stream form: Twitch category (Just Chatting by default), a tag
+  picker with suggestions from the channel, past streams and the
+  category, and one-click buttons to reuse the last title and fixed
+  message. Profile → Defaults has a "New streams" card for these.
+- Home panel: choose which of today's streams a content goes into, and
+  send any stream to Twitch. A stream that ran past its planned end
+  stays listed while it still has planned content.
+- Going over time on Twitch: while a content is still live past its
+  planned end, it grows, and what comes after it moves later, pushing
+  the next streams as far as needed. When it ends, it is cut back to its
+  real end.
+- Game details: synopsis, Steam news, developers, publishers and price.
+- Content page: an Archived tab with its own search; the "Date
+  conflicts" and "Next 7 days" tiles now filter the list.
+
+### Changed
+- The content list no longer has Cancelled and Finished filters; those
+  contents are in the Archived tab.
+- Counters can count per stream, and finished contents keep their
+  numbers.
+
 ## 0.19.3 — 2026-12-21
 
 ### Changed

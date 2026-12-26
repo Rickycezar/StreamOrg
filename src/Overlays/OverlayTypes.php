@@ -12,7 +12,8 @@ declare(strict_types=1);
  *   select           one of options
  *   toggle           on or off
  *   command          a chat command word, without the "!" ('' for none)
- *   list             several items (items: int, login, word or text)
+ *   list             several items (items: int, login, word or text; choices:
+ *                    the only values allowed, picked from a list)
  *   roles            who may use a command: broadcaster, mod, vip, subscriber, everyone
  *   sound            {asset, segment, volume, start, duration, fade_in, fade_out}
  *                    from the media library (start and duration override
@@ -41,6 +42,23 @@ declare(strict_types=1);
 final class OverlayTypes
 {
     public const ROLES = ['broadcaster', 'mod', 'vip', 'subscriber', 'everyone'];
+
+    /** Watch streak: after the highest big streak, the big alert again every this many (0: never). */
+    public const BIG_EVERY = ['0', '5', '10', '15', '20', '25', '30', '35', '40', '45', '50'];
+
+    /** The highest watch streak offered as a big one. */
+    public const STREAK_MAX = 1000;
+
+    /**
+     * The watch streaks Twitch announces in chat (3, 7, 10, then every 5),
+     * the only ones a big streak can be.
+     *
+     * @return list<int>
+     */
+    public static function streakChoices(): array
+    {
+        return [3, 7, ...range(10, self::STREAK_MAX, 5)];
+    }
 
     /** Options of a sound beyond the file, with their Portuguese names in the advanced text. */
     public const SOUND_OPTIONS = [
@@ -128,7 +146,8 @@ final class OverlayTypes
                     'music_fade'           => ['kind' => 'number', 'min' => 0, 'max' => 30, 'step' => 0.1, 'default' => 1.5, 'pt' => 'fade_da_musica', 'advanced' => true],
                     'sound_normal'         => ['kind' => 'sound', 'pt' => 'som_normal'],
                     'sound_big'            => ['kind' => 'sound', 'pt' => 'som_grande'],
-                    'big_streaks'          => ['kind' => 'list', 'items' => 'int', 'max_items' => 50, 'default' => [10, 20, 30, 60, 100, 150, 200, 250], 'pt' => 'sequencias_grandes'],
+                    'big_streaks'          => ['kind' => 'list', 'items' => 'int', 'choices' => self::streakChoices(), 'max_items' => 50, 'default' => [10, 20, 30, 60, 100, 150, 200, 250], 'pt' => 'sequencias_grandes'],
+                    'big_every'            => ['kind' => 'select', 'options' => self::BIG_EVERY, 'default' => '0', 'pt' => 'repetir_grande_a_cada'],
                     'user_sounds_sub_only' => ['kind' => 'toggle', 'default' => false, 'pt' => 'som_so_para_inscritos', 'advanced' => true],
                     'show_message'         => ['kind' => 'toggle', 'default' => true, 'pt' => 'mostrar_mensagem'],
                     'bot_reply'            => ['kind' => 'text', 'max' => 300, 'pt' => 'resposta_do_bot', 'bot' => true],
@@ -451,7 +470,7 @@ final class OverlayTypes
         foreach ($items as $item) {
             $item = trim(is_scalar($item) ? (string) $item : '');
             $item = match ($field['items'] ?? 'text') {
-                'int'   => preg_match('/^\d{1,6}$/', $item) && (int) $item > 0 ? (int) $item : null,
+                'int'   => preg_match('/^\d{1,6}$/', $item) && (int) $item > 0 && (!isset($field['choices']) || in_array((int) $item, $field['choices'], true)) ? (int) $item : null,
                 'login' => preg_match('/^@?([a-z0-9_]{1,25})$/i', $item, $m) ? strtolower($m[1]) : null,
                 'word'  => self::word($item) !== '' ? self::word($item) : null,
                 default => $item !== '' ? mb_substr((string) preg_replace('/\s+/u', ' ', $item), 0, 60) : null,

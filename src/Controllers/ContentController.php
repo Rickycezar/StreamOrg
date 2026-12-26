@@ -13,6 +13,9 @@ final class ContentController
 {
     private const STATUSES = ['planned', 'live', 'done', 'cancelled'];
 
+    /** A content_key_warnings row that is a date conflict of any kind (the Date conflicts tile). */
+    private const CONFLICT_SQL = '(breaks_embargo OR expires_before_use OR misses_deadline OR overdue OR impossible_window)';
+
     /** Statuses of history: such contents are in the Archived tab and can be neither edited nor moved, only reopened. */
     public const ARCHIVED = ['done', 'cancelled'];
 
@@ -68,6 +71,7 @@ final class ContentController
             'platform' => filter_values('platform'),
             'dated'    => (string) ($_GET['dated'] ?? ''),
             'q'        => trim((string) ($_GET['q'] ?? '')),
+            'show'     => in_array($_GET['show'] ?? '', ['conflicts', 'week'], true) ? (string) $_GET['show'] : '',
         ];
 
         $stmt = $pdo->prepare('SELECT status, count(*) AS total FROM streams WHERE user_id = ? GROUP BY status');
@@ -87,12 +91,14 @@ final class ContentController
                     count(DISTINCT stream_id) FILTER (WHERE expires_before_use) AS expiring,
                     count(DISTINCT stream_id) FILTER (WHERE misses_deadline)    AS late,
                     count(DISTINCT stream_id) FILTER (WHERE overdue)            AS overdue,
-                    count(DISTINCT stream_id) FILTER (WHERE impossible_window)  AS impossible
+                    count(DISTINCT stream_id) FILTER (WHERE impossible_window)  AS impossible,
+                    count(DISTINCT stream_id) FILTER (WHERE ' . self::CONFLICT_SQL . ') AS total
                FROM content_key_warnings WHERE user_id = ?'
         );
         $stmt->execute([$userId]);
         $warnings = $stmt->fetch() ?: [];
-        $warningTotal = array_sum(array_map('intval', $warnings ?: []));
+        $warningTotal = (int) ($warnings['total'] ?? 0);
+        unset($warnings['total']);
 
         $stmt = $pdo->prepare(
             "SELECT count(*) FROM streams
@@ -147,27 +153,38 @@ final class ContentController
                                                   OR emb.game_platform_id = k.game_platform_id)
                  WHERE s.user_id = :user";
 
-        $params = ['user' => $userId];
+        $params  = ['user' => $userId];
+        $listSql = '';
 
         if ($filters['status'] !== []) {
-            $sql .= ' AND s.status = ANY(CAST(:status AS text[]))';
+            $listSql .= ' AND s.status = ANY(CAST(:status AS text[]))';
             $params['status'] = pg_text_array($filters['status']);
         }
 
         if ($filters['platform'] !== []) {
-            $sql .= ' AND sp.code = ANY(CAST(:platform AS text[]))';
+            $listSql .= ' AND sp.code = ANY(CAST(:platform AS text[]))';
             $params['platform'] = pg_text_array($filters['platform']);
         }
 
         if ($filters['q'] !== '') {
-            $sql .= ' AND (s.title ILIKE :q OR g.title ILIKE :q)';
+            $listSql .= ' AND (s.title ILIKE :q OR g.title ILIKE :q)';
             $params['q'] = '%' . $filters['q'] . '%';
         }
 
+        if ($filters['show'] === 'conflicts') {
+            $listSql .= ' AND s.id IN (SELECT stream_id FROM content_key_warnings w WHERE w.user_id = :user AND ' . self::CONFLICT_SQL . ')';
+        } elseif ($filters['show'] === 'week') {
+            $listSql .= " AND s.status = 'planned' AND s.scheduled_start BETWEEN now() AND now() + interval '7 days'";
+        }
+
         if ($filters['dated'] === 'undated') {
-            $sql .= ' AND s.scheduled_start IS NULL';
+            $listSql .= ' AND s.scheduled_start IS NULL';
         } elseif ($filters['dated'] === 'dated') {
-            $sql .= ' AND s.scheduled_start IS NOT NULL';
+            $listSql .= ' AND s.scheduled_start IS NOT NULL';
+        }
+
+        if ($listSql !== '') {
+            $sql .= " AND (s.status IN ('" . implode("', '", self::ARCHIVED) . "') OR (TRUE" . $listSql . '))';
         }
 
         $sql .= ' GROUP BY s.id, sp.code';

@@ -96,8 +96,15 @@ $mediaOptions = static function (array $list, ?int $chosen): string {
         case 'list': ?>
             <label>
                 <span><?= e($label) ?></span>
-                <input type="text" name="<?= e($input) ?>" value="<?= e(implode(', ', array_map('strval', (array) $value))) ?>">
-                <small class="muted"><?= e($hint !== '' ? $hint . ' ' : '') ?><?= e(__('ui.overlay_ini.takes_list_' . ($field['items'] ?? 'text'))) ?></small>
+                <?php if (isset($field['choices'])): ?>
+                    <input type="text" name="<?= e($input) ?>" value="<?= e(implode(',', array_map('strval', (array) $value))) ?>" autocomplete="off"
+                           data-choice-picker="<?= e(json_encode(array_map('strval', $field['choices']))) ?>" data-max="<?= (int) ($field['max_items'] ?? 50) ?>"
+                           placeholder="<?= e(__('ui.overlay.pick_choices')) ?>">
+                    <?php if ($hint !== ''): ?><small class="muted"><?= e($hint) ?></small><?php endif; ?>
+                <?php else: ?>
+                    <input type="text" name="<?= e($input) ?>" value="<?= e(implode(', ', array_map('strval', (array) $value))) ?>">
+                    <small class="muted"><?= e($hint !== '' ? $hint . ' ' : '') ?><?= e(__('ui.overlay_ini.takes_list_' . ($field['items'] ?? 'text'))) ?></small>
+                <?php endif; ?>
             </label>
             <?php break;
         case 'roles': ?>

@@ -27,6 +27,8 @@ final class PlannedStreams
     /** The usual length of a new stream, when the weekly schedule gives no end. */
     public const DEFAULT_MINUTES = 240;
 
+    private static ?string $rounded = null;
+
     private const COLUMNS = 'id, starts_at, ends_at, title, title_template, category_id, category_name, array_to_json(tags) AS tags, pin_message, auto';
 
     /**
@@ -83,8 +85,8 @@ final class PlannedStreams
     }
 
     /**
-     * The title and fixed message of the creator's latest stream that has
-     * either (other than one), for the form's "fill in" buttons; without
+     * The title and fixed message of the stream the creator wrote last that
+     * has either (other than one), for the form's "fill in" buttons; without
      * one, the latest fixed message of a content.
      *
      * @return array{title:?string, pin:?string}
@@ -93,10 +95,10 @@ final class PlannedStreams
     {
         $stmt = Database::connection()->prepare(
             "SELECT (SELECT coalesce(title_template, title) FROM planned_streams
-                      WHERE user_id = :u AND id <> :x AND coalesce(title_template, title, '') <> '' ORDER BY starts_at DESC LIMIT 1) AS title,
+                      WHERE user_id = :u AND id <> :x AND coalesce(title_template, title, '') <> '' ORDER BY updated_at DESC, id DESC LIMIT 1) AS title,
                     coalesce(
                         (SELECT pin_message FROM planned_streams
-                          WHERE user_id = :u AND id <> :x AND coalesce(pin_message, '') <> '' ORDER BY starts_at DESC LIMIT 1),
+                          WHERE user_id = :u AND id <> :x AND coalesce(pin_message, '') <> '' ORDER BY updated_at DESC, id DESC LIMIT 1),
                         (SELECT pin_message FROM streams
                           WHERE user_id = :u AND coalesce(pin_message, '') <> '' ORDER BY coalesce(scheduled_start, created_at) DESC LIMIT 1)
                     ) AS pin"
@@ -326,8 +328,13 @@ final class PlannedStreams
         }
 
         return (int) LivePlanner::run($userId, $choices, static function (PDO $pdo) use ($userId, $id, $start, $end): int {
-            LivePlanner::track($pdo, $userId, LivePlanner::live($pdo, $userId, $id));
+            $live = LivePlanner::live($pdo, $userId, $id);
+            LivePlanner::track($pdo, $userId, $live);
             [$start, $end] = self::rounded($pdo, $userId, $id, $start, $end);
+
+            if (self::$rounded !== null && $start->getTimestamp() === (int) $live['s'] && $end->getTimestamp() === (int) $live['e']) {
+                self::$rounded = sprintf(__('ui.planned_stream.rounded_same'), fmt_datetime($start->format(DATE_ATOM), 'd/m H:i'), fmt_datetime($end->format(DATE_ATOM), 'd/m H:i'));
+            }
 
             $pdo->prepare('UPDATE planned_streams SET starts_at = ?, ends_at = ?, fitted = false WHERE id = ? AND user_id = ?')
                 ->execute([$start->format(DATE_ATOM), $end->format(DATE_ATOM), $id, $userId]);
@@ -363,7 +370,8 @@ final class PlannedStreams
     /**
      * Puts a stream's contents in another order. They take the places of
      * the old order: the first starts where the first did, each keeps its
-     * own length, and the gap after each place stays. Contents that cannot
+     * own length, and the gap after each place stays (contents that
+     * overlapped come one after the other). Contents that cannot
      * move (live, finished, planned together) keep their places, so only
      * those after the last of them change order.
      *
@@ -398,7 +406,7 @@ final class PlannedStreams
                     $pdo->prepare('UPDATE streams SET scheduled_start = to_timestamp(?) WHERE id = ?')->execute([$at, $contentId]);
                 }
 
-                $gap = isset($items[$i + 1]) ? $items[$i + 1]['s'] - $items[$i]['e'] : 0;
+                $gap = isset($items[$i + 1]) ? max(0, $items[$i + 1]['s'] - max(array_column(array_slice($items, 0, $i + 1), 'e'))) : 0;
                 $at += ($item['e'] - $item['s']) + $gap;
             }
 
@@ -409,8 +417,8 @@ final class PlannedStreams
 
     /**
      * Puts a content into a stream at a place among its contents: at the
-     * start of the first one it goes before, or where the one before it
-     * ends (the stream's start when empty). The contents after it move
+     * start of the first one it goes before, or where the ones before it
+     * end (the stream's start when empty), and never before now. The contents after it move
      * later as far as needed for it to fit, keeping their gaps; the stream
      * grows to hold them. It cannot go before a content that cannot move.
      *
@@ -431,6 +439,7 @@ final class PlannedStreams
                 throw new UserError(__('ui.message.planner_not_movable'));
             }
 
+            LivePlanner::focus($contentId);
             $live  = LivePlanner::live($pdo, $userId, $id);
             $items = array_values(array_filter(self::itemsOf($pdo, $userId, $live), static fn (array $i): bool => $i['id'] !== $contentId));
             $index = max(0, min($index, count($items)));
@@ -442,8 +451,9 @@ final class PlannedStreams
             $start = match (true) {
                 $items === []  => $live['s'],
                 $index === 0   => $items[0]['s'],
-                default        => $items[$index - 1]['e'],
+                default        => max(array_column(array_slice($items, 0, $index), 'e')),
             };
+            $start = max($start, (int) ceil(time() / 300) * 300);
             $end  = $start + (int) $content['length'];
             $push = isset($items[$index]) ? max(0, $end - $items[$index]['s']) : 0;
 
@@ -547,18 +557,27 @@ final class PlannedStreams
      * A stream's span with each edge that would cut through a content moved
      * to that content's nearer end, so that it is wholly inside or wholly
      * outside; to the farther one when the nearer would make the span empty
-     * or run into another stream.
+     * or run into another stream. A content of another planned stream is
+     * left to the overlap question instead. What changed is kept for
+     * roundedNotice().
      *
      * @return array{0:DateTimeImmutable, 1:DateTimeImmutable}
      */
     private static function rounded(PDO $pdo, int $userId, ?int $id, DateTimeImmutable $start, DateTimeImmutable $end): array
     {
+        $asked = [$start, $end];
+        self::$rounded = null;
         $stmt = $pdo->prepare(
-            "SELECT scheduled_start AS starts, scheduled_start + make_interval(mins => coalesce(planned_minutes, :minutes)) AS ends
-               FROM streams
-              WHERE user_id = :user AND status <> 'cancelled' AND scheduled_start < :at
-                AND scheduled_start + make_interval(mins => coalesce(planned_minutes, :minutes)) > :at
-              ORDER BY scheduled_start LIMIT 1"
+            "SELECT s.scheduled_start AS starts, s.scheduled_start + make_interval(mins => coalesce(s.planned_minutes, :minutes)) AS ends
+               FROM streams s
+              WHERE s.user_id = :user AND s.status <> 'cancelled' AND s.scheduled_start < :at
+                AND s.scheduled_start + make_interval(mins => coalesce(s.planned_minutes, :minutes)) > :at
+                AND NOT EXISTS (
+                    SELECT 1 FROM planned_streams p
+                     WHERE p.user_id = s.user_id AND p.id <> coalesce(CAST(:id AS bigint), 0) AND NOT p.auto
+                       AND p.starts_at <= s.scheduled_start AND p.ends_at > s.scheduled_start
+                )
+              ORDER BY s.scheduled_start LIMIT 1"
         );
         $free = static function (DateTimeImmutable $from, DateTimeImmutable $to) use ($pdo, $userId, $id): bool {
             try {
@@ -568,8 +587,8 @@ final class PlannedStreams
                 return false;
             }
         };
-        $cut = static function (DateTimeImmutable $at) use ($stmt, $userId): ?array {
-            $stmt->execute(['minutes' => ContentDefaults::minutes($userId), 'user' => $userId, 'at' => $at->format(DATE_ATOM)]);
+        $cut = static function (DateTimeImmutable $at) use ($stmt, $userId, $id): ?array {
+            $stmt->execute(['minutes' => ContentDefaults::minutes($userId), 'user' => $userId, 'id' => $id, 'at' => $at->format(DATE_ATOM)]);
             $row = $stmt->fetch();
 
             return $row === false ? null : [new DateTimeImmutable($row['starts']), new DateTimeImmutable($row['ends'])];
@@ -597,7 +616,17 @@ final class PlannedStreams
             }
         }
 
+        if ($start != $asked[0] || $end != $asked[1]) {
+            self::$rounded = sprintf(__('ui.planned_stream.rounded'), fmt_datetime($start->format(DATE_ATOM), 'd/m H:i'), fmt_datetime($end->format(DATE_ATOM), 'd/m H:i'));
+        }
+
         return [$start, $end];
+    }
+
+    /** What the last save or resize changed in the asked span, to tell the creator (null when nothing). */
+    public static function roundedNotice(): ?string
+    {
+        return self::$rounded;
     }
 
     private static function shape(array $row): array

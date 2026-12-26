@@ -196,6 +196,7 @@ final class BotController
     {
         self::section('/bot/shoutouts', static fn (int $userId): array => [
             'auto'        => ChatBot::autoShoutouts($userId),
+            'soOverlays'  => ChatBot::shoutoutOverlays($userId),
             'suggestions' => ChatBot::shoutoutSuggestions($userId),
             'canTwitch'   => ChatBot::canTwitchShoutout(),
             'ownTwitch'   => TwitchUser::hasScope($userId, TwitchUser::SHOUTOUT_SCOPE),
@@ -217,7 +218,8 @@ final class BotController
 
             ChatBot::saveAutoShoutouts((int) Auth::id(), ($_POST['enabled'] ?? '') === '1', (string) ($_POST['logins'] ?? ''),
                 ($_POST['on_raid'] ?? '') === '1', ($_POST['twitch_shoutout'] ?? '') === '1', (string) ($_POST['message'] ?? ''),
-                array_intersect_key($_POST, ChatBot::AUTO_SHOUTOUT_LIMITS), ($_POST['wait_twitch'] ?? '') === '1');
+                array_intersect_key($_POST, ChatBot::AUTO_SHOUTOUT_LIMITS), ($_POST['wait_twitch'] ?? '') === '1',
+                filter_input(INPUT_POST, 'message_overlay', FILTER_VALIDATE_INT) ?: null);
             flash('success', __('ui.message.saved'));
         } catch (UserError $e) {
             flash('error', $e->getMessage());

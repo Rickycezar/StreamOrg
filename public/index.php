@@ -15,6 +15,12 @@ if (PHP_SAPI === 'cli-server') {
     if (GameFiles::serveDev($devPath)) {
         return true;
     }
+    if (preg_match('#^/assets/vendor/fonts/overlays/[a-z0-9-]+\.woff2$#', $devPath) && is_file(__DIR__ . $devPath)) {
+        header('Content-Type: font/woff2');
+        header('Access-Control-Allow-Origin: *');
+        readfile(__DIR__ . $devPath);
+        return true;
+    }
     if ($devPath !== '/' && is_file(__DIR__ . $devPath)) {
         return false;
     }
@@ -210,6 +216,15 @@ $routes = [
         '/overlays/badges'   => [OverlayStudioController::class, 'badges'],
         '/overlays/speech'   => [OverlayStudioController::class, 'speech'],
         '/admin/overlays'    => [OverlayStudioController::class, 'admin'],
+        '/admin/usage'       => [UsageController::class, 'overview'],
+        '/admin/usage/planning' => [UsageController::class, 'planning'],
+        '/admin/usage/bot'   => [UsageController::class, 'bot'],
+        '/admin/usage/vault' => [UsageController::class, 'vault'],
+        '/admin/usage/giveaways' => [UsageController::class, 'giveaways'],
+        '/admin/usage/game'  => [UsageController::class, 'game'],
+        '/admin/usage/access' => [UsageController::class, 'access'],
+        '/admin/usage/security' => [UsageController::class, 'security'],
+        '/admin/usage/day'   => [UsageController::class, 'day'],
         '/admin/data'        => [AdminDataController::class, 'index'],
         '/admin/data/content' => [AdminDataController::class, 'content'],
         '/admin/data/keys'   => [AdminDataController::class, 'keys'],
@@ -496,12 +511,18 @@ $routes = [
     ],
 ];
 
+register_shutdown_function([SecurityLog::class, 'recordRequest'], $method, $path, $hasSession);
+
 Maintenance::guard($method, $path);
 
 $handler = $routes[$method][$path] ?? null;
 
 if ($handler === null) {
     error_page(404);
+}
+
+if ($hasSession) {
+    register_shutdown_function([UsageLog::class, 'recordPage'], $method, $path);
 }
 
 try {
