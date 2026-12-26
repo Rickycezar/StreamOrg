@@ -5,6 +5,15 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.21.4 — 2026-12-26
+
+### Added
+- The styles Material, Solid, Glass and Bold also come in Classic, Ember,
+  Coral and Blossom, light and dark: seven colours in every style.
+
+### Changed
+- Picking a style starts on the colour in use, when the style has it.
+
 ## 0.21.3 — 2026-12-26
 
 ### Added

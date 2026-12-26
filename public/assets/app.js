@@ -9412,23 +9412,28 @@
     /**
      * Appearance tab: preview the chosen theme, mode and text size before
      * saving. Picking a style shows its colours and takes the one last
-     * picked in it, or its first.
+     * picked in it, else the colour in use if it has it, else its first.
      */
     document.addEventListener('change', function (event) {
         const form = event.target.closest('[data-appearance]');
 
         if (form) {
-            if (event.target.matches('[data-theme-style]')) {
-                form.querySelectorAll('[data-theme-colours]').forEach(function (panel) {
-                    const open = panel.dataset.themeColours === event.target.value;
-                    const last = panel.querySelector('input[name="theme"]:checked');
+            if (event.target.matches('input[name="theme"]')) event.target.closest('[data-theme-colours]').dataset.last = event.target.value;
 
-                    if (last) panel.dataset.last = last.value;
-                    panel.classList.toggle('open', open);
-                });
+            if (event.target.matches('[data-theme-style]')) {
+                const now = form.querySelector('input[name="theme"]:checked');
+                const from = now && now.closest('[data-theme-colours]').dataset.themeColours;
+                const colour = !now ? '' : (from === 'clean' ? now.value : now.value.slice(from.length + 1));
+                const panels = form.querySelectorAll('[data-theme-colours]');
+
+                panels.forEach(function (panel) { panel.classList.toggle('open', panel.dataset.themeColours === event.target.value); });
+
                 const panel = form.querySelector('[data-theme-colours].open');
-                const pick = Array.prototype.find.call(panel.querySelectorAll('input[name="theme"]'), function (input) { return input.value === panel.dataset.last; });
-                (pick || panel.querySelector('input[name="theme"]')).checked = true;
+                const same = panel.dataset.themeColours === 'clean' ? colour : panel.dataset.themeColours + '-' + colour;
+                const find = function (value) {
+                    return Array.prototype.find.call(panel.querySelectorAll('input[name="theme"]'), function (input) { return input.value === value; });
+                };
+                (find(panel.dataset.last) || find(same) || panel.querySelector('input[name="theme"]')).checked = true;
             }
 
             const family = form.querySelector('input[name="theme"]:checked');
