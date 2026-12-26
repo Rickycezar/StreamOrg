@@ -5,6 +5,13 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.23.1 — 2026-12-26
+
+### Fixed
+- A hosted game opens again at its folder address (/games/boss-draw/),
+  which answered "not found" since 0.21.1. Battles in giveaways were not
+  affected.
+
 ## 0.23.0 — 2026-12-26
 
 ### Added
