@@ -5,6 +5,19 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.22.0 — 2026-12-26
+
+### Added
+- Statistics → Global, for streamers: the average and the median of every
+  channel on StreamOrg next to your own numbers (stream length, streams a
+  week, viewers, people, chat), when channels are live, and how the
+  audience of each category compares. It covers 90 days, is updated every
+  Monday and names no channel.
+
+### Changed
+- The privacy page says that the numbers of all channels are combined into
+  these statistics.
+
 ## 0.21.6 — 2026-12-26
 
 ### Fixed
