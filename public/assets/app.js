@@ -9389,6 +9389,17 @@
         postJson('/preferences', { key: 'view.mode', value: JSON.stringify([view]) });
     });
 
+    /** On phones, tabs that scroll sideways start with the current one in sight. */
+    document.addEventListener('turbo:load', function () {
+        document.querySelectorAll('.page-tabs, .bot-tabs, .form-tabs, .subnav').forEach(function (bar) {
+            const active = bar.querySelector('.active');
+            if (!active || bar.scrollWidth <= bar.clientWidth) return;
+
+            const gap = active.getBoundingClientRect().left - bar.getBoundingClientRect().left;
+            bar.scrollLeft += gap - (bar.clientWidth - active.offsetWidth) / 2;
+        });
+    });
+
     /** A page from the cache or the server shows the view chosen now, not when it was rendered. */
     document.addEventListener('turbo:load', function () {
         const view = document.documentElement.dataset.view;

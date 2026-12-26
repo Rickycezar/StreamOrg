@@ -48,7 +48,8 @@ final class ThemesTest extends TestCase
         self::assertSame(array_keys(Themes::FAMILIES), array_merge(...array_values(array_map(array_keys(...), $groups))));
 
         foreach (Themes::LOOKS as $look) {
-            self::assertCount(3, $groups[$look], $look);
+            self::assertGreaterThanOrEqual(3, count($groups[$look]), $look);
+            self::assertSame($look, array_key_first($groups[$look]));
         }
     }
 

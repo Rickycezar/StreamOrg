@@ -27,6 +27,8 @@ final class Themes
         'material' => ['material-light', 'material-dark'],
         'material-lime'     => ['material-lime-light', 'material-lime-dark'],
         'material-graphite' => ['material-graphite-light', 'material-graphite-dark'],
+        'material-ember'    => ['material-ember-light', 'material-ember-dark'],
+        'material-coral'    => ['material-coral-light', 'material-coral-dark'],
         'solid'    => ['solid-light', 'solid-dark'],
         'solid-wine'        => ['solid-wine-light', 'solid-wine-dark'],
         'solid-graphite'    => ['solid-graphite-light', 'solid-graphite-dark'],

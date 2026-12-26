@@ -272,6 +272,8 @@ return [
         'bold' => 'Sun',
         'material-lime' => 'Lime',
         'material-graphite' => 'Graphite',
+        'material-ember' => 'Ember',
+        'material-coral' => 'Coral',
         'solid-wine' => 'Wine',
         'solid-graphite' => 'Graphite',
         'glass-aurora' => 'Aurora',

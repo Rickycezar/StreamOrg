@@ -38,6 +38,13 @@ $family  = Themes::isFamily((string) $user['theme']) ? (string) $user['theme'] :
     <h2 class="appearance-themes"><?= e(__('ui.theme_group.style')) ?></h2>
     <?php
     $style = Themes::style($family);
+    $icons = [
+        'clean'    => '<path class="ti-line" d="M10 14h28M10 24h28M10 34h16"/>',
+        'material' => '<rect class="ti-soft" x="6" y="8" width="24" height="24" rx="9"/><circle class="ti-fill" cx="31" cy="30" r="11"/>',
+        'solid'    => '<rect class="ti-fill" x="7" y="9" width="34" height="9"/><path class="ti-soft" d="M7 20h34v8H7z"/><path class="ti-line thin" d="M7 9h34v30H7zM7 28h34M20 20v19"/>',
+        'glass'    => '<circle class="ti-fill" cx="19" cy="20" r="12"/><rect class="ti-glass" x="18" y="17" width="23" height="23" rx="7"/>',
+        'bold'     => '<path class="ti-fill" d="M15 15h26v26H15z"/><path class="ti-paper" d="M8 8h26v26H8z"/>',
+    ];
     $pair  = static function (array $variants): string {
         $html = '';
         foreach ($variants as $variant) {
@@ -51,7 +58,7 @@ $family  = Themes::isFamily((string) $user['theme']) ? (string) $user['theme'] :
         <?php foreach ($groups as $group => $families): ?>
             <label class="theme-option">
                 <input type="radio" name="style" value="<?= e($group) ?>" data-theme-style <?= $style === $group ? 'checked' : '' ?>>
-                <?= $pair(reset($families)) ?>
+                <span class="theme-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><?= $icons[$group] ?></svg></span>
                 <span class="theme-name"><?= e(__('ui.theme_group.' . $group)) ?></span>
                 <span class="theme-hint"><?= e(__('ui.theme_group.' . $group . '_hint')) ?></span>
                 <span class="theme-count"><?= e(sprintf(__('ui.theme_group.count'), count($families))) ?></span>
