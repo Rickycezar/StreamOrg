@@ -419,6 +419,7 @@ $routes = [
         '/bot/command' => [BotController::class, 'personalCommand'],
         '/bot/recheck' => [BotController::class, 'recheck'],
         '/bot/custom' => [BotController::class, 'saveCustom'],
+        '/bot/custom/switch' => [BotController::class, 'switchCustom'],
         '/bot/custom/delete' => [BotController::class, 'deleteCustom'],
         '/bot/timer' => [BotController::class, 'saveTimer'],
         '/bot/shoutouts' => [BotController::class, 'saveShoutouts'],

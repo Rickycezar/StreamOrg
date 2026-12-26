@@ -276,6 +276,24 @@ final class BotController
         redirect('/bot/commands');
     }
 
+    /** POST /bot/custom/switch — turns a custom command on or off from the list. */
+    public static function switchCustom(): void
+    {
+        Auth::requireLogin();
+        Csrf::verify();
+
+        $on = ($_POST['enabled'] ?? '') === '1';
+
+        try {
+            ChatBot::setCustom((int) Auth::id(), filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT) ?: 0, $on);
+            flash('success', __($on ? 'ui.message.bot_custom_on' : 'ui.message.bot_custom_off'));
+        } catch (UserError $e) {
+            flash('error', $e->getMessage());
+        }
+
+        redirect('/bot/commands');
+    }
+
     /** POST /bot/custom/delete */
     public static function deleteCustom(): void
     {

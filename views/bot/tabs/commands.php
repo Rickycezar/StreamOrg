@@ -35,6 +35,12 @@
                 <?php foreach ($custom as $command): ?>
                     <tr class="<?= $command['is_enabled'] ? '' : 'muted' ?>">
                         <td class="rowactions">
+                            <form method="post" action="<?= e(url('/bot/custom/switch')) ?>">
+                                <?= Csrf::field() ?>
+                                <input type="hidden" name="id" value="<?= (int) $command['id'] ?>">
+                                <input type="hidden" name="enabled" value="<?= $command['is_enabled'] ? '0' : '1' ?>">
+                                <button type="submit" class="btn small"><?= $command['is_enabled'] ? icon_label('pause', __('ui.action.bot_timer_off')) : icon_label('play', __('ui.action.bot_timer_on')) ?></button>
+                            </form>
                             <button type="button" class="btn small" data-modal-form="#custom-<?= (int) $command['id'] ?>"
                                     data-modal-title="<?= e($prefix . $command['trigger']) ?>"><?= icon_label('edit', __('ui.action.edit')) ?></button>
                             <form method="post" action="<?= e(url('/bot/custom/delete')) ?>">

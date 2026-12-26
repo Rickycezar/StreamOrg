@@ -249,6 +249,18 @@ final class ChatBotTest extends DatabaseTestCase
             self::assertSame('discord', ChatBot::customCommands($user)[0]['trigger']);
         }
 
+        ChatBot::setCustom($user, (int) $mine[0]['id'], false);
+        $off = ChatBot::customCommands($user)[0];
+        self::assertSame([false, 'Join the server'], [(bool) $off['is_enabled'], $off['response']], 'Only the switch changes.');
+        ChatBot::setCustom($user, (int) $mine[0]['id'], true);
+
+        try {
+            ChatBot::setCustom($other, (int) $mine[0]['id'], false);
+            self::fail('Switched someone else\'s command.');
+        } catch (UserError) {
+            self::assertTrue((bool) ChatBot::customCommands($user)[0]['is_enabled']);
+        }
+
         ChatBot::deleteCustom($other, (int) $mine[0]['id']);
         self::assertCount(1, ChatBot::customCommands($user));
         ChatBot::deleteCustom($user, (int) $mine[0]['id']);

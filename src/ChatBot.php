@@ -705,6 +705,26 @@ final class ChatBot
         self::notify();
     }
 
+    /**
+     * Turns a custom command on or off, keeping everything else about it;
+     * off, its trigger stays taken.
+     *
+     * @throws UserError on someone else's command
+     */
+    public static function setCustom(int $userId, int $id, bool $on): void
+    {
+        $stmt = Database::connection()->prepare('UPDATE bot_custom_commands SET is_enabled = ?, updated_at = now() WHERE id = ? AND user_id = ? RETURNING trigger');
+        $stmt->execute([$on ? 'true' : 'false', $id, $userId]);
+        $trigger = $stmt->fetchColumn();
+
+        if ($trigger === false) {
+            throw new UserError(__('ui.message.not_found'));
+        }
+
+        self::log($userId, 'info', ($on ? 'Command switched on: ' : 'Command switched off: ') . $trigger);
+        self::notify();
+    }
+
     public static function deleteCustom(int $userId, int $id): void
     {
         $stmt = Database::connection()->prepare('DELETE FROM bot_custom_commands WHERE id = ? AND user_id = ? RETURNING trigger');
