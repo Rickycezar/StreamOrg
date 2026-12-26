@@ -26,7 +26,7 @@
             </ol>
         <?php endif; ?>
 
-        <form method="post" action="<?= e(url('/login')) ?>" data-turbo="false">
+        <form method="post" action="<?= e(url('/login')) ?>" data-turbo="false" data-once>
             <?= Csrf::field() ?>
             <label>
                 <span><?= e(__('ui.field.username')) ?></span>

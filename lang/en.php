@@ -447,6 +447,7 @@ return [
             'viewer_continue' => 'Continue as %s',
             'title' => 'Welcome back',
             'or' => 'or',
+            'expired' => 'This page had been open for a while and the sign-in did not go through. Please sign in again.',
             'creator_twitch' => 'Streamer sign-in with Twitch',
             'viewer_password' => 'Sign in with a password',
             'viewer_who' => 'Username or e-mail',

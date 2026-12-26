@@ -66,11 +66,21 @@ final class LocaleController
     /**
      * The current page to come back to, with its query string (a claim
      * link's token, a search) and without the app's base path, which
-     * url() adds again.
+     * url() adds again. Where a form was sent to is often no page at all,
+     * so an answer to a form gives the page the form was on.
      */
     public static function here(): string
     {
         $uri  = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+
+        if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
+            $from = parse_url((string) ($_SERVER['HTTP_REFERER'] ?? '')) ?: [];
+            $host = strtolower(($from['host'] ?? '') . (isset($from['port']) ? ':' . $from['port'] : ''));
+            $uri  = $host !== '' && $host === strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''))
+                ? ($from['path'] ?? '/') . (isset($from['query']) ? '?' . $from['query'] : '')
+                : url('/');
+        }
+
         $path = (string) (parse_url($uri, PHP_URL_PATH) ?: '/');
         $base = rtrim((string) Config::get('app.base_path', ''), '/');
 

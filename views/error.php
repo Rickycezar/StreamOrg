@@ -33,7 +33,7 @@ $drawings  = [
 
         <div class="err-actions">
             <?php if ($code === 419): ?>
-                <a class="btn primary" href="<?= e(url($path)) ?>" data-turbo="false"><?= e(__('ui.error_page.reload')) ?></a>
+                <a class="btn primary" href="<?= e(url(LocaleController::here())) ?>" data-turbo="false"><?= e(__('ui.error_page.reload')) ?></a>
             <?php else: ?>
                 <a class="btn primary" href="<?= e($home) ?>"><?= e(__($signedIn ? 'ui.error_page.to_dashboard' : 'ui.error_page.to_home')) ?></a>
             <?php endif; ?>

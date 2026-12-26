@@ -486,7 +486,7 @@ final class ViewerAccountController
     /** POST /viewer/signin — a viewer signs in with their username (or e-mail) and password. */
     public static function signIn(): void
     {
-        Csrf::verify();
+        Csrf::verifySignIn(Viewers::current() !== null, '/prizes', '/login?as=viewer&expired=1');
 
         $who     = trim((string) ($_POST['who'] ?? ''));
         $subject = ViewerAccounts::guessSubject($who);

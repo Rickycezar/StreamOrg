@@ -446,6 +446,7 @@ return [
             'viewer_continue' => 'Continuar como %s',
             'title' => 'Que bom ver você de novo',
             'or' => 'ou',
+            'expired' => 'Esta página estava aberta há algum tempo e o login não foi concluído. Entre de novo.',
             'creator_twitch' => 'Entrar como streamer com a Twitch',
             'viewer_password' => 'Entrar com senha',
             'viewer_who' => 'Usuário ou e-mail',

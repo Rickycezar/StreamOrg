@@ -3,6 +3,8 @@
  * device when it switches; and, at larger text sizes, switches the main
  * menu to the drawer on wider screens (nav-drawer on <html>, see app.css),
  * telling the page with a streamorg:navmode event.
+ * Also keeps a sign-in form (form[data-once]) from being sent twice by a
+ * second tap: only the first counts, for ten seconds.
  */
 (function () {
     'use strict';
@@ -42,6 +44,16 @@
     }
 
     window.addEventListener('resize', navMode);
+
+    let onceSentAt = 0;
+
+    document.addEventListener('submit', function (event) {
+        if (!event.target.matches('form[data-once]')) return;
+        if (Date.now() - onceSentAt < 10000) event.preventDefault();
+        else onceSentAt = Date.now();
+    });
+
+    window.addEventListener('pageshow', function () { onceSentAt = 0; });
 
     window.StreamOrgTheme = { apply: apply, setMode: setMode, navMode: navMode };
     apply();

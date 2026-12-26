@@ -12,6 +12,14 @@ final class AuthController
         $as       = is_string($_GET['as'] ?? null) ? $_GET['as'] : '';
         $streamer = $as === 'streamer' || $as === 'creator';
 
+        if (isset($_GET['expired'])) {
+            if (!$streamer && Viewers::current() !== null) {
+                redirect('/prizes');
+            }
+
+            flash('error', __('ui.login.expired'));
+        }
+
         View::authPage('login', [
             'side'     => $streamer ? 'streamer' : 'viewer',
             'username' => (string) ($_SESSION['login_username'] ?? ''),
@@ -32,7 +40,7 @@ final class AuthController
 
     public static function login(): void
     {
-        Csrf::verify();
+        Csrf::verifySignIn(Auth::check(), '/dashboard', '/login?as=streamer&expired=1');
 
         $username = trim((string) ($_POST['username'] ?? ''));
         $password = (string) ($_POST['password'] ?? '');

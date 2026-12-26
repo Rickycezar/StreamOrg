@@ -23,7 +23,7 @@ $twitch = '@' . (string) $link['login'];
         <?php if ($step === 'username'): ?>
             <h1 class="tf-title"><?= e(__('ui.twitch_link.title')) ?></h1>
             <p class="tf-lead"><?= e(sprintf(__('ui.twitch_link.not_linked'), $twitch)) ?></p>
-            <form method="post" action="<?= e(url('/login/twitch/link/username')) ?>" data-turbo="false">
+            <form method="post" action="<?= e(url('/login/twitch/link/username')) ?>" data-turbo="false" data-once>
                 <?= Csrf::field() ?>
                 <label>
                     <span><?= e(__('ui.twitch_link.your_username')) ?></span>
@@ -40,7 +40,7 @@ $twitch = '@' . (string) $link['login'];
                 <li><span>2</span><?= e(sprintf(__('ui.twitch_link.step_connect'), $twitch)) ?></li>
                 <li><span>3</span><?= e(__('ui.twitch_link.step_done')) ?></li>
             </ol>
-            <form method="post" action="<?= e(url('/login/twitch/link/password')) ?>" data-turbo="false">
+            <form method="post" action="<?= e(url('/login/twitch/link/password')) ?>" data-turbo="false" data-once>
                 <?= Csrf::field() ?>
                 <input type="text" name="username" value="<?= e((string) $link['username']) ?>" autocomplete="username" hidden>
                 <label>
@@ -76,7 +76,7 @@ $twitch = '@' . (string) $link['login'];
         <?php elseif ($step === 'create'): ?>
             <h1 class="tf-title"><?= e(sprintf(__('ui.twitch_link.create_title'), (string) $link['wanted'])) ?></h1>
             <p class="tf-lead"><?= e(sprintf(__('ui.twitch_link.create_text'), (string) $link['wanted'], $twitch)) ?></p>
-            <form method="post" action="<?= e(url('/login/twitch/link/create')) ?>" data-turbo="false">
+            <form method="post" action="<?= e(url('/login/twitch/link/create')) ?>" data-turbo="false" data-once>
                 <?= Csrf::field() ?>
                 <input type="text" name="username" value="<?= e((string) $link['wanted']) ?>" autocomplete="username" hidden>
                 <label>

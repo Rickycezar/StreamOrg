@@ -52,7 +52,7 @@ $streamer = $side === 'streamer';
                 <?php if ($viewer === null): ?>
                     <details class="who-password">
                         <summary><?= e(__('ui.login.viewer_password')) ?></summary>
-                        <form method="post" action="<?= e(url('/viewer/signin')) ?>" data-turbo="false">
+                        <form method="post" action="<?= e(url('/viewer/signin')) ?>" data-turbo="false" data-once>
                             <?= Csrf::field() ?>
                             <label>
                                 <span><?= e(__('ui.login.viewer_who')) ?></span>
@@ -75,7 +75,7 @@ $streamer = $side === 'streamer';
                 <?php $class = 'login-mark'; $w = 84; $h = 70; require __DIR__ . '/partials/logo.php'; ?>
                 <h1 id="who-streamer-title"><?= e(__('ui.signin.streamer_title')) ?></h1>
 
-                <form method="post" action="<?= e(url('/login')) ?>" data-turbo="false">
+                <form method="post" action="<?= e(url('/login')) ?>" data-turbo="false" data-once>
                     <?= Csrf::field() ?>
                     <p class="muted login-intro"><?= e(__('ui.login.creator_intro')) ?></p>
 
