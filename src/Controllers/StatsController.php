@@ -10,8 +10,8 @@ declare(strict_types=1);
  * their sign-in) unless ?channel= names one that granted the person
  * access; anything else is "not found", whether it exists or not.
  * Moderators do not manage access. The one page about more than one
- * channel is global(), for streamers: what is typical across StreamOrg,
- * which GlobalStats gives without anything that points to a channel.
+ * channel is global(), for streamers: the averages of all of
+ * StreamOrg, which GlobalStats gives without naming any.
  */
 final class StatsController
 {
@@ -153,7 +153,7 @@ final class StatsController
         ] + $ctx, $pairs[0]['category']);
     }
 
-    /** GET /stats/global — what is typical across StreamOrg, for streamers with a channel (not for moderators or viewers). */
+    /** GET /stats/global — the averages of all channels, for streamers with a channel (not for moderators or viewers). */
     public static function global(): void
     {
         Auth::requireLogin();

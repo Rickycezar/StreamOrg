@@ -1,9 +1,8 @@
 <?php
 /**
  * StreamOrg's numbers across every channel, beside the streamer's own:
- * what is typical, when channels are live, and the categories several of
- * them stream. Nothing here names or describes another channel
- * (GlobalStats).
+ * averages, when channels are live, and the categories they stream. No
+ * other channel is named (GlobalStats).
  *
  * @var array $global @var int $days @var StatsLinks $links @var list<array> $channels @var int $channel
  */
@@ -23,18 +22,19 @@ $tone = static fn (?float $v): string => $v === null || abs($v) < 5 ? '' : ($v >
 
 <p class="muted"><?= e($G('explain')) ?></p>
 
-<?php if ($global['channels'] === null): ?>
-    <section class="card stats-card"><p class="empty"><?= e(sprintf($G('too_few'), GlobalStats::MIN_CHANNELS)) ?></p></section>
+<?php if ($global['channels'] === 0): ?>
+    <section class="card stats-card"><p class="empty"><?= e($G('none')) ?></p></section>
 <?php else: ?>
-    <h2 class="section-title"><?= e(sprintf($G('typical'), $global['channels'])) ?></h2>
+    <h2 class="section-title"><?= e(sprintf($G('average'), StatsView::num($global['channels']))) ?></h2>
     <section class="kpis">
-        <?php foreach (GlobalStats::NUMBERS as $key => [$format]): if ($global['numbers'][$key] !== null): ?>
-            <?= StatsView::kpi($G($key), $global['numbers'][$key], null, $format, [], $G($key . '_hint'),
-                ($own[$key] ?? null) !== null ? sprintf($G('yours'), StatsView::num($own[$key], $format === 'int' ? 'dec' : $format)) : '') ?>
+        <?php foreach (GlobalStats::NUMBERS as $key => $format): if ($global['numbers'][$key] !== null): ?>
+            <?= StatsView::kpi($G($key), $global['numbers'][$key]['average'], null, $format, [], $G($key . '_hint'),
+                sprintf($G('median'), StatsView::num($global['numbers'][$key]['median'], $format))
+                . (($own[$key] ?? null) !== null ? ' · ' . sprintf($G('yours'), StatsView::num($own[$key], $format)) : '')) ?>
         <?php endif; endforeach; ?>
     </section>
     <?php if ($own === null): ?>
-        <p class="muted small stats-note"><?= e(sprintf($G('own_missing'), GlobalStats::MIN_STREAMS)) ?></p>
+        <p class="muted small stats-note"><?= e($G('own_missing')) ?></p>
     <?php endif; ?>
 
     <section class="card stats-card">
@@ -45,9 +45,9 @@ $tone = static fn (?float $v): string => $v === null || abs($v) < 5 ? '' : ($v >
     <section class="card stats-card">
         <div class="card-head"><h2><?= e($G('categories')) ?></h2><small class="muted"><?= e($G('categories_hint')) ?></small></div>
         <?php if ($global['categories'] === []): ?>
-            <p class="empty"><?= e(sprintf($G('no_categories'), GlobalStats::MIN_CHANNELS)) ?></p>
+            <p class="empty"><?= e($G('no_categories')) ?></p>
         <?php else: ?>
-            <div class="table-wrap">
+            <div class="table-wrap stats-scroll">
                 <table class="stats-table" data-sortable data-table="global_stats_categories">
                     <thead><tr>
                         <th data-col="category"><?= e($G('category')) ?></th>
@@ -59,7 +59,7 @@ $tone = static fn (?float $v): string => $v === null || abs($v) < 5 ? '' : ($v >
                     <?php foreach ($global['categories'] as $c): ?>
                         <tr>
                             <td data-col="category" data-card-title><?= game_name($c['category']) ?></td>
-                            <td data-col="channels" class="num"><?= e($c['channels']) ?></td>
+                            <td data-col="channels" class="num"><?= e(StatsView::num($c['channels'])) ?></td>
                             <td data-col="lift" class="num" data-sort="<?= e((string) ($c['lift'] ?? -1000)) ?>"><span class="delta<?= $tone($c['lift']) ?>"><?= e($sign($c['lift'])) ?></span></td>
                             <td data-col="own" class="num cell-last" data-sort="<?= e((string) ($c['own'] ?? -1000)) ?>"><?= e($sign($c['own'])) ?></td>
                         </tr>
@@ -67,7 +67,7 @@ $tone = static fn (?float $v): string => $v === null || abs($v) < 5 ? '' : ($v >
                     </tbody>
                 </table>
             </div>
-            <p class="muted small"><?= e(sprintf($G('categories_note'), GlobalStats::MIN_CHANNELS)) ?></p>
+            <p class="muted small stats-note-inline"><?= e($G('categories_note')) ?></p>
         <?php endif; ?>
     </section>
 <?php endif; ?>

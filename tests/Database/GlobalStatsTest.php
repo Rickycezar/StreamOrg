@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/** The numbers across channels appear only with enough channels behind them, and point to none. */
+/** The averages across channels are plain ones, of every channel, and name none. */
 final class GlobalStatsTest extends DatabaseTestCase
 {
     private DateTimeImmutable $now;
@@ -32,51 +32,34 @@ final class GlobalStatsTest extends DatabaseTestCase
         return $id;
     }
 
-    public function testFourChannelsShowNothing(): void
-    {
-        foreach ([1, 2, 3, 4] as $n) {
-            $own = $this->channel($n, $n * 10);
-        }
-
-        $this->channel(5, 50, '111', 2);
-        $page = GlobalStats::page($own, 'UTC', $this->now);
-
-        self::assertNull($page['channels'], 'The fifth has too few streams to count.');
-        self::assertSame([null], array_values(array_unique($page['numbers'])));
-        self::assertSame(0.0, $page['heat']['max']);
-        self::assertSame([], $page['categories']);
-    }
-
-    public function testFiveChannelsShowTheMiddleAndTheAskersOwn(): void
+    public function testEveryChannelCountsOnceAndNothingIsRoundedOrLeftOut(): void
     {
         $own = $this->channel(1, 7);
-        $this->channel(2, 10);
-        $this->channel(3, 20);
-        $this->channel(4, 33);
-        $big = $this->channel(5, 9000, '222');
+        $this->channel(2, 10, '111', 1);
+        $this->channel(3, 21);
+        $big = $this->channel(4, 9000, '222', 12);
         $page = GlobalStats::page($own, 'UTC', $this->now);
 
-        self::assertSame('5–9', $page['channels']);
-        self::assertSame(21.0, $page['numbers']['viewers'], 'The highest and lowest are left out; no channel has this number.');
-        self::assertSame(4.0, $page['numbers']['length']);
+        self::assertSame(4, $page['channels']);
+        self::assertSame(['average' => 9038 / 4, 'median' => 15.5], $page['numbers']['viewers']);
+        self::assertSame(4.0, $page['numbers']['length']['average']);
         self::assertSame(7.0, $page['own']['viewers']);
-        self::assertSame([], $page['categories'], 'Four channels in one category and one in another are too few.');
-        self::assertGreaterThan(0, $page['heat']['hours'][2][21]);
-        self::assertStringNotContainsString('9000', (string) json_encode($page));
+        self::assertSame([['Game 111', 3], ['Game 222', 1]], array_map(static fn (array $c): array => [$c['category'], $c['channels']], $page['categories']));
+        self::assertSame(100.0, $page['heat']['hours'][2][21], 'Tuesday at 21:00: every channel was live that week.');
         self::assertStringNotContainsString('phpunit_global', (string) json_encode($page));
         self::assertNull(GlobalStats::page($big + 1000, 'UTC', $this->now)['own']);
     }
 
-    public function testACategoryNeedsFiveChannelsAndIgnoredChannelsDoNotCount(): void
+    public function testOneChannelIsEnoughAndIgnoredOnesDoNotCount(): void
     {
-        foreach ([1, 2, 3, 4, 5] as $n) {
-            $own = $this->channel($n, 10);
-        }
-
-        self::assertSame([['category' => 'Game 111', 'channels' => '5–9', 'lift' => 0.0, 'own' => 0.0]], GlobalStats::page($own, 'UTC', $this->now)['categories']);
+        $own = $this->channel(1, 10);
+        self::assertSame(['average' => 10.0, 'median' => 10.0], GlobalStats::page($own, 'UTC', $this->now)['numbers']['viewers']);
 
         $this->pdo->exec("INSERT INTO stats_ignored_accounts (login) VALUES ('phpunit_global_1')");
-        self::assertNull(GlobalStats::page($own, 'UTC', $this->now)['channels']);
+        $page = GlobalStats::page($own, 'UTC', $this->now);
+        self::assertSame(0, $page['channels']);
+        self::assertSame([], $page['categories']);
+        self::assertSame(0.0, $page['heat']['max']);
     }
 
     public function testThePeriodMovesOnlyOnMondays(): void

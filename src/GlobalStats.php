@@ -3,47 +3,37 @@ declare(strict_types=1);
 
 /**
  * StreamOrg's statistics across every channel, for signed-in streamers
- * (/stats/global): what is typical here, never whose numbers they are.
- * It is the only reader outside Administration that crosses channels
- * (StatsScope pins everything else to one), so nothing it returns may
- * describe a single channel:
+ * (/stats/global). It is the only reader outside Administration that
+ * crosses channels (StatsScope pins everything else to one). It returns
+ * no channel names, stream titles or viewers; the only channel's own
+ * numbers it gives as such are the asking streamer's.
  *
- * - a number needs MIN_CHANNELS channels behind it, or it is not given;
- * - each channel counts once, whatever its size, and the "typical" value
- *   is the average of the middle half (middle()), as a plain median is
- *   exactly one channel's own number;
- * - values are rounded, and how many channels there are is a range;
- * - no totals, records, names, titles or dates of streams;
- * - the period is DAYS days ending last Monday, so the numbers move once a
- *   week and a change cannot be read as one stream.
- *
- * Channels whose account administrators set aside (StatsIgnored) and
- * those with fewer than MIN_STREAMS streams in the period do not count.
- * The only channel's own numbers returned are the asking streamer's.
+ * Every channel with a stream in the period counts, once whatever its
+ * size, and the numbers are plain: the average and the median of the
+ * channels' own numbers, nothing left out or rounded, even when only one
+ * channel is behind them. Channels whose account administrators set aside
+ * (StatsIgnored) do not count, as everywhere in the statistics. The period
+ * is DAYS days ending last Monday.
  */
 final class GlobalStats
 {
     public const DAYS = 90;
 
-    public const MIN_CHANNELS = 5;
-
-    public const MIN_STREAMS = 3;
-
-    /** The tiles, in order: how each is shown and what it is rounded to. */
+    /** The tiles, in order, and how each number is shown. */
     public const NUMBERS = [
-        'length'   => ['hours', 0.5],
-        'per_week' => ['dec', 0.5],
-        'viewers'  => ['int', 1.0],
-        'people'   => ['int', 5.0],
-        'talkers'  => ['pct', 5.0],
-        'messages' => ['int', 10.0],
+        'length'   => 'hours',
+        'per_week' => 'dec',
+        'viewers'  => 'dec',
+        'people'   => 'dec',
+        'talkers'  => 'pct',
+        'messages' => 'dec',
     ];
 
     /**
      * Everything the page shows.
      *
-     * @return array{from:DateTimeImmutable, to:DateTimeImmutable, channels:?string, numbers:array<string, ?float>,
-     *               own:?array<string, float>, heat:array, categories:list<array{category:string, channels:string, lift:?float, own:?float}>}
+     * @return array{from:DateTimeImmutable, to:DateTimeImmutable, channels:int, numbers:array<string, ?array{average:float, median:float}>,
+     *               own:?array<string, float>, heat:array, categories:list<array{category:string, channels:int, lift:?float, own:?float}>}
      */
     public static function page(int $userId, string $timezone, ?DateTimeImmutable $now = null): array
     {
@@ -52,17 +42,17 @@ final class GlobalStats
         $channels = self::channels($streams, $to);
         $numbers  = [];
 
-        foreach (self::NUMBERS as $key => [, $step]) {
-            $numbers[$key] = self::typical(array_column($channels, $key), $step);
+        foreach (array_keys(self::NUMBERS) as $key) {
+            $numbers[$key] = self::level(array_column($channels, $key));
         }
 
         return [
             'from'       => $from,
             'to'         => $to,
-            'channels'   => self::range(count($channels)),
+            'channels'   => count($channels),
             'numbers'    => $numbers,
             'own'        => $channels[$userId] ?? null,
-            'heat'       => self::heat(array_intersect_key($streams, $channels), $channels, $timezone),
+            'heat'       => self::heat($streams, $channels, $timezone),
             'categories' => self::categories(array_keys($channels), $userId, $from, $to),
         ];
     }
@@ -75,43 +65,25 @@ final class GlobalStats
         return [$to->modify('-' . self::DAYS . ' days'), $to];
     }
 
-    /** How many channels, as a range; null when too few to show anything. */
-    public static function range(int $channels): ?string
-    {
-        return match (true) {
-            $channels < self::MIN_CHANNELS => null,
-            $channels < 10 => '5–9',
-            $channels < 20 => '10–19',
-            $channels < 50 => '20–49',
-            default => '50+',
-        };
-    }
-
     /**
-     * The average of the middle half of the values (the highest and the
-     * lowest quarter left out), or null without values.
-     *
-     * @param list<int|float> $values
-     */
-    public static function middle(array $values): ?float
-    {
-        sort($values);
-        $cut  = intdiv(count($values), 4);
-        $kept = array_slice($values, $cut, count($values) - 2 * $cut);
-
-        return $kept === [] ? null : array_sum($kept) / count($kept);
-    }
-
-    /**
-     * middle() rounded to $step, when enough channels have a value.
+     * The plain average and median of the channels' numbers; null when no
+     * channel has one.
      *
      * @param array<int, int|float|null> $values one per channel
+     * @return ?array{average:float, median:float}
      */
-    private static function typical(array $values, float $step): ?float
+    public static function level(array $values): ?array
     {
         $values = array_values(array_filter($values, static fn ($v): bool => $v !== null));
 
-        return count($values) < self::MIN_CHANNELS ? null : round(self::middle($values) / $step) * $step;
+        if ($values === []) {
+            return null;
+        }
+
+        sort($values);
+        $n = count($values);
+
+        return ['average' => array_sum($values) / $n, 'median' => ($values[intdiv($n - 1, 2)] + $values[intdiv($n, 2)]) / 2];
     }
 
     /**
@@ -146,8 +118,8 @@ final class GlobalStats
     }
 
     /**
-     * Each counted channel's own numbers, unrounded: they leave this class
-     * only as typical values, or to that channel's streamer.
+     * Each channel's own numbers: they leave this class averaged, or to that
+     * channel's streamer.
      *
      * @param array<int, list<array<string, mixed>>> $streams
      * @return array<int, array<string, ?float>>
@@ -157,10 +129,6 @@ final class GlobalStats
         $out = [];
 
         foreach ($streams as $userId => $rows) {
-            if (count($rows) < self::MIN_STREAMS) {
-                continue;
-            }
-
             $sum     = static fn (string $key): float => (float) array_sum(array_column($rows, $key));
             $weeks   = max(1.0, ($to->getTimestamp() - (new DateTimeImmutable($rows[0]['started_at']))->getTimestamp()) / 604800);
             $seconds = max(1.0, $sum('seconds'));
@@ -181,9 +149,8 @@ final class GlobalStats
     }
 
     /**
-     * How many of the channels are usually live at each hour of the week,
-     * in percent rounded to 5, as StatsView::heatmap() takes it. An hour
-     * fewer than MIN_CHANNELS channels ever streamed in stays empty.
+     * How many of the channels are live at each hour of the week, on
+     * average and in percent, as StatsView::heatmap() takes it.
      *
      * @param array<int, list<array<string, mixed>>> $streams
      * @param array<int, array<string, ?float>> $channels
@@ -193,7 +160,6 @@ final class GlobalStats
     {
         $empty = array_fill(0, 7, array_fill(0, 24, 0.0));
         $share = $empty;
-        $seen  = $empty;
 
         foreach ($streams as $userId => $rows) {
             $rows = array_map(static fn (array $r): array => $r + ['avg_viewers' => 0], $rows);
@@ -201,7 +167,6 @@ final class GlobalStats
             foreach (ChannelStats::heatmap($rows, $timezone)['hours'] as $day => $hours) {
                 foreach ($hours as $hour => $live) {
                     $share[$day][$hour] += min(1.0, $live / $channels[$userId]['weeks']);
-                    $seen[$day][$hour]  += $live > 0 ? 1 : 0;
                 }
             }
         }
@@ -210,7 +175,7 @@ final class GlobalStats
 
         foreach ($share as $day => $hours) {
             foreach ($hours as $hour => $sum) {
-                $share[$day][$hour] = $seen[$day][$hour] >= self::MIN_CHANNELS ? max(5.0, round($sum / count($channels) * 20) * 5) : 0.0;
+                $share[$day][$hour] = $sum / max(1, count($channels)) * 100;
                 $max = max($max, $share[$day][$hour]);
             }
         }
@@ -219,13 +184,14 @@ final class GlobalStats
     }
 
     /**
-     * The categories at least MIN_CHANNELS counted channels streamed for
-     * CategoryStats::MIN_HOURS or more, by name, with how the people in the
-     * chat at once usually compare with each channel's own average (in
-     * percent, rounded to 5), and the asking channel's own comparison.
+     * The period's categories, those most channels streamed first, with how
+     * the people in the chat at once compare with each channel's own average
+     * (in percent, the average of the channels that streamed it for
+     * CategoryStats::MIN_HOURS or more) and the asking channel's own
+     * comparison.
      *
      * @param list<int> $channels
-     * @return list<array{category:string, channels:string, lift:?float, own:?float}>
+     * @return list<array{category:string, channels:int, lift:?float, own:?float}>
      */
     private static function categories(array $channels, int $userId, DateTimeImmutable $from, DateTimeImmutable $to): array
     {
@@ -248,9 +214,9 @@ final class GlobalStats
         $by = [];
 
         foreach ($statement->fetchAll() as $r) {
-            if ((string) $r['name'] !== '' && (float) $r['secs'] >= CategoryStats::MIN_HOURS * 3600) {
+            if ((string) $r['name'] !== '') {
                 $by[(string) $r['category_id']]['name'] = (string) $r['name'];
-                $by[(string) $r['category_id']]['lifts'][(int) $r['user_id']] = (float) $r['usual'] > 0
+                $by[(string) $r['category_id']]['lifts'][(int) $r['user_id']] = (float) $r['usual'] > 0 && (float) $r['secs'] >= CategoryStats::MIN_HOURS * 3600
                     ? ((float) $r['audience'] / (float) $r['usual'] - 1) * 100
                     : null;
             }
@@ -259,19 +225,15 @@ final class GlobalStats
         $out = [];
 
         foreach ($by as $category) {
-            $range = self::range(count($category['lifts']));
-
-            if ($range !== null) {
-                $out[] = [
-                    'category' => $category['name'],
-                    'channels' => $range,
-                    'lift'     => self::typical($category['lifts'], 5.0),
-                    'own'      => $category['lifts'][$userId] ?? null,
-                ];
-            }
+            $out[] = [
+                'category' => $category['name'],
+                'channels' => count($category['lifts']),
+                'lift'     => self::level($category['lifts'])['average'] ?? null,
+                'own'      => $category['lifts'][$userId] ?? null,
+            ];
         }
 
-        usort($out, static fn (array $a, array $b): int => strcasecmp($a['category'], $b['category']));
+        usort($out, static fn (array $a, array $b): int => [$b['channels'], mb_strtolower($a['category'])] <=> [$a['channels'], mb_strtolower($b['category'])]);
 
         return $out;
     }
