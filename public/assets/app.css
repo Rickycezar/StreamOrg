@@ -3723,6 +3723,7 @@ a.note.unread:hover { background: var(--accent-soft); filter: brightness(.98); }
 .prize-group:first-child { margin-top: 0; }
 .prize-option.is-marked { background: var(--accent-soft); border-left: 3px solid var(--accent); }
 
+:is(.undated-list, .backlog-list, .prize-pick, .inbox-list ul, .result-texts, .cast-add-results, .key-pick-list, .stats-scroll, .stream-events) { position: relative; }
 .undated-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .4rem; max-height: 27rem; overflow-y: auto; padding-right: .3rem; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
 .undated-row {
     --row-bg: color-mix(in srgb, var(--surface-2) 55%, var(--surface));
