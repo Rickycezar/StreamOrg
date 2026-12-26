@@ -31,6 +31,7 @@ final class CategoryStatsController
             'q'        => $query,
             'pairs'    => $pairs,
             'summary'  => $summary,
+            'twitch'   => TwitchLevel::page(array_column($summary, 'category_id'), $days, $channel === null || TwitchLevel::isPortuguese($channel)),
             'switcher' => ChannelStats::switcher($scope),
             'links'    => StatsLinks::admin(),
         ], __('ui.categories.title'));

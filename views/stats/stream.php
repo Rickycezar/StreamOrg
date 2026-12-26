@@ -5,7 +5,7 @@
  * over the live's time with its events, the categories and content
  * played, the events, the giveaways and everyone who was in the chat.
  *
- * @var array $live @var ?array $before @var array $around @var array $detail @var list<array> $insights @var StatsLinks $links @var ?array $info
+ * @var array $live @var ?array $before @var array $around @var array $detail @var array $twitch @var list<array> $insights @var StatsLinks $links @var ?array $info
  * @var ?list<array> $channels @var ?int $channel
  */
 $S      = static fn (string $key): string => __('ui.stream_stats.' . $key);
@@ -76,6 +76,33 @@ $into   = static fn (int $seconds): string => '+' . StatsView::duration($seconds
     <?= StatsView::kpi($L('bits'), $t['bits'], null, 'int', [], '', sprintf($S('supporters'), StatsView::num($t['supporters']))) ?>
     <?= StatsView::kpi($L('raids'), $live['raids'], $b('raids'), 'int', [], '', sprintf($S('raid_viewers'), StatsView::num($t['raid_viewers']))) ?>
 </section>
+
+<?php if (array_filter($twitch['rows'], static fn (array $r): bool => $r['all'] !== null) !== []): $W = static fn (string $key): string => __('ui.twitch_level.' . $key); ?>
+<section class="card stats-card">
+    <div class="card-head"><h2><?= e($W('stream_title')) ?></h2><small class="muted"><?= e($W('stream_hint')) ?></small></div>
+    <div class="table-wrap">
+        <table class="stats-table">
+            <thead><tr>
+                <th><?= e($S('category')) ?></th>
+                <th class="num"><?= e($W('own')) ?></th>
+                <th class="num"><?= e($W('all')) ?></th>
+                <?php if ($twitch['portuguese']): ?><th class="num"><?= e($W('pt')) ?></th><?php endif; ?>
+            </tr></thead>
+            <tbody>
+            <?php foreach ($twitch['rows'] as $r): ?>
+                <tr>
+                    <td data-card-title><a href="<?= e($links->category($r['category_id'], $days)) ?>"><?= e($r['category']) ?></a></td>
+                    <td class="num"><strong><?= e(StatsView::num($r['own'], 'dec')) ?></strong></td>
+                    <td class="num"><?= StatsView::twitch($r['all']) ?></td>
+                    <?php if ($twitch['portuguese']): ?><td class="num"><?= StatsView::twitch($r['pt']) ?></td><?php endif; ?>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+    <p class="muted small stats-note-inline"><?= e($W('stream_note')) ?><?php if (!$twitch['rows'][0]['exact']): ?> <?= e($W('not_exact')) ?><?php endif; ?></p>
+</section>
+<?php endif; ?>
 
 <?php if ($mm !== null): ?>
 <section class="card stats-card">

@@ -290,6 +290,52 @@ final class Twitch
     }
 
     /**
+     * A page of the streams live now in the categories (at most 100), in
+     * every language, and where the next page starts. Null when Twitch
+     * does not answer.
+     *
+     * @param list<string> $categoryIds
+     * @return ?array{streams:list<array{id:string, category:string, viewers:int, language:string}>, after:?string}
+     */
+    public static function liveIn(array $categoryIds, ?string $after = null): ?array
+    {
+        $data = self::get('streams', ['game_id' => $categoryIds, 'type' => 'live', 'first' => 100] + ($after !== null ? ['after' => $after] : []));
+
+        if (!isset($data['data']) || !is_array($data['data'])) {
+            return null;
+        }
+
+        return [
+            'streams' => array_map(static fn (array $s): array => [
+                'id'       => (string) ($s['id'] ?? ''),
+                'category' => (string) ($s['game_id'] ?? ''),
+                'viewers'  => (int) ($s['viewer_count'] ?? 0),
+                'language' => (string) ($s['language'] ?? ''),
+            ], $data['data']),
+            'after'   => !empty($data['pagination']['cursor']) ? (string) $data['pagination']['cursor'] : null,
+        ];
+    }
+
+    /**
+     * The language set on each channel (at most 100), by Twitch id; those
+     * Twitch does not answer for are left out.
+     *
+     * @param list<string> $broadcasterIds
+     * @return array<int|string, string>
+     */
+    public static function channelLanguages(array $broadcasterIds): array
+    {
+        $data = $broadcasterIds === [] ? [] : self::get('channels', ['broadcaster_id' => $broadcasterIds]);
+        $out  = [];
+
+        foreach (is_array($data['data'] ?? null) ? $data['data'] : [] as $channel) {
+            $out[(string) ($channel['broadcaster_id'] ?? '')] = (string) ($channel['broadcaster_language'] ?? '');
+        }
+
+        return $out;
+    }
+
+    /**
      * Live check against the credentials.
      *
      * @return array{ok:bool, note:string}

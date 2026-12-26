@@ -121,6 +121,7 @@ final class ChannelStatsController
             'before'   => $before,
             'around'   => $around,
             'detail'   => $detail,
+            'twitch'   => ['portuguese' => TwitchLevel::isPortuguese((int) $live['user_id']), 'rows' => TwitchLevel::stream($scope, $live, $detail['categories'])],
             'insights' => StreamInsights::for($scope, $live, $before, $detail, $around),
             'links'    => $links,
         ];

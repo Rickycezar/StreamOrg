@@ -119,6 +119,7 @@ final class StatsController
             'q'          => $query,
             'pairs'      => $pairs,
             'summary'    => $summary,
+            'twitch'     => TwitchLevel::page(array_column($summary, 'category_id'), $days, TwitchLevel::isPortuguese((int) $ctx['channel'])),
             'switcher'   => null,
             'links'      => $ctx['links'],
             'modChannel' => $ctx['mod'] ? $ctx['channel'] : null,
@@ -163,9 +164,12 @@ final class StatsController
             self::notFound();
         }
 
+        $global = GlobalStats::page($ctx['own'], ChannelStats::zone());
+
         View::render('stats/global', $ctx + [
             'days'   => ChannelStats::DEFAULT_PERIOD,
-            'global' => GlobalStats::page($ctx['own'], ChannelStats::zone()),
+            'global' => $global,
+            'twitch' => TwitchLevel::page([TwitchLevel::ALL_CATEGORIES, ...array_column($global['categories'], 'category_id')], GlobalStats::DAYS, TwitchLevel::isPortuguese($ctx['own'])),
         ], __('ui.global_stats.title'));
     }
 

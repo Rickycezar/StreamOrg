@@ -34,7 +34,7 @@ final class GlobalStats
      * Everything the page shows.
      *
      * @return array{from:DateTimeImmutable, to:DateTimeImmutable, any:bool, numbers:array<string, ?array{average:float, median:float}>,
-     *               own:?array<string, float>, heat:array, categories:list<array{category:string, lift:?float, own:?float}>}
+     *               own:?array<string, float>, heat:array, categories:list<array{category_id:string, category:string, lift:?float, own:?float}>}
      */
     public static function page(int $userId, string $timezone, ?DateTimeImmutable $now = null): array
     {
@@ -192,7 +192,7 @@ final class GlobalStats
      * comparison.
      *
      * @param list<int> $channels
-     * @return list<array{category:string, lift:?float, own:?float}>
+     * @return list<array{category_id:string, category:string, lift:?float, own:?float}>
      */
     private static function categories(array $channels, int $userId, DateTimeImmutable $from, DateTimeImmutable $to): array
     {
@@ -225,8 +225,9 @@ final class GlobalStats
 
         $out = [];
 
-        foreach ($by as $category) {
+        foreach ($by as $id => $category) {
             $out[] = [
+                'category_id' => (string) $id,
                 'category' => $category['name'],
                 'channels' => count($category['lifts']),
                 'lift'     => self::level($category['lifts'])['average'] ?? null,

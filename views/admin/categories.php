@@ -11,7 +11,7 @@
  * channels.
  *
  * @var int $days @var ?int $channel @var string $q @var list<array> $pairs @var list<array> $summary @var ?list<array> $switcher
- * @var StatsLinks $links @var ?int $modChannel
+ * @var StatsLinks $links @var ?int $modChannel @var array $twitch each category's TwitchLevel::period(), and whether to show Portuguese
  */
 $C     = static fn (string $key): string => __('ui.categories.' . $key);
 $L     = static fn (string $key): string => __('ui.channel_stats.' . $key);
@@ -160,6 +160,10 @@ $maxH = max([1, ...array_column($summary, 'hours')]);
                     <th data-col="follows" class="num"><?= e($C('follows_h')) ?></th>
                     <th data-col="lift" class="num" title="<?= e($C('lift_hint')) ?>"><?= e($C('lift')) ?></th>
                     <?php if ($admin && $channel === null): ?><th data-col="grew" class="num" title="<?= e($C('grew_hint')) ?>"><?= e($C('grew')) ?></th><?php endif; ?>
+                    <?php if ($twitch['collected'] !== null): ?>
+                        <th data-col="twitch" class="num"><?= e(__('ui.twitch_level.all')) ?></th>
+                        <?php if ($twitch['portuguese']): ?><th data-col="twitch_pt" class="num"><?= e(__('ui.twitch_level.pt')) ?></th><?php endif; ?>
+                    <?php endif; ?>
                     <th data-col="last"><?= e($C('last_played')) ?></th>
                 </tr></thead>
                 <tbody>
@@ -176,11 +180,16 @@ $maxH = max([1, ...array_column($summary, 'hours')]);
                         <td data-col="follows" class="num"><?= e(StatsView::num($c['follows_h'], 'dec')) ?></td>
                         <td data-col="lift" class="num" data-sort="<?= e((string) ($c['lift'] ?? -9999)) ?>"><?= $lift($c['lift']) ?></td>
                         <?php if ($admin && $channel === null): ?><td data-col="grew" class="num" data-sort="<?= $c['grew'] ?>"><?= $c['rated'] > 0 ? e(sprintf($C('grew_of'), $c['grew'], $c['rated'])) : '—' ?></td><?php endif; ?>
+                        <?php if ($twitch['collected'] !== null): $level = $twitch['levels'][$c['category_id']] ?? ['all' => null, 'pt' => null]; ?>
+                            <td data-col="twitch" class="num" data-sort="<?= e((string) ($level['all']['average'] ?? -1)) ?>"><?= StatsView::twitch($level['all']) ?></td>
+                            <?php if ($twitch['portuguese']): ?><td data-col="twitch_pt" class="num" data-sort="<?= e((string) ($level['pt']['average'] ?? -1)) ?>"><?= StatsView::twitch($level['pt']) ?></td><?php endif; ?>
+                        <?php endif; ?>
                         <td data-col="last" class="nowrap cell-last" data-sort="<?= e(sort_key($c['last_at'])) ?>"><?= e(fmt_datetime($c['last_at'], 'd/m/y')) ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
             </table>
         </div>
+        <?php if ($twitch['collected'] !== null): ?><p class="muted small stats-note-inline"><?= e(StatsView::twitchNote($twitch['collected'])) ?></p><?php endif; ?>
     <?php endif; ?>
 </section>

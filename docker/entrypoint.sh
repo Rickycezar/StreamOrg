@@ -57,4 +57,11 @@ fi
     done
 ) &
 
+(
+    while true; do
+        $as_web php bin/twitch_hours.php || echo "StreamOrg: Twitch hours not collected; trying again." >&2
+        sleep 60
+    done
+) &
+
 exec "$@"

@@ -246,6 +246,37 @@ final class StatsView
     }
 
     /**
+     * Twitch's level in a table cell (TwitchLevel): the average viewers of
+     * a stream, with the median, the streams live at once and, when the
+     * numbers are from another time, when they were collected.
+     *
+     * @param ?array{average:float, median:float, streams:float, far:?string} $level
+     */
+    public static function twitch(?array $level): string
+    {
+        if ($level === null) {
+            return '—';
+        }
+
+        return e(self::num($level['average'], 'dec')) . ' <small class="muted block nowrap">'
+            . e(sprintf(__('ui.twitch_level.cell'), self::num($level['median'], 'dec'))) . '</small><small class="muted block nowrap">'
+            . e(sprintf(__('ui.twitch_level.live'), self::num($level['streams'], $level['streams'] < 10 && $level['streams'] != floor($level['streams']) ? 'dec' : 'int'))) . '</small>'
+            . ($level['far'] !== null ? '<small class="muted block">' . e(sprintf(__('ui.twitch_level.far'), fmt_datetime($level['far'], 'd/m H:i'))) . '</small>' : '');
+    }
+
+    /**
+     * What the Twitch numbers of a period are made of.
+     *
+     * @param array{hours:int, from:string, to:string} $collected TwitchLevel::collected()
+     */
+    public static function twitchNote(array $collected): string
+    {
+        return __('ui.twitch_level.explain') . ' ' . ($collected['hours'] === 1
+            ? sprintf(__('ui.twitch_level.one_hour'), fmt_datetime($collected['from'], 'd/m/Y H:i'))
+            : sprintf(__('ui.twitch_level.hours'), self::num($collected['hours']), fmt_datetime($collected['from'], 'd/m/Y H:i'), fmt_datetime($collected['to'], 'd/m/Y H:i')));
+    }
+
+    /**
      * An interactive chart (see public/assets/charts.js).
      *
      * @param array<string, mixed> $spec
