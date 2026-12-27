@@ -5,6 +5,14 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.23.6 — 2026-12-27
+
+### Added
+- `bin/restart_notice.php`: before a server restart, the chat bot warns the
+  channels live at that moment, in the streamer's language, and tells them
+  when it is back or when the restart was called off. It has little faith
+  in the admin.
+
 ## 0.23.5 — 2026-12-27
 
 ### Fixed

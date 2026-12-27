@@ -6,7 +6,7 @@ final class RestartNoticeTest extends DatabaseTestCase
 {
     public function testEveryPhraseFitsAndSaysTheMinutesOnlyBefore(): void
     {
-        self::assertSame(['going' => 12, 'back' => 8], array_map('count', RestartNotice::PHRASES['pt-BR']));
+        self::assertSame(['going' => 12, 'back' => 8, 'cancelled' => 3], array_map('count', RestartNotice::PHRASES['pt-BR']));
 
         foreach (RestartNotice::PHRASES as $phrases) {
             self::assertSame(array_map('count', RestartNotice::PHRASES['en']), array_map('count', $phrases));
@@ -16,7 +16,7 @@ final class RestartNoticeTest extends DatabaseTestCase
                 self::assertLessThan(450, mb_strlen(sprintf($text, 60)));
             }
 
-            foreach ($phrases['back'] as $text) {
+            foreach ([...$phrases['back'], ...$phrases['cancelled']] as $text) {
                 self::assertStringNotContainsString('%', $text);
             }
         }
@@ -50,7 +50,8 @@ final class RestartNoticeTest extends DatabaseTestCase
 
         self::assertSame(['pt-BR', 'en'], array_column($plan, 'locale'));
         self::assertStringContainsString('5 min', $plan[0]['text']);
-        RestartNotice::send('going', [$plan[0]]);
+        self::assertSame(1, RestartNotice::send('going', [$plan[0]]));
+        self::assertSame([$ids['pt-BR']], array_column(RestartNotice::plan('cancelled'), 'user_id'));
         self::assertSame([$ids['pt-BR']], array_column(RestartNotice::plan('back'), 'user_id'));
         RestartNotice::send('back', RestartNotice::plan('back'));
         self::assertSame([], RestartNotice::plan('back'));

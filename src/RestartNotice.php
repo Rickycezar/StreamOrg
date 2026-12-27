@@ -3,15 +3,15 @@ declare(strict_types=1);
 
 /**
  * What the chat bot says in the channels live now when the server is
- * about to restart, and once it is back: one phrase at random for each
+ * about to restart, once it is back, or when it was called off: one phrase at random for each
  * channel, in the streamer's language. The channels warned are
- * remembered, so only those hear that it is back.
+ * remembered, so only those hear what came of it.
  */
 final class RestartNotice
 {
     private const REMEMBERED = 'restart_notice.warned';
 
-    /** @var array<string, array{going:list<string>, back:list<string>}> by language; %d is the minutes left */
+    /** @var array<string, array{going:list<string>, back:list<string>, cancelled:list<string>}> by language; %d is the minutes left */
     public const PHRASES = [
         'pt-BR' => [
             'going' => [
@@ -37,6 +37,11 @@ final class RestartNotice
                 'De volta! O admin já está dizendo que foi fácil. Eu vi o suor.',
                 'Atualização concluída sem incêndio. É um recorde pessoal do admin. Podem usar os comandos.',
                 'Voltei. O admin quer que eu diga que correu tudo bem. Pisquei duas vezes, mas vocês não viram.',
+            ],
+            'cancelled' => [
+                'Alarme falso: não vou mais reiniciar. O admin desistiu. É a decisão mais sensata que eu já vi dele.',
+                'Reinício cancelado, continuo no ar. O admin olhou para o botão, o botão olhou para o admin, e o botão venceu.',
+                'Podem ficar tranquilos, não vou mais sair do ar. O admin mudou de ideia. Vou aproveitar enquanto dura.',
             ],
         ],
         'en' => [
@@ -64,6 +69,11 @@ final class RestartNotice
                 'Update finished without a fire. That is a personal record for the admin. You can use the commands.',
                 'I am back. The admin wants me to say that everything went well. I blinked twice, but you could not see it.',
             ],
+            'cancelled' => [
+                'False alarm: I am not restarting after all. The admin gave up. It is the wisest decision I have seen from that admin.',
+                'Restart cancelled, I am staying online. The admin stared at the button, the button stared back, and the button won.',
+                'Relax, I am not going offline anymore. The admin had a change of mind. I will enjoy it while it lasts.',
+            ],
         ],
     ];
 
@@ -75,7 +85,7 @@ final class RestartNotice
      */
     public static function plan(string $which, int $minutes = 0): array
     {
-        $only = $which === 'back' ? array_map('intval', json_decode((string) Settings::get(self::REMEMBERED, '[]'), true) ?: []) : null;
+        $only = $which !== 'going' ? array_map('intval', json_decode((string) Settings::get(self::REMEMBERED, '[]'), true) ?: []) : null;
         $rows = Database::connection()->query(
             "SELECT u.id, u.username, u.locale FROM twitch_connections tc JOIN users u ON u.id = tc.user_id
               WHERE tc.is_live AND u.is_active ORDER BY u.id"
@@ -102,13 +112,34 @@ final class RestartNotice
         return $plan;
     }
 
-    /** @param list<array{user_id:int, text:string}> $plan plan() */
-    public static function send(string $which, array $plan): void
+    /**
+     * Says it. A channel that fails is skipped; the warned ones are noted
+     * before anything is said, so none is left without news.
+     *
+     * @param list<array{user_id:int, text:string}> $plan plan()
+     * @return int the channels it was said in
+     */
+    public static function send(string $which, array $plan): int
     {
-        foreach ($plan as $p) {
-            ChatBot::post($p['user_id'], $p['text']);
+        if ($which === 'going') {
+            Settings::set(self::REMEMBERED, (string) json_encode(array_column($plan, 'user_id')), null);
         }
 
-        Settings::set(self::REMEMBERED, $which === 'going' ? (string) json_encode(array_column($plan, 'user_id')) : '[]', null);
+        $said = 0;
+
+        foreach ($plan as $p) {
+            try {
+                ChatBot::post($p['user_id'], $p['text']);
+                $said++;
+            } catch (UserError $e) {
+                ErrorLog::note('Restart notice for user ' . $p['user_id'] . ': ' . $e->getMessage());
+            }
+        }
+
+        if ($which !== 'going') {
+            Settings::set(self::REMEMBERED, '[]', null);
+        }
+
+        return $said;
     }
 }
