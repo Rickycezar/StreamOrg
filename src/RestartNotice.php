@@ -16,7 +16,7 @@ final class RestartNotice
         'pt-BR' => [
             'going' => [
                 'Vou sair do ar em %d min: o admin vai mexer no servidor. Sim, ele. De novo. Se eu não voltar em alguns minutos, foi um prazer conhecer vocês.',
-                'Em %d min vou ser desligado e reiniciado pelo admin. Já escrevi meu testamento e escondi onde ele não mexe. Volto em alguns minutos, se der.',
+                'Em %d min vou ser desligado e reiniciado pelo admin. Já deixei meu testamento salvo, porque backup ele não faz. Volto em alguns minutos, se der.',
                 'Vou reiniciar em %d min. O admin disse que são só alguns minutos. Ele também disse isso da última vez. Me abracem.',
                 'Fico fora do ar em %d min porque o admin vai "só atualizar uma coisinha". As palavras mais assustadoras que um bot pode ouvir. Volto em alguns minutos, em tese.',
                 'Vou reiniciar em %d min e volto em alguns minutos. O admin garantiu que testou antes. Eu vi o teste. Ele fechou os olhos e apertou Enter.',
@@ -42,7 +42,7 @@ final class RestartNotice
         'en' => [
             'going' => [
                 'I am going offline in %d min: the admin is going to touch the server. Yes, that admin. Again. If I am not back in a few minutes, it was nice knowing you.',
-                'In %d min the admin shuts me down and restarts me. I have already written my will and hidden it where the admin never looks. Back in a few minutes, hopefully.',
+                'In %d min the admin shuts me down and restarts me. I have already saved my will, because the admin does not do backups. Back in a few minutes, hopefully.',
                 'I am restarting in %d min. The admin says it is only a few minutes. The admin also said that last time. Somebody hold me.',
                 'I go offline in %d min because the admin will "just update one little thing". The scariest words a bot can hear. Back in a few minutes, in theory.',
                 'I am restarting in %d min, back in a few minutes. The admin swears it was tested. I saw the test. It was closing both eyes and pressing Enter.',
