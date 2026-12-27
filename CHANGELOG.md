@@ -5,6 +5,12 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.23.4 — 2026-12-26
+
+### Fixed
+- The dashboard no longer ends in a large empty space in Chrome when many
+  contents have no date. Similar scrolling lists got the same protection.
+
 ## 0.23.3 — 2026-12-26
 
 ### Fixed
