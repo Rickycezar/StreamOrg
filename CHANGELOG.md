@@ -5,6 +5,13 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## 0.23.5 — 2026-12-27
+
+### Fixed
+- The home page and the battle draw's page tell search engines and link
+  previews their own address; since 0.14.0 they gave a folder of the
+  server instead.
+
 ## 0.23.4 — 2026-12-26
 
 ### Fixed
