@@ -47,17 +47,22 @@ final class View
         return self::capture($template, $data);
     }
 
+    /**
+     * Runs a template with $data as its variables. The file's own variable
+     * has a name no template uses: one called "path" once hid the value a
+     * page passed, and printed the server's folders in the home page.
+     */
     private static function capture(string $template, array $data): string
     {
-        $path = dirname(__DIR__) . '/views/' . $template . '.php';
+        $__view = dirname(__DIR__) . '/views/' . $template . '.php';
 
-        if (!is_file($path)) {
+        if (!is_file($__view)) {
             throw new RuntimeException("View not found: {$template}");
         }
 
         extract($data, EXTR_SKIP);
         ob_start();
-        require $path;
+        require $__view;
 
         return (string) ob_get_clean();
     }
