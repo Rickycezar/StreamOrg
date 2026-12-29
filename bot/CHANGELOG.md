@@ -10,7 +10,9 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
-## Unreleased
+## 0.8.6 — 2026-12-29
+
+Needs migration 112, like 0.8.5. Released with StreamOrg 0.23.7.
 
 ### Changed
 - Clips made with !clip are 60 seconds long unless the streamer sets
