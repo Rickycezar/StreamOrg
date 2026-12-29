@@ -12,6 +12,10 @@ waits (and says so in its health check and logs) instead of running.
 
 ## Unreleased
 
+### Changed
+- Clips made with !clip are 60 seconds long unless the streamer sets
+  another length (it was 30).
+
 ### Fixed
 - A space between the prefix and the command ("! clip") no longer turns
   the command's own name into its text: "! clip" made a clip titled

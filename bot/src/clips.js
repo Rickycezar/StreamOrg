@@ -17,7 +17,7 @@ export const TITLE_MAX = 100;
 
 export const SECONDS_MIN = 5;
 export const SECONDS_MAX = 60;
-export const SECONDS_DEFAULT = 30;
+export const SECONDS_DEFAULT = 60;
 
 /** How long to wait before each check that the clip exists (Twitch: about 15 seconds). */
 export const CLIP_CHECKS = [8000, 5000, 5000, 7000];

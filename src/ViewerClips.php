@@ -20,7 +20,7 @@ final class ViewerClips
 
     public const SECONDS_MIN = 5;
     public const SECONDS_MAX = 60;
-    public const SECONDS_DEFAULT = 30;
+    public const SECONDS_DEFAULT = 60;
     private const STATE = 'streamorg_clip_state';
 
     /** Whether the viewer area shows the clips page. */

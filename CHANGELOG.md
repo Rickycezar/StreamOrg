@@ -5,6 +5,12 @@ Every release of StreamOrg, newest first. Versions follow
 version is in the `VERSION` file, shown in the account menu and in
 Administration, and each release is tagged in git as `v<version>`.
 
+## Unreleased
+
+### Changed
+- Clips made with !clip are 60 seconds long unless the streamer sets
+  another length on the bot's page (it was 30).
+
 ## 0.23.6 — 2026-12-27
 
 ### Added

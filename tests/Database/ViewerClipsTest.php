@@ -37,7 +37,7 @@ final class ViewerClipsTest extends DatabaseTestCase
     {
         $streamer = $this->createUser('phpunit_clip_settings');
 
-        self::assertSame(['seconds' => 30, 'bot_fallback' => false, 'send_link' => true], ViewerClips::settings($streamer));
+        self::assertSame(['seconds' => 60, 'bot_fallback' => false, 'send_link' => true], ViewerClips::settings($streamer));
 
         ViewerClips::saveSettings($streamer, ['seconds' => '45', 'bot_fallback' => '1', 'send_link' => '1']);
         self::assertSame(['seconds' => 45, 'bot_fallback' => true, 'send_link' => true], ViewerClips::settings($streamer));
