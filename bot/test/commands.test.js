@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CommandBook, Cooldowns, allowed, render, formatUptime, targetOf } from '../src/commands.js';
+import { CommandBook, Cooldowns, allowed, render, formatUptime, targetOf, withoutGap } from '../src/commands.js';
 
 const heartbeat = { userId: null, code: 'heartbeat', trigger: 'heartbeat', response: 'Here, @{user}! {uptime}', enabled: true, permission: 'everyone', cooldown: 10 };
 
@@ -91,4 +91,14 @@ test('aliases answer like the trigger, and never take another command\'s trigger
     assert.equal(book.match(7, '!', '!discord')?.code, 'custom');
     assert.equal(book.match(7, '!', '!dc')?.code, 'custom');
     assert.equal(book.match(1, '!', '!ping'), null);
+});
+
+test('a space after the prefix changes nothing', () => {
+    assert.equal(withoutGap('! clip', '!'), '!clip');
+    assert.equal(withoutGap('!   clip  Que jogada!', '!'), '!clip  Que jogada!');
+    assert.equal(withoutGap('!clip', '!'), '!clip');
+    assert.equal(withoutGap('que susto ! clip', '!'), 'que susto ! clip');
+    assert.equal(withoutGap('', '!'), '');
+    assert.equal(targetOf(withoutGap('! abraco', '!'), 'Ana'), 'Ana');
+    assert.equal(targetOf(withoutGap('! abraco @Hoku_xx', '!'), 'Ana'), 'Hoku_xx');
 });

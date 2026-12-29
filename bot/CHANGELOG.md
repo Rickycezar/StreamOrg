@@ -10,6 +10,13 @@ released, so a bot change that needs a database change is released
 together with the site, site first; until the migration is applied the bot
 waits (and says so in its health check and logs) instead of running.
 
+## Unreleased
+
+### Fixed
+- A space between the prefix and the command ("! clip") no longer turns
+  the command's own name into its text: "! clip" made a clip titled
+  "clip", and custom commands with {target} answered to their own name.
+
 ## 0.8.5 — 2026-12-26
 
 Needs migration 112 (StreamOrg 0.21.6, released with it).

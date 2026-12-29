@@ -28,7 +28,7 @@
  * status for the admin page. Switched off, or without an account, it
  * stays out of every chat.
  */
-import { CommandBook, Cooldowns, BUILTINS, MESSAGE_MAX, allowed, render } from './commands.js';
+import { CommandBook, Cooldowns, BUILTINS, MESSAGE_MAX, allowed, render, withoutGap } from './commands.js';
 import { LOOKUPS, runLookup } from './builtins.js';
 import { fromChat, fromFollow, fromNotice } from './events.js';
 import { EventSubSocket } from './eventsub.js';
@@ -783,9 +783,10 @@ export class Bot {
      *
      * @returns {Promise<boolean>} whether the message called one of the bot's commands
      */
-    async answer({ channel, id, text, user, shared = false }) {
+    async answer({ channel, id, text: typed, user, shared = false }) {
         if (!this.account) return false;
 
+        const text = withoutGap(typed, this.account.prefix);
         const locale = channel.locale || 'en';
         const command = this.commands.match(channel.userId, this.account.prefix, text, locale);
         if (!command) return false;

@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { clipTitle } from '../src/clips.js';
 import { Bot, badgesOf, withVersion } from '../src/bot.js';
 
 class FakeSocket extends EventEmitter {
@@ -193,6 +194,24 @@ test('custom commands answer with {target}, within their own permission and cool
 
     assert.deepEqual(helix.calls.filter((c) => c.path === 'chat/messages').map((c) => c.body.message),
         ['Go follow @Hoku_xx!', 'Go follow @Mod!', 'Discord: example.gg']);
+});
+
+test('a space after the prefix does not turn the command into its own parameter', async () => {
+    const { bot, helix } = await started();
+    const mod = [{ set_id: 'moderator', id: '1' }];
+    const titles = [];
+    bot.clip = async (channel, command, user, text) => { titles.push(clipTitle(text)); };
+
+    await bot.onChat(chat('100', '! so', mod, 'Mod', 'u3'));
+    await bot.onChat(chat('100', '!  so @Hoku_xx great stream', mod, 'Mod', 'u3'));
+
+    assert.deepEqual(helix.calls.filter((c) => c.path === 'chat/messages').map((c) => c.body.message),
+        ['Go follow @Mod!', 'Go follow @Hoku_xx!']);
+
+    bot.commands.match = () => ({ code: 'clip', trigger: 'clip', permission: 'everyone', cooldown: 0 });
+    await bot.onChat(chat('100', '! clip', mod, 'Mod', 'u3'));
+    await bot.onChat(chat('100', '! clip Que jogada', mod, 'Mod', 'u3'));
+    assert.deepEqual(titles, ['', 'Que jogada']);
 });
 
 test('statistics only follow channels whose chat the bot can read', async () => {

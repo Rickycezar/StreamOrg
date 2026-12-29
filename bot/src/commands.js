@@ -39,6 +39,13 @@ export const BUILTINS = {
     }),
 };
 
+/** "! clip great play" -> "!clip great play": a space after the prefix is not a word of its own. */
+export function withoutGap(text, prefix) {
+    const typed = String(text || '');
+
+    return typed.startsWith(prefix) ? prefix + typed.slice(prefix.length).trimStart() : typed;
+}
+
 /** "!so @Hoku_xx great stream" -> "Hoku_xx"; no word after the command -> whoever typed it. */
 export function targetOf(text, fallback) {
     const word = String(text || '').trim().split(/\s+/)[1] || '';
