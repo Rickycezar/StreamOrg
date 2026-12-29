@@ -127,7 +127,7 @@ final class StatsScopeTest extends DatabaseTestCase
         self::assertSame(10, array_sum(AudienceStats::daily($this->scope, '990000101', 30)['messages']));
         self::assertSame(['111'], array_column(AudienceStats::categories($this->scope, '990000101', 30), 'category_id'));
         self::assertSame([$this->a], array_column(AudienceStats::lives($this->scope, '990000101', 30), 'user_id'));
-        self::assertEqualsWithDelta(1.0, array_sum(array_map('array_sum', AudienceStats::heat($this->scope, '990000101', 30)['hours'])), 0.01);
+        self::assertEqualsWithDelta(1.0, array_sum(array_map('array_sum', AudienceStats::heat($this->scope, '990000101', 30)['hours'])), 0.02, 'Each hour is rounded to two decimals.');
         self::assertSame([], AudienceStats::events($this->scope, '990000101', 30));
         self::assertSame([], AudienceStats::giveaways($this->scope, '990000101'));
     }
